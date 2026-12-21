@@ -183,7 +183,7 @@ class FinanceController extends BaseController
             if (!is_numeric(str_replace(',', '.', $form['amount'])) || (float) str_replace(',', '.', $form['amount']) <= 0) {
                 $errors['amount'] = 'Le montant doit être supérieur à zéro.';
             }
-            if (!isset(Payment::METHODS[$form['method']])) {
+            if (!isset(Payment::METHODS[$form['method']]) || $form['method'] === 'fidelite') {
                 $errors['method'] = 'Mode de règlement invalide.';
             }
             if ($form['date'] === '' || !$this->isValidDate($form['date'])) {
@@ -237,7 +237,7 @@ class FinanceController extends BaseController
             'selectedThirdParty' => $selectedThirdParty,
             'openInvoices' => $openInvoices,
             'openDeliveries' => $openDeliveries,
-            'methods' => Payment::METHODS,
+            'methods' => array_diff_key(Payment::METHODS, ['fidelite' => 1]),
             'tolerance' => AmountService::tolerance($company),
         ], 'finance_payments');
     }
@@ -500,7 +500,7 @@ class FinanceController extends BaseController
         return $this->renderPage('finance/payment_edit.html.twig', [
             'payment' => $payment,
             'errors' => $errors,
-            'methods' => Payment::METHODS,
+            'methods' => array_diff_key(Payment::METHODS, ['fidelite' => 1]),
             'openInvoices' => $openInvoices,
             'openDeliveries' => $openDeliveries,
             'tolerance' => AmountService::tolerance($company),

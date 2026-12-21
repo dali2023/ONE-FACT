@@ -1,0 +1,22 @@
+{% extends 'base.html.twig' %}
+{% import '_macros.html.twig' as ui %}
+
+{% block title %}Fidélité{% endblock %}
+{% block page_title %}Programme de fidélité{% endblock %}
+{% block page_subtitle %}Points gagnés à chaque vente comptoir, utilisables comme moyen de paiement en caisse.{% endblock %}
+{% block breadcrumb %}<ol class="breadcrumb"><li>Caisse</li><li class="current">Fidélité</li></ol>{% endblock %}
+
+{% block content %}
+{% if can('admin.settings') %}<div class="card mb-2"><div class="card-body"><form method="post" style="display:flex;gap:8px;flex-wrap:wrap;align-items:end">{{ ui.csrf() }}<input type="hidden" name="op" value="settings">
+<label><input type="checkbox" name="enabled" value="1"{{ active_company().loyaltyEnabled ? ' checked' }}> Programme actif</label>
+<div><label class="form-label">1 point par tranche de</label><input name="per_point" class="form-control" style="max-width:7rem" value="{{ active_company().loyaltyAmountPerPoint }}"></div>
+<div><label class="form-label">Valeur d’un point</label><input name="point_value" class="form-control" style="max-width:7rem" value="{{ active_company().loyaltyPointValue }}"></div>
+<button class="btn btn-primary" type="submit">Enregistrer</button></form></div></div>{% endif %}
+<div class="grid grid-2">
+<div class="card"><div class="card-head"><h3 class="card-title">Soldes</h3></div><div class="table-wrap"><table class="table"><tbody>
+{% for t in tps %}<tr><td><a href="{{ path('app_thirdparty_show', {id: t.id}) }}">{{ t.name }}</a></td><td><strong>{{ t.loyaltyPoints }}</strong> pts</td>
+<td>{% if can('admin.settings') %}<form method="post" style="display:flex;gap:4px">{{ ui.csrf() }}<input type="hidden" name="op" value="adjust"><input type="hidden" name="third_party_id" value="{{ t.id }}"><input name="points" type="number" class="form-control" style="max-width:6rem" placeholder="±pts"><input name="reason" class="form-control" placeholder="Motif"><button class="btn btn-secondary btn-sm" type="submit">OK</button></form>{% endif %}</td></tr>{% else %}<tr><td class="text-muted">Aucun client.</td></tr>{% endfor %}</tbody></table></div></div>
+<div class="card"><div class="card-head"><h3 class="card-title">Derniers mouvements</h3></div><div class="table-wrap"><table class="table"><tbody>
+{% for e in entries %}<tr><td>{{ datetime_fr(e.createdAt) }}</td><td>{{ e.thirdParty.name }}</td><td>{{ kinds[e.kind] }}</td><td>{{ e.points > 0 ? '+' }}{{ e.points }}</td><td>{{ e.reference }}</td></tr>{% else %}<tr><td class="text-muted">Aucun mouvement.</td></tr>{% endfor %}</tbody></table></div></div>
+</div>
+{% endblock %}

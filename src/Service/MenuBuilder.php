@@ -35,6 +35,12 @@ class MenuBuilder
                 'key' => 'notifications', 'label' => 'Notifications', 'icon' => 'bell-ring', 'path' => '/notifications', 'permission' => 'dashboard.view',
             ],
             [
+                'key' => 'pos_group', 'label' => 'Caisse', 'icon' => 'store', 'permission' => 'sales.manage', 'children' => [
+                    ['key' => 'pos', 'label' => 'Caisse & tickets', 'icon' => 'shopping-cart', 'path' => '/caisse', 'permission' => 'sales.manage'],
+                    ['key' => 'loyalty', 'label' => 'Fidélité', 'icon' => 'gift', 'path' => '/caisse/fidelite', 'permission' => 'finance.view'],
+                ],
+            ],
+            [
                 'key' => 'approvals', 'label' => 'Approbations', 'icon' => 'stamp', 'path' => '/approbations', 'permission' => 'dashboard.view',
             ],
             [
@@ -92,6 +98,7 @@ class MenuBuilder
                     ['key' => 'finance_payments', 'label' => 'Règlements', 'icon' => 'banknote', 'path' => '/finance/reglements', 'permission' => 'finance.view'],
                     ['key' => 'finance_receivables', 'label' => 'Échéances & relances', 'icon' => 'alarm-clock', 'path' => '/finance/echeances', 'permission' => 'finance.view'],
                     ['key' => 'finance_dunning', 'label' => 'Relances, litiges & promesses', 'icon' => 'siren', 'path' => '/finance/relances', 'permission' => 'finance.view'],
+                    ['key' => 'commissions', 'label' => 'Commissions', 'icon' => 'percent', 'path' => '/finance/commissions', 'permission' => 'finance.view'],
                     ['key' => 'finance_bank', 'label' => 'Rapprochement bancaire', 'icon' => 'landmark', 'path' => '/finance/rapprochement', 'permission' => 'finance.view'],
                 ],
             ],

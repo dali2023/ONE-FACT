@@ -19,6 +19,7 @@ class Payment
         'carte' => 'Carte bancaire',
         'prelevement' => 'Prélèvement',
         'traite' => 'Traite / LCR',
+        'fidelite' => 'Points de fidélité',
     ];
 
     #[ORM\Id, ORM\GeneratedValue, ORM\Column]
@@ -40,6 +41,10 @@ class Payment
 
     #[ORM\Column(length: 30)]
     public string $method = 'virement';
+
+    #[ORM\ManyToOne]
+    #[ORM\JoinColumn(nullable: true, onDelete: 'SET NULL')]
+    public ?CashSession $cashSession = null;
 
     #[ORM\ManyToOne]
     #[ORM\JoinColumn(nullable: true, onDelete: 'SET NULL')]

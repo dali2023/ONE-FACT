@@ -1,0 +1,36 @@
+{% extends 'base.html.twig' %}
+{% import '_macros.html.twig' as ui %}
+
+{% block title %}Caisse{% endblock %}
+{% block page_title %}Caisse{% endblock %}
+{% block page_subtitle %}Vente comptoir : commande, livraison, facture et règlement en une opération.{% endblock %}
+{% block breadcrumb %}<ol class="breadcrumb"><li class="current">Caisse</li></ol>{% endblock %}
+
+{% block content %}
+{% if not session %}
+<div class="card mb-2"><div class="card-body"><form method="post" style="display:flex;gap:8px;align-items:end;flex-wrap:wrap">{{ ui.csrf() }}<input type="hidden" name="op" value="open">
+<div><label class="form-label">Dépôt</label><select name="warehouse_id" class="form-control">{% for w in warehouses %}<option value="{{ w.id }}">{{ w.name }}</option>{% endfor %}</select></div>
+<div><label class="form-label">Fond de caisse</label><input name="float" class="form-control" style="max-width:8rem" value="0"></div><button class="btn btn-primary" type="submit">Ouvrir la caisse</button></form></div></div>
+{% else %}
+<div class="card mb-2"><div class="card-head"><h3 class="card-title"><i data-lucide="shopping-cart"></i>Nouveau ticket — {{ session.warehouse.name }}</h3></div><div class="card-body">
+<form method="post">{{ ui.csrf() }}<input type="hidden" name="op" value="sell">
+{% for i in 0..5 %}<div style="display:flex;gap:8px;margin-bottom:6px"><input name="code[]" class="form-control" style="max-width:16rem" placeholder="SKU ou code-barres"{{ i == 0 ? ' autofocus' }}><input name="qty[]" class="form-control" style="max-width:6rem" value="1"></div>{% endfor %}
+<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;align-items:end">
+<div><label class="form-label">Client (facultatif)</label><select name="customer_id" class="form-control"><option value="">Client comptoir</option>{% for c in customers|filter(x => x.code != 'CPT') %}<option value="{{ c.id }}">{{ c.name }}{% if active_company().loyaltyEnabled %} ({{ c.loyaltyPoints }} pts){% endif %}</option>{% endfor %}</select></div>
+{% if active_company().loyaltyEnabled %}<div><label class="form-label">Points à utiliser</label><input name="redeem" type="number" min="0" class="form-control" style="max-width:7rem" value="0"></div>{% endif %}
+{% for k, l in methods %}<div><label class="form-label">{{ l }}</label><input name="tender_{{ k }}" class="form-control" style="max-width:7rem" value="0"></div>{% endfor %}
+<button class="btn btn-primary" type="submit">Encaisser</button></div>
+<p class="text-muted" style="margin-top:6px">Un code-barres de carton ajoute automatiquement le nombre d’unités du conditionnement. L’espèce rendue est calculée automatiquement.</p></form></div></div>
+
+<div class="grid grid-2">
+<div class="card"><div class="card-head"><h3 class="card-title">Derniers tickets</h3></div><div class="table-wrap"><table class="table"><tbody>
+{% for s in sales %}<tr><td><a href="{{ path('app_document_show', {id: s.id}) }}">{{ s.number }}</a></td><td>{{ s.thirdParty.name }}</td><td>{{ money(s.total) }}</td></tr>{% else %}<tr><td class="text-muted">Aucune vente.</td></tr>{% endfor %}</tbody></table></div></div>
+<div class="card"><div class="card-head"><h3 class="card-title">Clôture</h3></div><div class="card-body">
+<p>Fond : {{ money(session.openingFloat) }} · Espèces attendues : <strong>{{ money(expected) }}</strong></p>
+{% for m, t in totals %}<div>{{ methods[m] ?? m }} : {{ money(t) }}</div>{% endfor %}
+<form method="post" style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap" onsubmit="return confirm('Clôturer la caisse ?')">{{ ui.csrf() }}<input type="hidden" name="op" value="close"><input name="counted" class="form-control" style="max-width:8rem" placeholder="Espèces comptées" required><input name="note" class="form-control" style="max-width:12rem" placeholder="Note"><button class="btn btn-secondary" type="submit">Clôturer</button></form></div></div>
+</div>
+{% endif %}
+{% if history|length %}<div class="card" style="margin-top:16px"><div class="card-head"><h3 class="card-title">Sessions clôturées</h3></div><div class="table-wrap"><table class="table"><thead><tr><th>Ouverte</th><th>Fermée</th><th>Attendu</th><th>Compté</th><th>Écart</th></tr></thead><tbody>
+{% for h in history %}<tr><td>{{ datetime_fr(h.openedAt) }}</td><td>{{ datetime_fr(h.closedAt) }}</td><td>{{ money(h.expectedCash) }}</td><td>{{ money(h.countedCash) }}</td><td>{{ money(h.getVariance()) }}</td></tr>{% endfor %}</tbody></table></div></div>{% endif %}
+{% endblock %}

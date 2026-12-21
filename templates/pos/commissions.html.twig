@@ -1,0 +1,16 @@
+{% extends 'base.html.twig' %}
+{% import '_macros.html.twig' as ui %}
+
+{% block title %}Commissions{% endblock %}
+{% block page_title %}Commissions commerciales{% endblock %}
+{% block page_subtitle %}Base HT des factures intégralement encaissées sur la période, avoirs déduits, selon le taux du commercial (sinon taux général).{% endblock %}
+{% block breadcrumb %}<ol class="breadcrumb"><li>Finance</li><li class="current">Commissions</li></ol>{% endblock %}
+
+{% block content %}
+<div class="card mb-2"><div class="card-body"><form method="get" style="display:flex;gap:8px;align-items:end"><div><label class="form-label">Du</label><input type="date" name="from" value="{{ from|date('Y-m-d') }}" class="form-control"></div><div><label class="form-label">Au</label><input type="date" name="to" value="{{ to|date('Y-m-d') }}" class="form-control"></div><button class="btn btn-secondary" type="submit">Filtrer</button></form></div></div>
+<div class="card mb-2"><div class="table-wrap"><table class="table"><thead><tr><th>Commercial</th><th>Factures soldées</th><th>Base HT</th><th>Taux</th><th>Commission</th></tr></thead><tbody>
+{% for r in rows %}<tr><td>{{ r.user ? r.user.name : '—' }}</td><td>{{ r.invoices }}</td><td>{{ money(r.base) }}</td><td>{{ r.rate }} %</td><td><strong>{{ money(r.commission) }}</strong></td></tr>{% else %}<tr><td colspan="5" class="text-muted">Aucune facture soldée sur la période.</td></tr>{% endfor %}</tbody></table></div></div>
+{% if canEdit %}<div class="card"><div class="card-head"><h3 class="card-title">Taux</h3></div><div class="card-body">
+{% for r in rules %}<div>{{ r.user ? r.user.name : 'Taux général' }} : {{ r.ratePercent }} %</div>{% endfor %}
+<form method="post" style="display:flex;gap:8px;margin-top:8px">{{ ui.csrf() }}<select name="user_id" class="form-control" style="max-width:14rem"><option value="">Taux général</option>{% for u in users %}<option value="{{ u.id }}">{{ u.name }}</option>{% endfor %}</select><input name="rate" class="form-control" style="max-width:6rem" placeholder="%" required><button class="btn btn-secondary" type="submit">Enregistrer</button></form></div></div>{% endif %}
+{% endblock %}

@@ -178,6 +178,17 @@ class Company
     #[ORM\Column(options: ['default' => false])]
     public bool $remindersEnabled = false;
 
+    /** Programme de fidélité : 1 point gagné par tranche de « loyaltyAmountPerPoint » dépensée. */
+    #[ORM\Column(options: ['default' => false])]
+    public bool $loyaltyEnabled = false;
+
+    #[ORM\Column(type: \Doctrine\DBAL\Types\Types::DECIMAL, precision: 10, scale: 2, options: ['default' => '10.00'])]
+    public string $loyaltyAmountPerPoint = '10.00';
+
+    /** Valeur en devise d'un point lors de son utilisation. */
+    #[ORM\Column(type: \Doctrine\DBAL\Types\Types::DECIMAL, precision: 10, scale: 3, options: ['default' => '0.100'])]
+    public string $loyaltyPointValue = '0.100';
+
     #[ORM\Column(options: ['default' => 7])]
     public int $reminderDelayDays = 7;
 

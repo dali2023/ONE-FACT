@@ -100,6 +100,9 @@ class ThirdParty
     #[ORM\Column(length: 5, nullable: true)]
     public ?string $language = null;
 
+    #[ORM\Column(options: ['default' => 0])]
+    public int $loyaltyPoints = 0;
+
     /** Devise de facturation par défaut (devise de la société si vide). */
     #[ORM\Column(length: 3, nullable: true)]
     public ?string $currency = null;

@@ -1,0 +1,204 @@
+<?php
+
+namespace App\Controller;
+
+use App\Entity\CashSession;
+use App\Entity\CommissionRule;
+use App\Entity\LoyaltyEntry;
+use App\Entity\Payment;
+use App\Entity\Product;
+use App\Entity\ProductBarcode;
+use App\Entity\ThirdParty;
+use App\Entity\User;
+use App\Entity\Warehouse;
+use App\Service\AccessService;
+use App\Service\AuditService;
+use App\Service\CommissionService;
+use App\Service\LoyaltyService;
+use App\Service\PermissionService;
+use App\Service\PosService;
+use Doctrine\ORM\EntityManagerInterface;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
+use Symfony\Component\Routing\Attribute\Route;
+
+/** Modules optionnels : caisse, fidélité, commissions. */
+class PosController extends BaseController
+{
+    public function __construct(
+        EntityManagerInterface $em,
+        PermissionService $permissions,
+        AccessService $access,
+        AuditService $audit,
+        private readonly PosService $pos,
+        private readonly LoyaltyService $loyalty,
+        private readonly CommissionService $commissions,
+    ) {
+        parent::__construct($em, $permissions, $access, $audit);
+    }
+
+    #[Route('/caisse', name: 'app_pos', methods: ['GET', 'POST'])]
+    public function index(Request $request): Response
+    {
+        $this->denyPerm('sales.manage');
+        $company = $this->company();
+        $user = $this->currentUser();
+        $session = $this->pos->currentSession($company, $user);
+        if ($request->isMethod('POST')) {
+            $this->checkCsrf($request);
+            $op = (string) $request->request->get('op');
+            try {
+                if ($op === 'open') {
+                    $wh = $this->em->getRepository(Warehouse::class)->findOneBy(['id' => (int) $request->request->get('warehouse_id'), 'company' => $company]);
+                    if (!$wh) {
+                        throw new \DomainException('Dépôt invalide.');
+                    }
+                    $this->pos->open($company, $user, $wh, (float) str_replace(',', '.', (string) $request->request->get('float', '0')));
+                    $this->addFlash('success', 'Caisse ouverte.');
+                } elseif ($op === 'close' && $session) {
+                    $this->pos->close($session, (float) str_replace(',', '.', (string) $request->request->get('counted', '0')), trim((string) $request->request->get('note')));
+                    $this->addFlash('success', sprintf('Caisse clôturée (écart : %s).', number_format((float) $session->getVariance(), 2, ',', ' ')));
+                } elseif ($op === 'sell' && $session) {
+                    $inv = $this->sell($request, $session, $user);
+                    $this->addFlash('success', sprintf('Vente enregistrée : facture %s (%s).', $inv->number, number_format((float) $inv->total, 2, ',', ' ')));
+                }
+            } catch (\DomainException $e) {
+                $this->addFlash('error', $e->getMessage());
+            }
+
+            return $this->redirectToRoute('app_pos');
+        }
+        $sales = $session ? $this->em->getRepository(\App\Entity\CommercialDocument::class)->findBy(['cashSession' => $session, 'type' => 'invoice'], ['id' => 'DESC'], 15) : [];
+
+        return $this->renderPage('pos/index.html.twig', [
+            'session' => $session,
+            'warehouses' => $this->em->getRepository(Warehouse::class)->findBy(['company' => $company]),
+            'sales' => $sales,
+            'expected' => $session ? $this->pos->expectedCash($session) : 0,
+            'totals' => $session ? $this->pos->totalsByMethod($session) : [],
+            'methods' => array_diff_key(Payment::METHODS, ['fidelite' => 1, 'virement' => 1, 'prelevement' => 1, 'traite' => 1]),
+            'customers' => $this->em->getRepository(ThirdParty::class)->findBy(['company' => $company, 'type' => 'customer', 'status' => 'active'], ['name' => 'ASC']),
+            'history' => $this->em->getRepository(CashSession::class)->findBy(['company' => $company, 'status' => 'closed'], ['closedAt' => 'DESC'], 8),
+        ], 'pos');
+    }
+
+    private function sell(Request $request, CashSession $session, User $user): \App\Entity\CommercialDocument
+    {
+        $b = $request->request;
+        $company = $session->company;
+        $items = [];
+        $codes = (array) $b->all('code');
+        $qtys = (array) $b->all('qty');
+        foreach ($codes as $i => $code) {
+            $code = trim((string) $code);
+            if ($code === '') {
+                continue;
+            }
+            $qty = (float) str_replace(',', '.', (string) ($qtys[$i] ?? '1')) ?: 1.0;
+            $pr = $this->em->getRepository(Product::class)->findOneBy(['company' => $company, 'sku' => $code])
+                ?? $this->em->getRepository(Product::class)->findOneBy(['company' => $company, 'barcode' => $code]);
+            if (!$pr && ($pb = $this->em->getRepository(ProductBarcode::class)->findOneBy(['company' => $company, 'code' => $code]))) {
+                $pr = $pb->product;
+                $qty *= (float) $pb->unitsPerPack;
+            }
+            if (!$pr) {
+                throw new \DomainException(sprintf('Article « %s » introuvable (SKU ou code-barres).', $code));
+            }
+            $items[] = ['product_id' => $pr->id, 'quantity' => $qty];
+        }
+        $customer = null;
+        if ($cid = (int) $b->get('customer_id')) {
+            $customer = $this->em->getRepository(ThirdParty::class)->findOneBy(['id' => $cid, 'company' => $company]);
+        }
+        $tenders = [];
+        foreach (array_keys(Payment::METHODS) as $m) {
+            $v = (float) str_replace(',', '.', (string) $b->get('tender_'.$m, '0'));
+            if ($v > 0 && $m !== 'fidelite') {
+                $tenders[$m] = $v;
+            }
+        }
+
+        return $this->pos->sell($session, $user, $customer, $items, $tenders, max(0, (int) $b->get('redeem')));
+    }
+
+    #[Route('/caisse/fidelite', name: 'app_loyalty', methods: ['GET', 'POST'])]
+    public function loyaltyPage(Request $request): Response
+    {
+        $this->denyPerm('finance.view');
+        $company = $this->company();
+        if ($request->isMethod('POST')) {
+            $this->denyPerm('admin.settings');
+            $this->checkCsrf($request);
+            $b = $request->request;
+            if ($b->get('op') === 'settings') {
+                $company->loyaltyEnabled = $b->getBoolean('enabled');
+                $company->loyaltyAmountPerPoint = number_format(max(0.01, (float) str_replace(',', '.', (string) $b->get('per_point', '10'))), 2, '.', '');
+                $company->loyaltyPointValue = number_format(max(0, (float) str_replace(',', '.', (string) $b->get('point_value', '0.1'))), 3, '.', '');
+                $this->em->flush();
+                $this->addFlash('success', 'Paramètres de fidélité enregistrés.');
+            } elseif ($b->get('op') === 'adjust') {
+                $tp = $this->em->getRepository(ThirdParty::class)->findOneBy(['id' => (int) $b->get('third_party_id'), 'company' => $company]);
+                try {
+                    if (!$tp) {
+                        throw new \DomainException('Client introuvable.');
+                    }
+                    $this->loyalty->record($tp, (int) $b->get('points'), 'adjust', mb_substr(trim((string) $b->get('reason')), 0, 120) ?: 'Ajustement manuel');
+                    $this->addFlash('success', 'Solde ajusté.');
+                } catch (\DomainException $e) {
+                    $this->addFlash('error', $e->getMessage());
+                }
+            }
+
+            return $this->redirectToRoute('app_loyalty');
+        }
+        $tps = array_filter($this->em->getRepository(ThirdParty::class)->findBy(['company' => $company], ['loyaltyPoints' => 'DESC'], 50), static fn (ThirdParty $t) => $t->loyaltyPoints !== 0 || $t->type === 'customer');
+
+        return $this->renderPage('pos/loyalty.html.twig', [
+            'tps' => array_slice(array_values($tps), 0, 30),
+            'entries' => $this->em->getRepository(LoyaltyEntry::class)->findBy(['company' => $company], ['id' => 'DESC'], 20),
+            'kinds' => LoyaltyEntry::KINDS,
+        ], 'loyalty');
+    }
+
+    #[Route('/finance/commissions', name: 'app_commissions', methods: ['GET', 'POST'])]
+    public function commissionsPage(Request $request): Response
+    {
+        $this->denyPerm('finance.view');
+        $company = $this->company();
+        if ($request->isMethod('POST')) {
+            $this->denyPerm('admin.settings');
+            $this->checkCsrf($request);
+            $uid = (int) $request->request->get('user_id');
+            $u = $uid ? $this->em->getRepository(User::class)->find($uid) : null;
+            if ($uid && !$u) {
+                throw new NotFoundHttpException('Utilisateur introuvable.');
+            }
+            $repo = $this->em->getRepository(CommissionRule::class);
+            $r = $repo->findOneBy(['company' => $company, 'user' => $u]) ?? new CommissionRule();
+            $r->company = $company;
+            $r->user = $u;
+            $r->ratePercent = number_format(min(100, max(0, (float) str_replace(',', '.', (string) $request->request->get('rate', '0')))), 2, '.', '');
+            $this->em->persist($r);
+            $this->em->flush();
+            $this->addFlash('success', 'Taux enregistré.');
+
+            return $this->redirectToRoute('app_commissions');
+        }
+        $from = $this->parse($request->query->get('from')) ?? new \DateTimeImmutable('first day of this month');
+        $to = $this->parse($request->query->get('to')) ?? new \DateTimeImmutable('today');
+
+        return $this->renderPage('pos/commissions.html.twig', [
+            'rows' => $this->commissions->compute($company, $from, $to),
+            'from' => $from, 'to' => $to,
+            'rules' => $this->em->getRepository(CommissionRule::class)->findBy(['company' => $company]),
+            'users' => array_map(static fn ($m) => $m->user, $this->em->getRepository(\App\Entity\CompanyMembership::class)->findBy(['company' => $company])),
+            'canEdit' => $this->permissions->can($this->currentUser(), 'admin.settings'),
+        ], 'commissions');
+    }
+
+    private function parse(mixed $v): ?\DateTimeImmutable
+    {
+        return preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $v) ? new \DateTimeImmutable((string) $v) : null;
+    }
+}

@@ -175,6 +175,10 @@ class CommercialDocument
     #[ORM\Column(length: 255, nullable: true)]
     public ?string $cancelReason = null;
 
+    #[ORM\ManyToOne]
+    #[ORM\JoinColumn(nullable: true, onDelete: 'SET NULL')]
+    public ?CashSession $cashSession = null;
+
     /** Niveau de relance atteint (0 = aucune relance par niveau). */
     #[ORM\Column(options: ['default' => 0])]
     public int $reminderLevel = 0;
