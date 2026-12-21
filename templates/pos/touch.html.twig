@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+    <meta name="csrf-token" content="{{ csrf_token('app_csrf') }}">
+    <title>Caisse tactile · ONE FACT</title>
+    <link rel="stylesheet" href="/css/pos-touch.css">
+</head>
+<body class="pos">
+<header class="pos-top">
+    <div class="brand">ONE FACT <span>Caisse</span></div>
+    <div class="meta">{{ session.warehouse.name }} · {{ app.user.name }}</div>
+    <div class="spacer"></div>
+    <button class="tbtn" id="btnHold" type="button">Mettre en attente</button>
+    <button class="tbtn" id="btnHeld" type="button">En attente <b id="heldCount">0</b></button>
+    <a class="tbtn" href="{{ path('app_pos') }}">Clôture / back-office</a>
+    <button class="tbtn" id="btnFull" type="button">Plein écran</button>
+</header>
+<main class="pos-main">
+    <section class="pos-catalog">
+        <div class="pos-search"><input id="search" type="search" inputmode="search" placeholder="Scanner un code-barres ou chercher un article…" autocomplete="off" autofocus><button class="tbtn" id="btnClear" type="button">✕</button></div>
+        <div class="pos-cats" id="cats"></div>
+        <div class="pos-grid" id="grid"></div>
+    </section>
+    <aside class="pos-cart">
+        <div class="cart-head"><button class="tbtn wide" id="btnCustomer" type="button">👤 <span id="custName">Client comptoir</span></button><button class="tbtn" id="btnVoid" type="button">Vider</button></div>
+        <div class="cart-lines" id="lines"></div>
+        <div class="cart-foot">
+            <div class="row"><span>Articles</span><b id="count">0</b></div>
+            <div class="row" id="redeemRow" hidden><span>Points utilisés</span><b id="redeemTxt"></b></div>
+            <div class="row total"><span>Total TTC</span><b id="total">0,00</b></div>
+            <button class="pay" id="btnPay" type="button" disabled>Encaisser</button>
+        </div>
+    </aside>
+</main>
+
+<div class="modal" id="modal" hidden><div class="modal-card" id="modalCard"></div></div>
+<div class="toast" id="toast" hidden></div>
+
+<script type="application/json" id="posConfig">{{ config|json_encode|raw }}</script>
+<script type="application/json" id="posCsrf">{{ csrf_token('app_csrf')|json_encode|raw }}</script>
+<script src="/js/pos-touch.js"></script>
+</body>
+</html>

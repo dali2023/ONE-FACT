@@ -122,6 +122,99 @@ class PosController extends BaseController
         return $this->pos->sell($session, $user, $customer, $items, $tenders, max(0, (int) $b->get('redeem')));
     }
 
+    /** Interface de caisse tactile plein écran (grille d'articles, panier, pavé numérique, multi-règlement). */
+    #[Route('/caisse/tactile', name: 'app_pos_touch', methods: ['GET'])]
+    public function touch(): Response
+    {
+        $this->denyPerm('sales.manage');
+        $company = $this->company();
+        $session = $this->pos->currentSession($company, $this->currentUser());
+        if (!$session) {
+            $this->addFlash('warning', 'Ouvrez la caisse avant d’utiliser l’écran tactile.');
+
+            return $this->redirectToRoute('app_pos');
+        }
+        $stock = [];
+        foreach ($this->em->createQuery('SELECT IDENTITY(l.product) p, IDENTITY(l.variant) v, l.quantity q, l.reserved r, l.blocked b FROM '.\App\Entity\StockLevel::class.' l WHERE l.warehouse = :w')->setParameter('w', $session->warehouse)->getResult() as $r) {
+            $stock[$r['p'].'-'.($r['v'] ?? 0)] = (float) $r['q'] - (float) $r['r'] - (float) $r['b'];
+        }
+        $tiles = [];
+        foreach ($this->em->getRepository(Product::class)->findBy(['company' => $company, 'active' => true], ['name' => 'ASC']) as $p) {
+            $tax = (float) $p->taxRate;
+            $add = function (string $key, ?int $variantId, string $name, string $sku, ?string $barcode, float $price) use (&$tiles, $p, $stock, $tax): void {
+                $tiles[] = [
+                    'key' => $key, 'id' => $p->id, 'variant' => $variantId, 'name' => $name, 'sku' => $sku, 'barcode' => $barcode,
+                    'category' => $p->category ?: 'Divers', 'price' => round($price * (1 + $tax / 100), 2),
+                    'stock' => $p->isStockable() ? ($stock[$p->id.'-'.($variantId ?? 0)] ?? 0.0) : null,
+                    'codes' => array_map(static fn (ProductBarcode $b) => $b->code, $p->barcodes->toArray()),
+                ];
+            };
+            if ($p->hasVariants) {
+                foreach ($p->getActiveVariants() as $v) {
+                    $add($p->id.'-'.$v->id, $v->id, $p->name.' — '.$v->getLabel(), $v->sku, $v->barcode, $v->getSalePriceFor($p));
+                }
+            } else {
+                $add($p->id.'-0', null, $p->name, $p->sku, $p->barcode, (float) $p->salePrice);
+            }
+        }
+        $customers = [];
+        foreach ($this->em->getRepository(ThirdParty::class)->findBy(['company' => $company, 'type' => 'customer', 'status' => 'active'], ['name' => 'ASC']) as $c) {
+            if ($c->code !== 'CPT') {
+                $customers[] = ['id' => $c->id, 'name' => $c->name, 'code' => $c->code, 'points' => (int) $c->loyaltyPoints];
+            }
+        }
+
+        return $this->render('pos/touch.html.twig', [
+            'session' => $session,
+            'config' => [
+                'tiles' => $tiles, 'customers' => $customers,
+                'methods' => array_diff_key(Payment::METHODS, ['fidelite' => 1, 'virement' => 1, 'prelevement' => 1, 'traite' => 1]),
+                'loyalty' => $company->loyaltyEnabled ? ['perPoint' => (float) $company->loyaltyPointValue] : null,
+                'currency' => $company->currency, 'warehouse' => $session->warehouse->name,
+                'cashier' => $this->currentUser()->name, 'storageKey' => 'pos-held-'.$company->id.'-'.$this->currentUser()->id,
+            ],
+        ]);
+    }
+
+    /** Encaissement JSON de l'écran tactile. */
+    #[Route('/caisse/tactile/vente', name: 'app_pos_touch_sell', methods: ['POST'])]
+    public function touchSell(Request $request): Response
+    {
+        $this->denyPerm('sales.manage');
+        $data = json_decode($request->getContent(), true);
+        $data = is_array($data) ? $data : [];
+        if (!$this->isCsrfTokenValid('app_csrf', (string) ($data['_token'] ?? ''))) {
+            return $this->json(['error' => 'Jeton de sécurité invalide ou expiré : rechargez la page.'], 400);
+        }
+        $session = $this->pos->currentSession($this->company(), $this->currentUser());
+        if (!$session) {
+            return $this->json(['error' => 'Aucune session de caisse ouverte.'], 409);
+        }
+        try {
+            $items = [];
+            foreach ((array) ($data['items'] ?? []) as $it) {
+                $items[] = ['product_id' => (int) ($it['product'] ?? 0), 'variant_id' => ($it['variant'] ?? null) ? (int) $it['variant'] : null, 'quantity' => max(0.001, (float) ($it['qty'] ?? 1))];
+            }
+            $customer = ($cid = (int) ($data['customer'] ?? 0)) ? $this->em->getRepository(ThirdParty::class)->findOneBy(['id' => $cid, 'company' => $session->company]) : null;
+            $tenders = [];
+            foreach ((array) ($data['tenders'] ?? []) as $m => $v) {
+                if (isset(Payment::METHODS[$m]) && $m !== 'fidelite' && (float) $v > 0) {
+                    $tenders[$m] = (float) $v;
+                }
+            }
+            $inv = $this->pos->sell($session, $this->currentUser(), $customer, $items, $tenders, max(0, (int) ($data['redeem'] ?? 0)));
+        } catch (\DomainException $e) {
+            return $this->json(['error' => $e->getMessage()], 422);
+        }
+        $tendered = array_sum($tenders);
+
+        return $this->json([
+            'ok' => true, 'number' => $inv->number, 'id' => $inv->id, 'total' => (float) $inv->total,
+            'tendered' => $tendered, 'change' => max(0.0, round($tendered - (float) $inv->total, 2)),
+            'url' => $this->generateUrl('app_document_show', ['id' => $inv->id]),
+        ]);
+    }
+
     #[Route('/caisse/fidelite', name: 'app_loyalty', methods: ['GET', 'POST'])]
     public function loyaltyPage(Request $request): Response
     {
