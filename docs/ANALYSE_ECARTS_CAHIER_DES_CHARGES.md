@@ -11,7 +11,7 @@ Légende : ✅ traité · 🟡 partiel · ❌ non traité
 | 2 | Rôles / habilitations / multi-société | 🟡 | 6 rôles fixes, permissions par module ; adhésions multi-société OK |
 | 4 | Référentiels (tiers, articles) | 🟡 | Fiches de base + variantes + lots ; nombreux champs absents |
 | 5 | CRM | 🟡 | Pipeline + activités OK ; pas de campagnes, e-mails liés |
-| 6 | Ventes | 🟡 | Devis→commande→BL→facture→avoir OK ; pro forma, retour, acompte absents |
+| 6 | Ventes | 🟡 | Devis→commande→BL→facture→avoir OK, **bons de retour** traités ; pro forma, acompte absents |
 | 7 | Achats | 🟡 | Commande + réception OK ; reste du cycle absent |
 | 8 | Stocks | 🟡 | Mouvements, lots, FIFO/CUMP OK ; inventaire/transfert simplifiés |
 | 9 | Tarifs / remises | 🟡 | Promotions + remise client + **listes de prix** (client / segment / tous, paliers, périodes, variantes, stratégie paramétrable) ; restent devise et canal |
@@ -39,8 +39,8 @@ Légende : ✅ traité · 🟡 partiel · ❌ non traité
 8. **Intégrations comptables, facturation électronique, connecteurs externes (§10.1, 16, 26)**.
 
 ### Ventes / achats
-9. **Pro forma**, **facture d'acompte**, **facture périodique par contrat**, **bon de préparation**, **bon de retour** et **reçu/quittance** (§6.1). Les retours ne passent que par l'avoir.
-10. **Retours détaillés (§6.5)** : motif, état produit, destination (quarantaine, rebut, retour fournisseur).
+9. **Pro forma**, **facture d'acompte**, **facture périodique par contrat**, **bon de préparation** et **reçu/quittance** (§6.1). ~~Bon de retour~~ — **traité le 21/12/2026** (voir 10).
+10. ~~**Retours détaillés (§6.5)**~~ — **traité le 21/12/2026** : bon de retour client (livraison / facture d’origine, quantités plafonnées au reliquat) et fournisseur (réception d’origine), motif, état du produit, destination (remise en stock, quarantaine, rebut), lot, validation avec séparation des tâches, avoir brouillon généré, mouvements de stock tracés (`/retours`, migration `Version20261221150000`). Reste : retour sans document d’origine, avoir fournisseur automatique, motifs paramétrables, échange standard, frais de reprise/remise en état.
 11. **Demande d'achat, consultation / comparaison d'offres (§7.1-7.2)**.
 12. **Moteur de réapprovisionnement (§7.5)** : propositions par article/dépôt, stock max/sécurité, délais, MOQ, colisage, regroupement fournisseur.
 13. **Facture fournisseur et rapprochement 3 voies commande/réception/facture (§7.4)**.

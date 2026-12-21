@@ -1,0 +1,60 @@
+{% extends 'base.html.twig' %}
+{% import '_macros.html.twig' as ui %}
+
+{% block title %}{{ ret.reference }}{% endblock %}
+{% block page_title %}{{ ret.reference }} <small class="text-muted">· {{ ret.getKindLabel() }}</small>{% endblock %}
+{% block page_subtitle %}{{ ret.thirdParty ? ret.thirdParty.name : 'Sans tiers' }}{% if ret.sourceDocument %} · origine : <a href="{{ path('app_document_show', {id: ret.sourceDocument.id}) }}">{{ ret.sourceDocument.number }}</a>{% endif %}{% endblock %}
+
+{% block breadcrumb %}
+    <ol class="breadcrumb"><li><a href="{{ path('app_returns') }}">Retours</a></li><li class="current">{{ ret.reference }}</li></ol>
+{% endblock %}
+
+{% block page_actions %}<span class="badge badge-{{ ret.getStatusBadge() }} badge-lg">{{ ret.getStatusLabel() }}</span>{% endblock %}
+
+{% block content %}
+    <div class="grid grid-2-1">
+        <div class="card">
+            <div class="card-head"><h3 class="card-title"><i data-lucide="list"></i>Lignes</h3></div>
+            <div class="table-wrap"><table class="table">
+                <thead><tr><th>Article</th><th class="text-right">Qté</th><th>Motif</th><th>État</th>{% if ret.kind == 'customer' %}<th>Destination</th>{% endif %}<th>Lot</th><th class="text-right">Valeur</th></tr></thead>
+                <tbody>
+                {% for l in ret.lines %}
+                    <tr>
+                        <td><strong>{{ l.label }}</strong><br><small class="text-muted">{{ l.product.sku }}</small></td>
+                        <td class="text-right tabular">{{ qty(l.quantity) }}</td>
+                        <td>{{ reasons[l.reason] ?? l.reason }}</td>
+                        <td>{{ conditions[l.condition] ?? l.condition }}</td>
+                        {% if ret.kind == 'customer' %}<td>{{ destinations[l.destination] ?? l.destination }}{% if l.destination == 'quarantine' and ret.quarantineWarehouse %}<br><small class="text-muted">{{ ret.quarantineWarehouse.name }}</small>{% endif %}</td>{% endif %}
+                        <td>{{ l.lotNumber ?: '—' }}</td>
+                        <td class="text-right tabular">{{ money(l.quantity * l.unitPrice) }}</td>
+                    </tr>
+                {% endfor %}
+                </tbody>
+            </table></div>
+        </div>
+        <div class="stack">
+            <div class="card"><div class="card-body">
+                <dl class="meta-list">
+                    <dt>Dépôt</dt><dd>{{ ret.warehouse.name }}</dd>
+                    <dt>Créé par</dt><dd>{{ ret.createdBy ? ret.createdBy.name : '—' }} · {{ date_fr(ret.createdAt) }}</dd>
+                    {% if ret.validatedBy %}<dt>Validé par</dt><dd>{{ ret.validatedBy.name }} · {{ date_fr(ret.validatedAt) }}</dd>{% endif %}
+                    {% if ret.creditNote %}<dt>Avoir</dt><dd><a href="{{ path('app_document_show', {id: ret.creditNote.id}) }}">{{ ret.creditNote.number }}</a></dd>{% endif %}
+                    {% if ret.note %}<dt>Commentaire</dt><dd>{{ ret.note }}</dd>{% endif %}
+                </dl>
+            </div></div>
+            {% if canManage %}
+                {% if ret.status == 'draft' %}
+                    <form method="post" action="{{ path('app_return_action', {id: ret.id}) }}" class="card"><div class="card-body">
+                        {{ ui.csrf() }}<input type="hidden" name="action" value="validate">
+                        {% if ret.kind == 'customer' and ret.thirdParty %}<label class="switch"><input type="checkbox" name="credit_note" value="1" checked><span>Générer l’avoir (brouillon) à la validation</span></label>{% endif %}
+                        {% if ret.createdBy and ret.createdBy.id == userId and not canOverride %}<div class="note-box mt-1">Séparation des tâches : un autre utilisateur doit valider ce retour.</div>{% endif %}
+                        <button type="submit" class="btn btn-primary mt-1"><i data-lucide="check"></i>Valider le retour</button>
+                    </div></form>
+                    <form method="post" action="{{ path('app_return_action', {id: ret.id}) }}" onsubmit="return confirm('Annuler ce retour ?')">{{ ui.csrf() }}<input type="hidden" name="action" value="cancel"><button type="submit" class="btn btn-danger btn-block">Annuler</button></form>
+                {% elseif ret.status == 'validated' and ret.kind == 'customer' and not ret.creditNote and ret.thirdParty %}
+                    <form method="post" action="{{ path('app_return_action', {id: ret.id}) }}">{{ ui.csrf() }}<input type="hidden" name="action" value="credit_note"><button type="submit" class="btn btn-secondary btn-block"><i data-lucide="file-minus"></i>Générer l’avoir</button></form>
+                {% endif %}
+            {% endif %}
+        </div>
+    </div>
+{% endblock %}

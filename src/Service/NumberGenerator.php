@@ -21,6 +21,7 @@ class NumberGenerator
         'transfer' => 'TRF',
         'stock_transfer' => 'TRT',
         'inventory' => 'INV',
+        'return_note' => 'RET',
         'thirdparty' => 'TRS',
         'customer' => 'CL',
         'prospect' => 'PR',

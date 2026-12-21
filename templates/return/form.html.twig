@@ -1,0 +1,75 @@
+{% extends 'base.html.twig' %}
+{% import '_macros.html.twig' as ui %}
+
+{% set isCustomer = kind == 'customer' %}
+{% block title %}Nouveau retour {{ isCustomer ? 'client' : 'fournisseur' }}{% endblock %}
+{% block page_title %}Nouveau retour {{ isCustomer ? 'client' : 'fournisseur' }}{% endblock %}
+{% block page_subtitle %}{{ isCustomer ? 'Choisissez la livraison ou la facture d’origine : seules les quantités encore retournables sont proposées.' : 'Choisissez la réception d’origine ; le stock sort du dépôt à la validation.' }}{% endblock %}
+
+{% block breadcrumb %}
+    <ol class="breadcrumb"><li><a href="{{ path('app_returns') }}">Retours</a></li><li class="current">Nouveau</li></ol>
+{% endblock %}
+
+{% block content %}
+    {% if error %}<div class="alert alert-danger"><i data-lucide="alert-circle"></i><div>{{ error }}</div></div>{% endif %}
+    <form method="get" action="{{ path('app_return_new') }}" class="card mb-2">
+        <input type="hidden" name="kind" value="{{ kind }}">
+        <div class="card-body"><div class="form-grid">
+            <div class="form-group span-2"><label class="form-label" for="source">Document d’origine</label>
+                <select id="source" name="source" class="form-select" onchange="this.form.submit()">
+                    <option value="">— Choisir un document —</option>
+                    {% for d in sources %}<option value="{{ d.id }}"{{ source and source.id == d.id ? ' selected' }}>{{ d.getTypeLabel() }} {{ d.number }} — {{ d.thirdParty ? d.thirdParty.name : '' }}</option>{% endfor %}
+                </select></div>
+        </div></div>
+    </form>
+
+    <form method="post" action="{{ path('app_return_new', {kind: kind}) }}" class="card" novalidate>
+        {{ ui.csrf() }}
+        <input type="hidden" name="source" value="{{ source ? source.id : '' }}">
+        <div class="card-body">
+            <div class="form-grid">
+                <div class="form-group"><label class="form-label" for="warehouse_id">{{ isCustomer ? 'Dépôt de remise en stock' : 'Dépôt de sortie' }} *</label>
+                    <select id="warehouse_id" name="warehouse_id" class="form-select">{% for w in warehouses %}<option value="{{ w.id }}"{{ (posted.warehouse_id|default(source and source.warehouse ? source.warehouse.id : 0)) == w.id ? ' selected' }}>{{ w.name }} ({{ w.code }})</option>{% endfor %}</select></div>
+                {% if isCustomer %}
+                <div class="form-group"><label class="form-label" for="quarantine_id">Dépôt de quarantaine</label>
+                    <select id="quarantine_id" name="quarantine_id" class="form-select"><option value="">—</option>{% for w in warehouses %}<option value="{{ w.id }}">{{ w.name }} ({{ w.code }})</option>{% endfor %}</select>
+                    <span class="form-hint">Requis pour les lignes mises en quarantaine.</span></div>
+                {% endif %}
+                <div class="form-group span-2"><label class="form-label" for="note">Commentaire</label>
+                    <input type="text" id="note" name="note" class="form-control" maxlength="255" value="{{ posted.note|default('') }}"></div>
+            </div>
+            <h4 class="section-title mt-2">Articles retournés</h4>
+            {% if source %}
+                {% if rows is empty %}
+                    <div class="note-box">Plus aucune quantité retournable sur ce document.</div>
+                {% else %}
+                <div class="table-wrap"><table class="table">
+                    <thead><tr><th>Article</th><th class="text-right">Retournable</th><th>Quantité</th><th>Motif</th><th>État</th>{% if isCustomer %}<th>Destination</th>{% endif %}<th>Lot</th></tr></thead>
+                    <tbody>
+                    {% for r in rows %}
+                        {% set l = r.line %}
+                        <tr>
+                            <td><strong>{{ l.designation }}</strong><br><small class="text-muted">{{ l.product.sku }}{{ l.variant ? ' · ' ~ l.variant.sku : '' }}</small>
+                                <input type="hidden" name="l[{{ l.id }}][source_line]" value="{{ l.id }}"></td>
+                            <td class="text-right tabular">{{ qty(r.remaining) }}</td>
+                            <td style="width:7rem"><input type="text" inputmode="decimal" name="l[{{ l.id }}][qty]" class="form-control form-control-sm text-right" placeholder="0"></td>
+                            <td><select name="l[{{ l.id }}][reason]" class="form-select form-select-sm">{% for k, v in reasons %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></td>
+                            <td><select name="l[{{ l.id }}][condition]" class="form-select form-select-sm">{% for k, v in conditions %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></td>
+                            {% if isCustomer %}<td><select name="l[{{ l.id }}][destination]" class="form-select form-select-sm">{% for k, v in destinations %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></td>{% endif %}
+                            <td style="width:8rem"><input type="text" name="l[{{ l.id }}][lot]" class="form-control form-control-sm" value="{{ l.lotNumber }}" placeholder="{{ l.product.usesLots() ? 'Lot *' : '—' }}"></td>
+                        </tr>
+                    {% endfor %}
+                    </tbody>
+                </table></div>
+                {% endif %}
+            {% else %}
+                <div class="note-box">Sélectionnez le document d’origine (livraison ou facture pour un client, réception pour un fournisseur) : les lignes et les quantités retournables s’affichent ensuite.</div>
+            {% endif %}
+        </div>
+        {% if not source or rows is not empty %}
+        <div class="card-foot">
+            {% if source %}<button type="submit" class="btn btn-primary"><i data-lucide="save"></i>Enregistrer le retour (brouillon)</button>{% endif %}
+        </div>
+        {% endif %}
+    </form>
+{% endblock %}

@@ -1,0 +1,49 @@
+{% extends 'base.html.twig' %}
+{% import '_macros.html.twig' as ui %}
+
+{% block title %}Bons de retour{% endblock %}
+{% block page_title %}Bons de retour{% endblock %}
+{% block page_subtitle %}Retours clients (remise en stock, quarantaine, rebut) et retours fournisseurs, rattachés à la livraison, la facture ou la réception d’origine.{% endblock %}
+
+{% block breadcrumb %}
+    <ol class="breadcrumb"><li><a href="{{ path('app_stock_levels') }}">Stocks</a></li><li class="current">Retours</li></ol>
+{% endblock %}
+
+{% block page_actions %}
+    {% if canManage %}
+        <a href="{{ path('app_return_new', {kind: 'customer'}) }}" class="btn btn-primary"><i data-lucide="undo-2"></i>Retour client</a>
+        <a href="{{ path('app_return_new', {kind: 'supplier'}) }}" class="btn btn-secondary"><i data-lucide="corner-up-left"></i>Retour fournisseur</a>
+    {% endif %}
+{% endblock %}
+
+{% block content %}
+    <div class="tabs mb-2">
+        <a href="{{ path('app_returns') }}" class="btn btn-sm {{ kind == '' and status == '' ? 'btn-primary' : 'btn-secondary' }}">Tous</a>
+        <a href="{{ path('app_returns', {kind: 'customer'}) }}" class="btn btn-sm {{ kind == 'customer' ? 'btn-primary' : 'btn-secondary' }}">Clients</a>
+        <a href="{{ path('app_returns', {kind: 'supplier'}) }}" class="btn btn-sm {{ kind == 'supplier' ? 'btn-primary' : 'btn-secondary' }}">Fournisseurs</a>
+        <a href="{{ path('app_returns', {status: 'draft'}) }}" class="btn btn-sm {{ status == 'draft' ? 'btn-primary' : 'btn-secondary' }}">À valider</a>
+    </div>
+    <div class="card">
+        {% if rows is empty %}
+            <div class="card-body"><div class="note-box">Aucun bon de retour.</div></div>
+        {% else %}
+            <div class="table-wrap"><table class="table">
+                <thead><tr><th>Référence</th><th>Type</th><th>Tiers</th><th>Origine</th><th class="text-right">Lignes</th><th class="text-right">Valeur</th><th>Statut</th><th>Créé le</th></tr></thead>
+                <tbody>
+                {% for r in rows %}
+                    <tr>
+                        <td><a href="{{ path('app_return_show', {id: r.id}) }}" class="text-primary font-semibold">{{ r.reference }}</a></td>
+                        <td>{{ r.getKindLabel() }}</td>
+                        <td>{{ r.thirdParty ? r.thirdParty.name : '—' }}</td>
+                        <td>{{ r.sourceDocument ? r.sourceDocument.number : '—' }}</td>
+                        <td class="text-right">{{ r.lines|length }}</td>
+                        <td class="text-right tabular">{{ money(r.getTotalValue()) }}</td>
+                        <td><span class="badge badge-{{ r.getStatusBadge() }}">{{ r.getStatusLabel() }}</span></td>
+                        <td>{{ date_fr(r.createdAt) }}</td>
+                    </tr>
+                {% endfor %}
+                </tbody>
+            </table></div>
+        {% endif %}
+    </div>
+{% endblock %}

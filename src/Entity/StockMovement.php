@@ -13,6 +13,7 @@ class StockMovement
         'receipt' => 'Réception fournisseur',
         'delivery' => 'Livraison client',
         'return' => 'Retour client',
+        'return_supplier' => 'Retour fournisseur',
         'transfer_out' => 'Transfert sortant',
         'transfer_in' => 'Transfert entrant',
         'adjustment' => 'Ajustement d’inventaire',
