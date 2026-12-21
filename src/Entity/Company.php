@@ -84,6 +84,10 @@ class Company
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
     public ?\DateTimeImmutable $autoInvoicingLastRunAt = null;
 
+    /** Stratégie de prix : best_price (le plus bas gagne) | list_priority (liste de prix > promotion > remise client). */
+    #[ORM\Column(length: 20, options: ['default' => 'best_price'])]
+    public string $priceStrategy = 'best_price';
+
     /** Autorise les sorties de stock au-delà du disponible (articles non suivis par lot). */
     #[ORM\Column(options: ['default' => false])]
     public bool $allowNegativeStock = false;

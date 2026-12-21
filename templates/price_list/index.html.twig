@@ -1,0 +1,48 @@
+{% extends 'base.html.twig' %}
+{% import '_macros.html.twig' as ui %}
+
+{% block title %}Listes de prix{% endblock %}
+{% block page_title %}Listes de prix{% endblock %}
+{% block page_subtitle %}Tarifs par client, par segment ou généraux, avec paliers de quantité, périodes de validité et prix futurs.{% endblock %}
+
+{% block breadcrumb %}
+    <ol class="breadcrumb"><li><a href="{{ path('app_products') }}">Catalogue</a></li><li class="current">Listes de prix</li></ol>
+{% endblock %}
+
+{% block content %}
+    <div class="grid grid-2-1">
+        <div class="card">
+            <div class="card-head"><h3 class="card-title"><i data-lucide="tags"></i>Listes <span class="tab-count">{{ lists|length }}</span></h3></div>
+            {% if lists is empty %}
+                {{ ui.empty('tags', 'Aucune liste de prix', 'Créez une liste (grossistes, VIP, tarif 2027…) puis ajoutez-y vos articles avec des paliers de quantité.') }}
+            {% else %}
+                <div class="table-wrap"><table class="table">
+                    <thead><tr><th>Liste</th><th>Périmètre</th><th class="num">Priorité</th><th>Validité</th><th class="num">Lignes</th><th>Statut</th></tr></thead>
+                    <tbody>
+                    {% for l in lists %}
+                        <tr>
+                            <td><a href="{{ path('app_price_list_show', {id: l.id}) }}"><strong>{{ l.name }}</strong></a><br><small class="text-muted">{{ l.code }}</small></td>
+                            <td>{% if l.scope == 'customer' %}Client : {{ l.thirdParty ? l.thirdParty.name : '—' }}{% elseif l.scope == 'category' %}Segment : {{ l.customerCategory }}{% else %}Tous les clients{% endif %}</td>
+                            <td class="num">{{ l.priority }}</td>
+                            <td>{{ l.validFrom ? l.validFrom|date('d/m/Y') : '…' }} → {{ l.validTo ? l.validTo|date('d/m/Y') : '…' }}</td>
+                            <td class="num">{{ l.lines|length }}</td>
+                            <td>{% if not l.active %}<span class="badge badge-muted">Inactive</span>{% elseif l.isFuture(today) %}<span class="badge badge-info">À venir</span>{% elseif l.isValidOn(today) %}<span class="badge badge-success">En vigueur</span>{% else %}<span class="badge badge-muted">Expirée</span>{% endif %}</td>
+                        </tr>
+                    {% endfor %}
+                    </tbody>
+                </table></div>
+            {% endif %}
+            <div class="card-body"><div class="note-box"><strong>Ordre de décision :</strong> {{ strategies[app.user.company.priceStrategy|default('best_price')] ?? strategies.best_price }}. À périmètre égal : priorité de la liste, client précis &gt; segment &gt; tous, variante &gt; article, puis palier le plus élevé atteint. La stratégie se règle dans <a href="{{ path('app_admin_settings') }}">Paramètres</a>.</div></div>
+        </div>
+        {% if canManage %}
+        <form method="post" action="{{ path('app_price_list_save') }}" class="card" novalidate>
+            {{ ui.csrf() }}
+            <div class="card-head"><h3 class="card-title"><i data-lucide="plus"></i>Nouvelle liste</h3></div>
+            <div class="card-body">
+                {% include 'price_list/_form.html.twig' with {list: null, form: form} %}
+                <button type="submit" class="btn btn-primary">Créer la liste</button>
+            </div>
+        </form>
+        {% endif %}
+    </div>
+{% endblock %}

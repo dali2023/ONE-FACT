@@ -1,0 +1,83 @@
+{% extends 'base.html.twig' %}
+{% import '_macros.html.twig' as ui %}
+
+{% block title %}{{ list.name }}{% endblock %}
+{% block page_title %}{{ list.name }}{% endblock %}
+{% block page_subtitle %}{{ list.code }} · priorité {{ list.priority }} · {{ list.validFrom ? list.validFrom|date('d/m/Y') : '…' }} → {{ list.validTo ? list.validTo|date('d/m/Y') : '…' }}{% endblock %}
+
+{% block breadcrumb %}
+    <ol class="breadcrumb"><li><a href="{{ path('app_products') }}">Catalogue</a></li><li><a href="{{ path('app_price_lists') }}">Listes de prix</a></li><li class="current">{{ list.name }}</li></ol>
+{% endblock %}
+
+{% block page_actions %}
+    {% if canManage %}
+        {% for op, label, icon in {toggle: list.active ? 'Désactiver' : 'Activer', duplicate: 'Dupliquer'} %}
+            <form method="post" action="{{ path('app_price_list_action', {id: list.id}) }}" style="display:inline">{{ ui.csrf() }}<input type="hidden" name="op" value="{{ op }}"><button type="submit" class="btn btn-secondary">{{ label }}</button></form>
+        {% endfor %}
+        <form method="post" action="{{ path('app_price_list_action', {id: list.id}) }}" style="display:inline" onsubmit="return confirm('Supprimer cette liste et ses lignes ?')">{{ ui.csrf() }}<input type="hidden" name="op" value="delete"><button type="submit" class="btn btn-danger">Supprimer</button></form>
+    {% endif %}
+{% endblock %}
+
+{% block content %}
+    <div class="grid grid-2-1">
+        <div class="stack">
+            <div class="card">
+                <div class="card-head"><h3 class="card-title"><i data-lucide="list"></i>Tarifs <span class="tab-count">{{ list.lines|length }}</span></h3></div>
+                {% if list.lines is empty %}
+                    {{ ui.empty('tag', 'Aucun tarif', 'Ajoutez un article avec son prix ou sa remise, et autant de paliers de quantité que nécessaire.') }}
+                {% else %}
+                    <div class="table-wrap"><table class="table">
+                        <thead><tr><th>Article</th><th>Variante</th><th class="num">À partir de</th><th class="num">Prix HT</th><th class="num">Remise</th><th class="num">Prix standard</th>{% if canManage %}<th></th>{% endif %}</tr></thead>
+                        <tbody>
+                        {% for line in list.lines %}
+                            <tr>
+                                <td><strong>{{ line.product.name }}</strong><br><small class="text-muted">{{ line.product.sku }}</small></td>
+                                <td>{{ line.variant ? line.variant.sku : '—' }}</td>
+                                <td class="num">{{ line.minQuantity|number_format(3, ',', ' ')|trim('0')|trim(',') ?: '0' }}</td>
+                                <td class="num">{{ line.price is not null ? line.price|number_format(2, ',', ' ') : '—' }}</td>
+                                <td class="num">{{ line.discountPercent is not null ? line.discountPercent ~ ' %' : '—' }}</td>
+                                <td class="num">{{ (line.variant ? line.variant.salePriceFor(line.product) : line.product.salePrice)|number_format(2, ',', ' ') }}</td>
+                                {% if canManage %}<td class="num"><form method="post" action="{{ path('app_price_list_action', {id: list.id}) }}" style="display:inline">{{ ui.csrf() }}<input type="hidden" name="op" value="delete_line"><input type="hidden" name="line_id" value="{{ line.id }}"><button type="submit" class="icon-btn" title="Supprimer"><i data-lucide="trash-2"></i></button></form></td>{% endif %}
+                            </tr>
+                        {% endfor %}
+                        </tbody>
+                    </table></div>
+                {% endif %}
+            </div>
+            {% if canManage %}
+            <form method="post" action="{{ path('app_price_list_action', {id: list.id}) }}" class="card" novalidate>
+                {{ ui.csrf() }}<input type="hidden" name="op" value="add_line">
+                <div class="card-head"><h3 class="card-title"><i data-lucide="plus"></i>Ajouter / modifier un tarif</h3></div>
+                <div class="card-body"><div class="form-grid">
+                    <div class="form-group"><label class="form-label">Article *</label>
+                        <select name="product_id" class="form-select" required data-pl-product>
+                            <option value="">—</option>
+                            {% for p in products %}<option value="{{ p.id }}">{{ p.sku }} — {{ p.name }}</option>{% endfor %}
+                        </select></div>
+                    <div class="form-group"><label class="form-label">Variante</label>
+                        <select name="variant_id" class="form-select" data-pl-variant><option value="">Toutes</option>
+                            {% for p in products %}{% for v in p.variants %}<option value="{{ v.id }}" data-product="{{ p.id }}">{{ v.sku }}</option>{% endfor %}{% endfor %}
+                        </select></div>
+                    <div class="form-group"><label class="form-label">À partir de (quantité)</label><input type="text" name="min_quantity" class="form-control" value="1"></div>
+                    <div class="form-group"><label class="form-label">Prix unitaire HT</label><input type="text" name="price" class="form-control" placeholder="ex. 12,50"></div>
+                    <div class="form-group"><label class="form-label">ou remise %</label><input type="text" name="discount_percent" class="form-control" placeholder="ex. 10"><span class="form-hint">Utilisée si aucun prix n’est saisi.</span></div>
+                </div>
+                <button type="submit" class="btn btn-primary">Enregistrer le tarif</button></div>
+            </form>
+            <script>
+            (function(){var p=document.querySelector('[data-pl-product]'),v=document.querySelector('[data-pl-variant]');function f(){[...v.options].forEach(function(o){if(o.value){o.hidden=o.dataset.product!==p.value;o.disabled=o.hidden;}});v.value='';}p.addEventListener('change',f);f();})();
+            </script>
+            {% endif %}
+        </div>
+        {% if canManage %}
+        <form method="post" action="{{ path('app_price_list_update', {id: list.id}) }}" class="card" novalidate>
+            {{ ui.csrf() }}
+            <div class="card-head"><h3 class="card-title"><i data-lucide="settings"></i>Paramètres de la liste</h3></div>
+            <div class="card-body">
+                {% include 'price_list/_form.html.twig' with {list: list, form: form} %}
+                <button type="submit" class="btn btn-primary">Enregistrer</button>
+            </div>
+        </form>
+        {% endif %}
+    </div>
+{% endblock %}

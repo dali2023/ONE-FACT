@@ -179,6 +179,14 @@
                                 <span class="form-hint">Commande planifiée : <code>php bin/console app:invoicing:auto</code> (cron quotidien conseillé).</span>
                             </div>
                             <div class="form-group span-full">
+                                <label class="form-label" for="priceStrategy">Stratégie de prix de vente</label>
+                                <select id="priceStrategy" name="priceStrategy" class="form-select">
+                                    <option value="best_price"{{ company.priceStrategy == 'best_price' ? ' selected' }}>Le prix le plus avantageux pour le client</option>
+                                    <option value="list_priority"{{ company.priceStrategy == 'list_priority' ? ' selected' }}>Priorité : liste de prix, puis promotion / remise client, puis standard</option>
+                                </select>
+                                <span class="form-hint">Détermine comment sont arbitrés listes de prix, promotions et remise contractuelle ; la provenance du prix est affichée sur chaque ligne.</span>
+                            </div>
+                            <div class="form-group span-full">
                                 <label class="switch">
                                     <input type="checkbox" name="allowNegativeStock" value="1"{{ company.allowNegativeStock ? ' checked' }}>
                                     <span>Autoriser le stock négatif (sorties au-delà du disponible, articles non suivis par lot)</span>

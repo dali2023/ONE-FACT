@@ -14,7 +14,7 @@ Légende : ✅ traité · 🟡 partiel · ❌ non traité
 | 6 | Ventes | 🟡 | Devis→commande→BL→facture→avoir OK ; pro forma, retour, acompte absents |
 | 7 | Achats | 🟡 | Commande + réception OK ; reste du cycle absent |
 | 8 | Stocks | 🟡 | Mouvements, lots, FIFO/CUMP OK ; inventaire/transfert simplifiés |
-| 9 | Tarifs / remises | 🟡 | Promotions + remise client ; pas de listes de prix |
+| 9 | Tarifs / remises | 🟡 | Promotions + remise client + **listes de prix** (client / segment / tous, paliers, périodes, variantes, stratégie paramétrable) ; restent devise et canal |
 | 10 | Facturation / règlements / recouvrement | 🟡 | Solide (règlements, balance âgée, relances) ; échéances multiples absentes |
 | 11 | Caisse / POS | ❌ | Hors périmètre déclaré |
 | 12 | Commissions | ❌ | Aucune trace |
@@ -57,7 +57,7 @@ Légende : ✅ traité · 🟡 partiel · ❌ non traité
 22. ~~**Stock négatif : paramètre autorisé/interdit (§26.7)**~~ — **traité le 21/12/2026** (`company.allow_negative_stock`, réglage dans Administration → Paramètres, hors articles suivis par lot ; migration `Version20261221100000`). Reste : politique de valorisation pilotable par société au-delà du défaut.
 
 ### Tarification / référentiels
-23. **Listes de prix** (client, groupe, canal, devise, tranche de quantité, dates, prix futurs, historique — §9.1). Existant : règles promotionnelles + remise client.
+23. ~~**Listes de prix** (§9.1)~~ — **traité le 21/12/2026** : listes par client / catégorie-segment / tous, paliers de quantité, variantes, validité et prix futurs, priorité, duplication, historique via l’audit ; moteur §9.2 avec provenance et stratégie par société (`best_price` / `list_priority`) ; re-cotation en saisie de document (`/api/catalog/price`) ; migration `Version20261221140000`. Reste : canal de vente, devise par liste, tarifs d’achat fournisseur, import en masse des tarifs.
 24. **Ordre de priorité du moteur de prix configurable et restitution de la provenance (§9.2)**.
 25. **Promotions avancées** : remise panier/volume, cumul/non-cumul, plafonds par rôle (§9.3). Le plafond de remise (25 %) est codé en dur dans `ControlService`.
 26. **Multi-devises et taux de change (§4.4, §10)** : une devise par société, aucun taux de change.

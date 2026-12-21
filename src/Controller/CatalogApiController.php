@@ -75,10 +75,11 @@ class CatalogApiController extends BaseController
             $qb->andWhere('p.category = :category')->setParameter('category', (string) $request->query->get('category'));
         }
 
+        $quantity = max(0.001, (float) str_replace(',', '.', (string) $request->query->get('quantity', '1')));
         $rows = [];
         /** @var Product $product */
         foreach ($qb->getQuery()->getResult() as $product) {
-            $resolved = $this->priceResolver->resolve($product, $thirdParty);
+            $resolved = $this->priceResolver->resolve($product, $thirdParty, $quantity);
             $levels = $this->em->getRepository(StockLevel::class)->findBy(['product' => $product]);
             $physical = 0.0;
             $reserved = 0.0;
@@ -103,6 +104,7 @@ class CatalogApiController extends BaseController
                 'price' => $resolved['price'],
                 'discountPercent' => $resolved['discountPercent'],
                 'source' => $resolved['source'],
+                'priceList' => $resolved['priceList'],
                 'taxRate' => (float) $product->taxRate,
                 'minStock' => (float) $product->minStock,
                 'stock' => [

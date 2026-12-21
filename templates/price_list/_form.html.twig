@@ -1,0 +1,33 @@
+{# Champs communs création / modification. Variables : list (nullable), form #}
+{% set l = list|default(null) %}
+<div class="form-grid">
+    <div class="form-group"><label class="form-label" for="pl-name-{{ l ? l.id : 'n' }}">Nom *</label>
+        <input type="text" id="pl-name-{{ l ? l.id : 'n' }}" name="name" class="form-control" maxlength="140" required value="{{ l ? l.name : '' }}" placeholder="Tarif grossistes 2027"></div>
+    <div class="form-group"><label class="form-label" for="pl-code-{{ l ? l.id : 'n' }}">Code</label>
+        <input type="text" id="pl-code-{{ l ? l.id : 'n' }}" name="code" class="form-control" maxlength="30" value="{{ l ? l.code : '' }}" placeholder="auto"></div>
+    <div class="form-group"><label class="form-label" for="pl-scope-{{ l ? l.id : 'n' }}">S’applique à</label>
+        <select id="pl-scope-{{ l ? l.id : 'n' }}" name="scope" class="form-select" data-pl-scope>
+            <option value="all"{{ l and l.scope == 'all' ? ' selected' }}>Tous les clients</option>
+            <option value="category"{{ l and l.scope == 'category' ? ' selected' }}>Catégorie / segment de clients</option>
+            <option value="customer"{{ l and l.scope == 'customer' ? ' selected' }}>Client précis</option>
+        </select></div>
+    <div class="form-group"><label class="form-label">Priorité</label>
+        <input type="number" name="priority" class="form-control" min="1" max="9999" value="{{ l ? l.priority : 100 }}">
+        <span class="form-hint">1 = la plus prioritaire.</span></div>
+    <div class="form-group" data-pl-cat><label class="form-label">Catégorie / segment</label>
+        <input type="text" name="customer_category" class="form-control" list="pl-cats" maxlength="80" value="{{ l ? l.customerCategory : '' }}">
+        <datalist id="pl-cats">{% for c in form.categories %}<option value="{{ c }}">{% endfor %}</datalist></div>
+    <div class="form-group" data-pl-customer><label class="form-label">Client</label>
+        <select name="third_party_id" class="form-select"><option value="">—</option>
+            {% for c in form.customers %}<option value="{{ c.id }}"{{ l and l.thirdParty and l.thirdParty.id == c.id ? ' selected' }}>{{ c.name }}</option>{% endfor %}
+        </select></div>
+    <div class="form-group"><label class="form-label">Valide du</label>
+        <input type="date" name="valid_from" class="form-control" value="{{ l and l.validFrom ? l.validFrom|date('Y-m-d') : '' }}"></div>
+    <div class="form-group"><label class="form-label">au</label>
+        <input type="date" name="valid_to" class="form-control" value="{{ l and l.validTo ? l.validTo|date('Y-m-d') : '' }}"></div>
+    <div class="form-group span-full"><label class="switch"><input type="checkbox" name="active" value="1"{{ not l or l.active ? ' checked' }}><span>Liste active</span></label>
+        <span class="form-hint">Une date de début future prépare des prix futurs : la liste s’applique automatiquement à partir de ce jour.</span></div>
+</div>
+<script>
+(function(s){var f=s.closest('form');function u(){f.querySelector('[data-pl-cat]').hidden=s.value!=='category';f.querySelector('[data-pl-customer]').hidden=s.value!=='customer';}s.addEventListener('change',u);u();})(document.currentScript.parentNode.querySelector('[data-pl-scope]'));
+</script>

@@ -7,6 +7,7 @@
 
 {% block page_actions %}
     {% if can('product.manage') %}
+        <a href="{{ path('app_price_lists') }}" class="btn btn-secondary"><i data-lucide="tags"></i>Listes de prix</a>
         <a href="{{ path('app_attributes') }}" class="btn btn-secondary"><i data-lucide="palette"></i>Tailles & couleurs</a>
         <a href="{{ path('app_product_import') }}" class="btn btn-secondary"><i data-lucide="file-spreadsheet"></i>Importer (Excel / CSV)</a>
         <a href="{{ path('app_product_new') }}" class="btn btn-primary"><i data-lucide="package-plus"></i>Nouvel article</a>

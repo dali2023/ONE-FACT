@@ -714,7 +714,7 @@
         tbody?.addEventListener('change', (e) => {
             const row = e.target.closest('[data-line-row]');
             if (!row) return;
-            if (e.target.matches('[data-line-product]')) { applyProduct(row, true); return; }
+            if (e.target.matches('[data-line-product]')) { const pi = row.querySelector('[data-line-price]'); if (pi) delete pi.dataset.manual; applyProduct(row, true); requote(row); return; }
             if (e.target.matches('[data-line-variant]')) {
                 const productId = row.querySelector('[data-line-product]')?.value || '';
                 const variant = variantsFor(productId).find((v) => String(v.id) === String(e.target.value));
@@ -725,12 +725,42 @@
                 }
                 updateStockHint(row);
                 updateTotals();
+                requote(row);
             }
         });
+        // Prix par palier de quantité : re-cotation (liste de prix) tant que le prix n'a pas été saisi à la main.
+        const requoteTimers = new WeakMap();
+        function requote(row) {
+            if (isPurchase) return;
+            const productId = row.querySelector('[data-line-product]')?.value;
+            const priceInput = row.querySelector('[data-line-price]');
+            if (!productId || !priceInput || priceInput.dataset.manual === '1') return;
+            clearTimeout(requoteTimers.get(row));
+            requoteTimers.set(row, setTimeout(async () => {
+                const params = new URLSearchParams({ product_id: productId, quantity: String(toNumber(row.querySelector('[data-line-qty]')?.value) || 1) });
+                const tp = form.querySelector('[name="third_party_id"]')?.value;
+                const variant = row.querySelector('[data-line-variant]')?.value;
+                if (tp) params.set('third_party_id', tp);
+                if (variant) params.set('variant_id', variant);
+                try {
+                    const res = await fetch('/api/catalog/price?' + params.toString(), { headers: { Accept: 'application/json' }, credentials: 'same-origin' });
+                    if (!res.ok) return;
+                    const q = await res.json();
+                    priceInput.value = q.listPrice;
+                    const disc = row.querySelector('[data-line-discount]');
+                    if (disc) disc.value = q.discountPercent || 0;
+                    const hint = row.querySelector('[data-line-stock]');
+                    if (hint && q.priceList) hint.dataset.priceSource = q.source;
+                    priceInput.title = q.source;
+                    updateTotals();
+                } catch (err) { /* silencieux */ }
+            }, 350));
+        }
         tbody?.addEventListener('input', (e) => {
             const row = e.target.closest('[data-line-row]');
             if (!row) return;
-            if (e.target.matches('[data-line-qty]')) updateStockHint(row);
+            if (e.target.matches('[data-line-price]')) e.target.dataset.manual = '1';
+            if (e.target.matches('[data-line-qty]')) { updateStockHint(row); requote(row); }
             updateTotals();
         });
         tbody?.addEventListener('click', (e) => {
