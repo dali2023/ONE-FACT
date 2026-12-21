@@ -25,6 +25,7 @@ class ShipmentController extends BaseController
         AccessService $access,
         AuditService $audit,
         private readonly ShipmentService $shipments,
+        private readonly \App\Service\LocationService $locations,
     ) {
         parent::__construct($em, $permissions, $access, $audit);
     }
@@ -69,9 +70,17 @@ class ShipmentController extends BaseController
     {
         $this->denyPerm('stock.view');
         $s = $this->find($id);
+        $where = [];
+        foreach ($s->lines as $l) {
+            $ol = $l->orderLine;
+            if ($ol->product && $s->order->warehouse) {
+                $locs = $this->locations->locationsFor($ol->product, $ol->variant, $s->order->warehouse);
+                $where[$l->id] = implode(', ', array_map(static fn ($c, $q) => sprintf('%s (%s)', $c, rtrim(rtrim(number_format($q, 3, '.', ''), '0'), '.')), array_keys($locs), $locs));
+            }
+        }
 
         return $this->renderPage('shipment/show.html.twig', [
-            's' => $s,
+            's' => $s, 'where' => $where,
             'carriers' => $this->em->getRepository(Carrier::class)->findBy(['company' => $this->company(), 'active' => true], ['name' => 'ASC']),
             'canManage' => $this->permissions->can($this->currentUser(), 'stock.manage'),
             'trackingLink' => $s->carrier?->trackingLink($s->trackingNumber),

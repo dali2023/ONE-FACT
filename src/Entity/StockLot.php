@@ -48,6 +48,15 @@ class StockLot
     #[ORM\Column(type: Types::DECIMAL, precision: 14, scale: 3)]
     public string $quantity = '0.000';
 
+    /** Part du lot bloquée / en quarantaine (non consommable). */
+    #[ORM\Column(type: Types::DECIMAL, precision: 14, scale: 3, options: ['default' => '0.000'])]
+    public string $blocked = '0.000';
+
+    public function getFreeQuantity(): float
+    {
+        return round((float) $this->quantity - (float) $this->blocked, 3);
+    }
+
     #[ORM\Column(type: Types::DECIMAL, precision: 14, scale: 3)]
     public string $initialQuantity = '0.000';
 

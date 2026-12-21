@@ -1,0 +1,39 @@
+{% extends 'base.html.twig' %}
+{% import '_macros.html.twig' as ui %}
+
+{% block title %}Emplacements{% endblock %}
+{% block page_title %}Emplacements de stock{% endblock %}
+{% block page_subtitle %}Rangement par allée / rayon / bac au sein de chaque dépôt. Les sorties de stock décrémentent d’abord le stock non rangé, puis les emplacements.{% endblock %}
+{% block breadcrumb %}<ol class="breadcrumb"><li class="current">Emplacements</li></ol>{% endblock %}
+
+{% block content %}
+{% if canManage %}
+<div class="card mb-2"><div class="card-body" style="display:grid;gap:14px">
+    <form method="post" action="{{ path('app_stock_location_action', {action: 'create'}) }}" style="display:flex;gap:8px;flex-wrap:wrap;align-items:end">{{ ui.csrf() }}
+        <div><label class="form-label">Dépôt</label><select name="warehouse_id" class="form-control">{% for w in warehouses %}<option value="{{ w.id }}">{{ w.name }}</option>{% endfor %}</select></div>
+        <div><label class="form-label">Code</label><input name="code" class="form-control" placeholder="A-01-03" required></div>
+        <div><label class="form-label">Libellé</label><input name="name" class="form-control"></div>
+        <button class="btn btn-primary" type="submit">Créer l’emplacement</button></form>
+    {% if locs is not empty %}
+    <form method="post" action="{{ path('app_stock_location_action', {action: 'putaway'}) }}" style="display:flex;gap:8px;flex-wrap:wrap;align-items:end">{{ ui.csrf() }}
+        <div><label class="form-label">Ranger l’article</label><select name="product_id" class="form-control">{% for p in products %}<option value="{{ p.id }}">{{ p.name }} ({{ p.sku }})</option>{% endfor %}</select></div>
+        <div><label class="form-label">Dans</label><select name="location_id" class="form-control">{% for l in locs|filter(x => x.active) %}<option value="{{ l.id }}">{{ l.warehouse.name }} · {{ l.code }}</option>{% endfor %}</select></div>
+        <div><label class="form-label">Quantité</label><input name="quantity" class="form-control" style="max-width:7rem" required></div>
+        <button class="btn btn-secondary" type="submit">Ranger</button></form>
+    <form method="post" action="{{ path('app_stock_location_action', {action: 'move'}) }}" style="display:flex;gap:8px;flex-wrap:wrap;align-items:end">{{ ui.csrf() }}
+        <div><label class="form-label">Déplacer l’article</label><select name="product_id" class="form-control">{% for p in products %}<option value="{{ p.id }}">{{ p.name }} ({{ p.sku }})</option>{% endfor %}</select></div>
+        <div><label class="form-label">De</label><select name="from_id" class="form-control">{% for l in locs %}<option value="{{ l.id }}">{{ l.warehouse.name }} · {{ l.code }}</option>{% endfor %}</select></div>
+        <div><label class="form-label">Vers</label><select name="to_id" class="form-control">{% for l in locs|filter(x => x.active) %}<option value="{{ l.id }}">{{ l.warehouse.name }} · {{ l.code }}</option>{% endfor %}</select></div>
+        <div><label class="form-label">Quantité</label><input name="quantity" class="form-control" style="max-width:7rem" required></div>
+        <button class="btn btn-secondary" type="submit">Déplacer</button></form>
+    {% endif %}
+</div></div>
+{% endif %}
+<div class="card"><div class="table-wrap"><table class="table"><thead><tr><th>Dépôt</th><th>Code</th><th>Libellé</th><th>Contenu</th><th>Statut</th>{% if canManage %}<th></th>{% endif %}</tr></thead><tbody>
+{% for l in locs %}<tr><td>{{ l.warehouse.name }}</td><td><strong>{{ l.code }}</strong></td><td>{{ l.name ?: '—' }}</td>
+<td>{% for q in byLoc[l.id] ?? [] %}{{ q.product.name }} × {{ qty(q.quantity) }}{% if not loop.last %}, {% endif %}{% else %}<span class="text-muted">vide</span>{% endfor %}</td>
+<td>{{ l.active ? 'Actif' : 'Inactif' }}</td>
+{% if canManage %}<td><form method="post" action="{{ path('app_stock_location_action', {action: 'toggle'}) }}">{{ ui.csrf() }}<input type="hidden" name="location_id" value="{{ l.id }}"><button class="btn btn-ghost btn-sm" type="submit">{{ l.active ? 'Désactiver' : 'Activer' }}</button></form></td>{% endif %}</tr>
+{% else %}<tr><td colspan="6" class="text-muted">Aucun emplacement.</td></tr>{% endfor %}
+</tbody></table></div></div>
+{% endblock %}

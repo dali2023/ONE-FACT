@@ -34,9 +34,13 @@ class StockLevel
     #[ORM\Column(type: Types::DECIMAL, precision: 14, scale: 3)]
     public string $reserved = '0.000';
 
+    /** Quantité bloquée ou en quarantaine (non disponible à la vente). */
+    #[ORM\Column(type: Types::DECIMAL, precision: 14, scale: 3, options: ['default' => '0.000'])]
+    public string $blocked = '0.000';
+
     public function getAvailable(): float
     {
-        return round((float) $this->quantity - (float) $this->reserved, 3);
+        return round((float) $this->quantity - (float) $this->reserved - (float) $this->blocked, 3);
     }
 
     public function getQuantityFloat(): float

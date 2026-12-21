@@ -18,6 +18,7 @@ class StockService
         private readonly EntityManagerInterface $em,
         private readonly AuditService $audit,
         private readonly NumberGenerator $numbers,
+        private readonly LocationService $locations,
     ) {
     }
 
@@ -169,10 +170,10 @@ class StockService
                     if ($remaining <= 0.0005) {
                         break;
                     }
-                    if ($lot->getQuantityFloat() <= 0.0005) {
+                    if ($lot->getFreeQuantity() <= 0.0005) {
                         continue;
                     }
-                    $take = min($lot->getQuantityFloat(), $remaining);
+                    $take = min($lot->getFreeQuantity(), $remaining);
                     $consumptions[] = ['lot' => $lot, 'quantity' => round($take, 3)];
                     $remaining = round($remaining - $take, 3);
                 }
@@ -187,6 +188,7 @@ class StockService
                 }
             }
 
+            $this->locations->consume($product, $variant, $warehouse, $needed, $level->getQuantityFloat());
             $release = min($level->getReservedFloat(), $releaseReserved);
             $level->reserved = number_format(max(0, $level->getReservedFloat() - $release), 3, '.', '');
             $level->quantity = number_format($level->getQuantityFloat() + $signedQuantity, 3, '.', '');
