@@ -44,6 +44,10 @@ class EmailLog
     #[ORM\Column(length: 30)]
     public string $type = 'manual';
 
+    /** email | whatsapp */
+    #[ORM\Column(length: 10, options: ['default' => 'email'])]
+    public string $channel = 'email';
+
     #[ORM\Column(length: 180)]
     public string $toEmail = '';
 

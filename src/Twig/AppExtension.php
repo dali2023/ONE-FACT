@@ -8,6 +8,7 @@ use App\Service\AlertService;
 use App\Service\AmountService;
 use App\Service\CompanyContext;
 use App\Service\MenuBuilder;
+use App\Service\NotificationService;
 use App\Service\PermissionService;
 use App\Service\TranslatorService;
 use Symfony\Bundle\SecurityBundle\Security;
@@ -29,6 +30,7 @@ class AppExtension extends AbstractExtension
         private readonly KernelInterface $kernel,
         private readonly CompanyContext $companyContext,
         private readonly TranslatorService $translator,
+        private readonly NotificationService $notificationService,
     ) {
     }
 
@@ -38,6 +40,7 @@ class AppExtension extends AbstractExtension
             new TwigFunction('can', [$this, 'can']),
             new TwigFunction('app_menu', [$this, 'getMenu']),
             new TwigFunction('app_alerts', [$this, 'getAlerts']),
+            new TwigFunction('unread_notifications', [$this, 'unreadNotifications']),
             new TwigFunction('money', [$this, 'formatMoney']),
             new TwigFunction('qty', [$this, 'formatQty']),
             new TwigFunction('logo_url', [$this, 'logoUrl']),
@@ -118,6 +121,13 @@ class AppExtension extends AbstractExtension
     public function getMenu(): array
     {
         return $this->menuBuilder->getMenu();
+    }
+
+    public function unreadNotifications(): int
+    {
+        $user = $this->security->getUser();
+
+        return $user instanceof User ? $this->notificationService->unreadCount($user) : 0;
     }
 
     public function getAlerts(): array

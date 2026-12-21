@@ -36,6 +36,7 @@ class PurchaseRequestService
         private readonly AuditService $audit,
         private readonly PermissionService $permissions,
         private readonly DocumentService $documents,
+        private readonly NotificationService $notifications,
     ) {
     }
 
@@ -211,6 +212,13 @@ class PurchaseRequestService
         $from = $req->status;
         $req->status = $to;
         $this->em->flush();
+        if ($req->company) {
+            if ($to === 'submitted') {
+                $this->notifications->notify($req->company, $this->notifications->usersWithRoles($req->company, ['admin', 'direction']), 'task', sprintf('Demande d’achat %s à décider', $req->reference), null, '/achats/demandes/'.$req->id, 'warning', 'pr-pending:'.$req->id, $user);
+            } elseif (in_array($to, ['approved', 'rejected'], true) && $req->requestedBy) {
+                $this->notifications->notify($req->company, $req->requestedBy, 'info', sprintf('Demande d’achat %s %s', $req->reference, $to === 'approved' ? 'approuvée' : 'refusée'), $note, '/achats/demandes/'.$req->id, $to === 'approved' ? 'success' : 'danger', 'pr-decision:'.$req->id.':'.$to, $user);
+            }
+        }
         $this->audit->log('update', 'purchase_request', $req->id, sprintf('Demande d’achat %s : %s → %s', $req->reference, PurchaseRequest::STATUS_LABELS[$from], PurchaseRequest::STATUS_LABELS[$to]), ['note' => $note]);
     }
 

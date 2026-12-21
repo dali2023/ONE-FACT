@@ -143,6 +143,12 @@
                     </div>
                 </div>
 
+                {% set unreadNotifs = unread_notifications() %}
+                <a href="{{ path('app_notifications') }}" class="icon-btn topbar-icon-btn" aria-label="Notifications" title="Notifications" style="position:relative">
+                    <i data-lucide="bell-ring"></i>
+                    {% if unreadNotifs > 0 %}<span class="notif-dot">{{ unreadNotifs > 99 ? '99+' : unreadNotifs }}</span>{% endif %}
+                </a>
+
                 <div class="dropdown" data-dropdown>
                     <button type="button" class="icon-btn topbar-icon-btn dropdown-toggle" data-dropdown-toggle aria-label="Alertes">
                         <i data-lucide="bell"></i>

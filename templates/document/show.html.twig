@@ -489,7 +489,7 @@
                 or (doc.type == 'receipt' and doc.status == 'draft') %}
                 {% set hasWorkflowAction = true %}
             {% endif %}
-            {% if hasWorkflowAction or permissions.manage or permissions.cancel %}
+            {% if hasWorkflowAction or permissions.manage or permissions.cancel or permissions.remind %}
                 <div class="card side-card">
                     <div class="card-head">
                         <h3 class="card-title"><i data-lucide="zap"></i>Actions</h3>
@@ -603,6 +603,14 @@
                                     </div>
                                     <button type="submit" class="btn btn-warning btn-block"><i data-lucide="bell-ring"></i>Envoyer une relance par e-mail</button>
                                     <span class="form-hint">Relance envoyée au client avec la facture PDF jointe.{% if doc.lastReminderAt %} Dernière relance : {{ datetime_fr(doc.lastReminderAt) }}.{% endif %}</span>
+                                </form>
+                            {% endif %}
+
+                            {% if permissions.remind and doc.type == 'invoice' and doc.status in ['validated', 'partially_paid'] and doc.company.whatsappMode != 'off' and doc.thirdParty and doc.thirdParty.phone %}
+                                <form method="post" action="{{ path('app_document_whatsapp', {id: doc.id}) }}" class="stack-sm"{% if doc.company.whatsappMode == 'link' %} target="_blank"{% endif %}>
+                                    {{ ui.csrf() }}
+                                    <button type="submit" class="btn btn-secondary btn-block"><i data-lucide="message-circle"></i>Notifier le client par WhatsApp</button>
+                                    <span class="form-hint">{{ doc.company.whatsappMode == 'api' ? 'Message envoyé automatiquement via WhatsApp Business.' : 'Ouvre WhatsApp avec le message pré-rempli.' }} Destinataire : {{ doc.thirdParty.phone }}.</span>
                                 </form>
                             {% endif %}
 

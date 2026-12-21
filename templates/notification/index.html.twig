@@ -1,0 +1,51 @@
+{% extends 'base.html.twig' %}
+{% import '_macros.html.twig' as ui %}
+
+{% block title %}Notifications{% endblock %}
+{% block page_title %}Notifications{% endblock %}
+{% block page_subtitle %}Alertes, tâches à traiter et messages internes.{% endblock %}
+{% block breadcrumb %}<ol class="breadcrumb"><li class="current">Notifications</li></ol>{% endblock %}
+
+{% block content %}
+    <div class="d-flex justify-between align-center mb-2" style="flex-wrap:wrap;gap:8px">
+        <div class="tabs">
+            <a href="{{ path('app_notifications', {filter: 'unread', type: type}) }}" class="btn btn-sm {{ filter == 'unread' ? 'btn-primary' : 'btn-secondary' }}">Non lues <span class="tab-count">{{ unread }}</span></a>
+            <a href="{{ path('app_notifications', {filter: 'all', type: type}) }}" class="btn btn-sm {{ filter == 'all' ? 'btn-primary' : 'btn-secondary' }}">Toutes</a>
+            <span class="text-muted">|</span>
+            <a href="{{ path('app_notifications', {filter: filter}) }}" class="btn btn-sm {{ type == '' ? 'btn-primary' : 'btn-secondary' }}">Tous types</a>
+            {% for key, label in types %}<a href="{{ path('app_notifications', {filter: filter, type: key}) }}" class="btn btn-sm {{ type == key ? 'btn-primary' : 'btn-secondary' }}">{{ label }}</a>{% endfor %}
+        </div>
+        <div style="display:flex;gap:6px">
+            <a href="{{ path('app_notification_message') }}" class="btn btn-secondary btn-sm"><i data-lucide="send"></i> Nouveau message</a>
+            {% if unread > 0 %}<form method="post" action="{{ path('app_notifications_read_all') }}">{{ ui.csrf() }}<button class="btn btn-ghost btn-sm" type="submit">Tout marquer comme lu</button></form>{% endif %}
+        </div>
+    </div>
+    <div class="card">
+        {% if rows is empty %}
+            <div class="card-body"><div class="note-box">Aucune notification{{ filter == 'unread' ? ' non lue' : '' }}.</div></div>
+        {% else %}
+            <div class="table-wrap"><table class="table">
+                <tbody>
+                {% for n in rows %}
+                    <tr{% if not n.isRead %} style="background:var(--bg-subtle,#f8fafc);font-weight:600"{% endif %}>
+                        <td style="width:6rem"><span class="badge badge-{{ n.severity == 'danger' ? 'danger' : (n.severity == 'warning' ? 'warning' : (n.severity == 'success' ? 'success' : 'muted')) }}">{{ n.getTypeLabel() }}</span></td>
+                        <td>
+                            {{ n.title }}{% if n.sender %} <small class="text-muted">— de {{ n.sender.name }}</small>{% endif %}
+                            {% if n.body %}<br><span style="font-weight:400">{{ n.body|nl2br }}</span>{% endif %}
+                            <br><small class="text-muted" style="font-weight:400">{{ datetime_fr(n.createdAt) }}</small>
+                        </td>
+                        <td style="width:15rem">
+                            <div style="display:flex;gap:4px;justify-content:flex-end;flex-wrap:wrap">
+                                {% if n.type == 'message' and n.sender %}<a href="{{ n.url }}" class="btn btn-secondary btn-sm">Répondre</a>
+                                {% elseif n.url %}<form method="post" action="{{ path('app_notification_open', {id: n.id}) }}">{{ ui.csrf() }}<button class="btn btn-primary btn-sm" type="submit">Ouvrir</button></form>{% endif %}
+                                {% if not n.isRead %}<form method="post" action="{{ path('app_notification_read', {id: n.id}) }}">{{ ui.csrf() }}<input type="hidden" name="filter" value="{{ filter }}"><button class="btn btn-ghost btn-sm" type="submit">Lu</button></form>{% endif %}
+                                <form method="post" action="{{ path('app_notification_delete', {id: n.id}) }}">{{ ui.csrf() }}<input type="hidden" name="filter" value="{{ filter }}"><button class="btn btn-ghost btn-sm" type="submit" title="Supprimer"><i data-lucide="trash-2"></i></button></form>
+                            </div>
+                        </td>
+                    </tr>
+                {% endfor %}
+                </tbody>
+            </table></div>
+        {% endif %}
+    </div>
+{% endblock %}

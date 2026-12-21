@@ -32,6 +32,7 @@ class ApprovalService
         private readonly EntityManagerInterface $em,
         private readonly PermissionService $permissions,
         private readonly AuditService $audit,
+        private readonly NotificationService $notifications,
     ) {
     }
 
@@ -103,6 +104,12 @@ class ApprovalService
         $this->em->flush();
         $this->audit->log('approval', 'document', $doc->id, sprintf('Demande d’approbation #%d : %s de %s %s (%s)', $req->id, mb_strtolower(ApprovalRequest::ACTION_LABELS[$action] ?? $action), $doc->getTypeLabel(), $doc->number, implode(' ; ', $reasons)));
 
+        $this->notifications->notify(
+            $company, $this->notifications->usersWithRoles($company, ['admin', 'direction']), 'task',
+            sprintf('Approbation à décider : %s %s', mb_strtolower(ApprovalRequest::ACTION_LABELS[$action] ?? $action), $doc->number),
+            implode(' ; ', $reasons), '/approbations', 'warning', 'approval:'.$req->id, $user,
+        );
+
         throw new ApprovalRequiredException(sprintf('Approbation requise (%s) : demande #%d envoyée aux approbateurs. Relancez l’action une fois la demande approuvée.', implode(' ; ', $reasons), $req->id));
     }
 
@@ -159,6 +166,14 @@ class ApprovalService
         $req->decidedAt = new \DateTimeImmutable();
         $req->decisionNote = $note ? mb_substr($note, 0, 2000) : null;
         $this->em->flush();
+        if ($req->requestedBy && $req->company) {
+            $this->notifications->notify(
+                $req->company, $req->requestedBy, 'info',
+                sprintf('Demande d’approbation %s', $approve ? 'approuvée' : 'refusée'),
+                sprintf('%s %s%s', ApprovalRequest::ACTION_LABELS[$req->action] ?? $req->action, $req->document?->number, $note ? ' — '.$note : ''),
+                '/documents/'.$req->document?->id, $approve ? 'success' : 'danger', 'approval-decision:'.$req->id, $user,
+            );
+        }
         $this->audit->log('approval', 'document', $req->document?->id, sprintf('Demande d’approbation #%d %s pour %s', $req->id, $approve ? 'approuvée' : 'refusée', $req->document?->number), ['note' => $note]);
     }
 

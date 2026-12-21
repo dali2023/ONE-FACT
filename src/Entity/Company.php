@@ -133,6 +133,20 @@ class Company
     #[ORM\Column(length: 255, nullable: true)]
     public ?string $smtpPassword = null;
 
+    /** WhatsApp client : off | link (lien wa.me pré-rempli) | api (WhatsApp Business Cloud API). */
+    #[ORM\Column(length: 8, options: ['default' => 'off'])]
+    public string $whatsappMode = 'off';
+
+    #[ORM\Column(length: 40, nullable: true)]
+    public ?string $whatsappPhoneId = null;
+
+    #[ORM\Column(length: 600, nullable: true)]
+    public ?string $whatsappToken = null;
+
+    /** Indicatif pays appliqué aux numéros locaux (ex. 33, 216), sans « + ». */
+    #[ORM\Column(length: 5, nullable: true)]
+    public ?string $whatsappCountryPrefix = null;
+
     /** tls (STARTTLS) | ssl | none */
     #[ORM\Column(length: 10, options: ['default' => 'tls'])]
     public string $smtpEncryption = 'tls';

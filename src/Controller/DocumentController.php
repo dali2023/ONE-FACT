@@ -60,6 +60,7 @@ class DocumentController extends BaseController
         private readonly ControlService $controls,
         private readonly PdfService $pdf,
         private readonly ReminderService $reminders,
+        private readonly \App\Service\WhatsAppService $whatsapp,
     ) {
         parent::__construct($em, $permissions, $access, $audit);
     }
@@ -945,6 +946,33 @@ class DocumentController extends BaseController
             } else {
                 $this->addFlash('success', sprintf('Relance envoyée à %s pour la facture %s. Solde restant : %s.', $log->toEmail, $doc->number, $balanceFormatted.' '.$doc->currency));
             }
+        } catch (\DomainException $e) {
+            $this->addFlash('error', $e->getMessage());
+        }
+
+        return $this->back($request, 'app_document_show', ['id' => $doc->id]);
+    }
+
+    #[Route('/documents/{id}/whatsapp', name: 'app_document_whatsapp', methods: ['POST'], requirements: ['id' => '\d+'])]
+    public function whatsapp(int $id, Request $request): Response
+    {
+        $this->checkCsrf($request);
+        $user = $this->currentUser();
+        $company = $this->company();
+        $this->denyPerm('finance.manage');
+        $doc = $this->em->getRepository(CommercialDocument::class)->find($id);
+        if (!$doc || $doc->company?->id !== $company->id || $doc->type !== 'invoice') {
+            throw new NotFoundHttpException('Facture introuvable.');
+        }
+        $this->access->assertDocumentAccess($user, $doc);
+        try {
+            $res = $this->whatsapp->notifyInvoice($company, $doc, $user);
+            if ($res['url'] !== null) {
+                return $this->redirect($res['url']);
+            }
+            $this->addFlash($res['log']->status === 'sent' ? 'success' : 'error', $res['log']->status === 'sent'
+                ? sprintf('Message WhatsApp envoyé à %s.', $res['log']->toEmail)
+                : sprintf('Échec de l’envoi WhatsApp : %s', $res['log']->error ?? 'erreur API'));
         } catch (\DomainException $e) {
             $this->addFlash('error', $e->getMessage());
         }

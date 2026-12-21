@@ -259,6 +259,28 @@
                                 <label class="form-label" for="smtpPort">Port SMTP</label>
                                 <input type="number" id="smtpPort" name="smtpPort" value="{{ company.smtpPort }}" class="form-control" min="1" max="65535" placeholder="587">
                             </div>
+                            <div class="form-group span-full"><strong>Notification client WhatsApp</strong></div>
+                            <div class="form-group">
+                                <label class="form-label" for="whatsappMode">Mode</label>
+                                <select id="whatsappMode" name="whatsappMode" class="form-select">
+                                    <option value="off"{{ company.whatsappMode == 'off' ? ' selected' }}>Désactivé</option>
+                                    <option value="link"{{ company.whatsappMode == 'link' ? ' selected' }}>Lien WhatsApp pré-rempli (envoi manuel)</option>
+                                    <option value="api"{{ company.whatsappMode == 'api' ? ' selected' }}>WhatsApp Business Cloud API (envoi automatique)</option>
+                                </select>
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label" for="whatsappCountryPrefix">Indicatif pays par défaut</label>
+                                <input type="text" id="whatsappCountryPrefix" name="whatsappCountryPrefix" value="{{ company.whatsappCountryPrefix }}" class="form-control" maxlength="5" placeholder="33">
+                                <span class="form-hint">Appliqué aux numéros saisis sans indicatif (06… → 336…).</span>
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label" for="whatsappPhoneId">Identifiant du numéro (API)</label>
+                                <input type="text" id="whatsappPhoneId" name="whatsappPhoneId" value="{{ company.whatsappPhoneId }}" class="form-control" maxlength="40" autocomplete="off">
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label" for="whatsappToken">Jeton d’accès (API)</label>
+                                <input type="password" id="whatsappToken" name="whatsappToken" class="form-control" autocomplete="new-password" placeholder="{{ company.whatsappToken ? '•••••• (laisser vide pour conserver)' : '' }}">
+                            </div>
                             <div class="form-group">
                                 <label class="form-label" for="smtpEncryption">Chiffrement</label>
                                 <select id="smtpEncryption" name="smtpEncryption" class="form-select">

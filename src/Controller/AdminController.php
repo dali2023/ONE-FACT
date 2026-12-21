@@ -456,6 +456,14 @@ class AdminController extends BaseController
             $company->defaultValuationMethod = $valuation;
         }
         $company->expiryAlertDays = max(0, min(365, (int) $request->request->get('expiryAlertDays', 30)));
+        $wa = (string) $request->request->get('whatsappMode', 'off');
+        $company->whatsappMode = in_array($wa, ['off', 'link', 'api'], true) ? $wa : 'off';
+        $company->whatsappPhoneId = $this->clean($request->request->get('whatsappPhoneId'));
+        $company->whatsappCountryPrefix = preg_replace('/\D/', '', (string) $request->request->get('whatsappCountryPrefix', '')) ?: null;
+        $waToken = trim((string) $request->request->get('whatsappToken', ''));
+        if ($waToken !== '') {
+            $company->whatsappToken = $waToken;
+        }
         $company->mailEnabled = $request->request->has('mailEnabled') ? $request->request->getBoolean('mailEnabled') : false;
         $company->mailFromName = $this->clean($request->request->get('mailFromName'));
         $mailFromEmail = $this->clean($request->request->get('mailFromEmail'));

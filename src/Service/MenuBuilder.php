@@ -32,6 +32,9 @@ class MenuBuilder
                 'key' => 'dashboard', 'label' => 'Tableau de bord', 'icon' => 'layout-dashboard', 'path' => '/', 'permission' => 'dashboard.view',
             ],
             [
+                'key' => 'notifications', 'label' => 'Notifications', 'icon' => 'bell-ring', 'path' => '/notifications', 'permission' => 'dashboard.view',
+            ],
+            [
                 'key' => 'approvals', 'label' => 'Approbations', 'icon' => 'stamp', 'path' => '/approbations', 'permission' => 'dashboard.view',
             ],
             [

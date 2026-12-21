@@ -1,0 +1,26 @@
+{% extends 'base.html.twig' %}
+{% import '_macros.html.twig' as ui %}
+
+{% block title %}Nouveau message{% endblock %}
+{% block page_title %}Nouveau message{% endblock %}
+{% block page_subtitle %}Messagerie interne entre utilisateurs de la société.{% endblock %}
+{% block breadcrumb %}<ol class="breadcrumb"><li><a href="{{ path('app_notifications') }}">Notifications</a></li><li class="current">Nouveau message</li></ol>{% endblock %}
+
+{% block content %}
+    <div class="card"><div class="card-body">
+        <form method="post">
+            {{ ui.csrf() }}
+            <div class="form-group">
+                <label class="form-label">Destinataires</label>
+                <select name="to[]" class="form-control" multiple size="{{ min(colleagues|length, 8) }}" required>
+                    {% for u in colleagues %}<option value="{{ u.id }}"{{ u.id in selected ? ' selected' }}>{{ u.name }} ({{ u.email }})</option>{% endfor %}
+                </select>
+                <small class="text-muted">Ctrl/Cmd + clic pour en sélectionner plusieurs.</small>
+            </div>
+            <div class="form-group"><label class="form-label">Objet</label><input type="text" name="subject" class="form-control" maxlength="200" value="{{ subject }}" required></div>
+            <div class="form-group"><label class="form-label">Message</label><textarea name="body" class="form-control" rows="6" required>{{ body }}</textarea></div>
+            <button type="submit" class="btn btn-primary"><i data-lucide="send"></i> Envoyer</button>
+            <a href="{{ path('app_notifications') }}" class="btn btn-ghost">Annuler</a>
+        </form>
+    </div></div>
+{% endblock %}
