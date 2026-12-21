@@ -494,6 +494,8 @@ class DocumentController extends BaseController
                         'sku' => $variant->sku,
                         'label' => $variant->getLabel(),
                         'attributes' => $variant->getAttributesLabel(),
+                        'attrs' => (object) array_filter((array) ($variant->attributes ?? []), static fn ($v) => $v !== null && $v !== ''),
+                        'barcode' => $variant->barcode,
                         'salePrice' => $variant->salePrice !== null ? (float) $variant->salePrice : null,
                         'purchaseCost' => $variant->purchaseCost !== null ? (float) $variant->purchaseCost : null,
                     ];
@@ -503,6 +505,8 @@ class DocumentController extends BaseController
                 'id' => $product->id,
                 'sku' => $product->sku,
                 'name' => $product->name,
+                'barcode' => $product->barcode,
+                'barcodes' => array_map(static fn ($b) => ['code' => $b->code, 'units' => (float) $b->unitsPerPack], $product->barcodes->toArray()),
                 'salePrice' => (float) $product->salePrice,
                 'purchaseCost' => (float) $product->purchaseCost,
                 'taxRate' => (float) $product->taxRate,

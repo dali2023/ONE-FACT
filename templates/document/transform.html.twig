@@ -63,13 +63,20 @@
                                 </div>
                             </div>
                         </div>
-                        <div class="card-body" style="border-top: 1px solid var(--border)">
+                        <div class="card-body" style="border-top: 1px solid var(--border)" data-fast-entry>
+                            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px">
+                                <i data-lucide="scan-barcode"></i>
+                                <input type="text" class="form-control" style="max-width:20rem" data-fast-scan placeholder="Scanner / SKU puis Entrée (ex. SKU*5)" autocomplete="off" aria-label="Saisie rapide">
+                                <button type="button" class="btn btn-secondary btn-sm" data-fast-all>Tout (reliquats)</button>
+                                <button type="button" class="btn btn-secondary btn-sm" data-fast-none>Tout à zéro</button>
+                                <span class="text-sm text-muted" data-fast-msg>« Tout à zéro » puis scannez pour préparer ligne par ligne ; Entrée passe à la ligne suivante dans les quantités.</span>
+                            </div>
                             <div class="stack-sm">
                                 {% for row in remainingLines %}
                                     {% set line = row.line %}
                                     {% set already = line.quantity - row.remaining %}
                                     {% set rowTotal = row.remaining * line.unitPrice * (1 - line.discountPercent / 100) * (1 + line.taxRate / 100) %}
-                                    <div class="transform-line">
+                                    <div class="transform-line" data-fast-line data-remaining="{{ row.remaining }}" data-codes="{{ line.product ? ([line.product.sku, line.product.barcode]|merge(line.product.barcodes|map(b => b.code))|filter(c => c)|join('|')|lower) : '' }}" data-variant-code="{{ line.variant ? ([line.variant.sku, line.variant.barcode]|filter(c => c)|join('|')|lower) : '' }}">
                                         <div class="tl-main">
                                             <div class="cell-title">{{ line.designation }}</div>
                                             <span class="cell-sub">
@@ -211,4 +218,42 @@
             {% endif %}
         </div>
     </div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+    const root = document.querySelector('[data-fast-entry]');
+    if (!root) return;
+    const lines = Array.from(root.querySelectorAll('[data-fast-line]'));
+    const input = (l) => l.querySelector('input[name^="quantities"]');
+    const num = (v) => parseFloat(String(v).replace(',', '.')) || 0;
+    const msg = root.querySelector('[data-fast-msg]');
+    const selectMode = () => { const r = document.querySelector('input[name="mode"][value="selected"]'); if (r) r.checked = true; };
+    root.querySelector('[data-fast-all]')?.addEventListener('click', () => { lines.forEach((l) => { input(l).value = l.dataset.remaining; }); });
+    root.querySelector('[data-fast-none]')?.addEventListener('click', () => { selectMode(); lines.forEach((l) => { input(l).value = '0'; }); root.querySelector('[data-fast-scan]')?.focus(); });
+    const scan = root.querySelector('[data-fast-scan]');
+    scan?.addEventListener('keydown', (e) => {
+        if (e.key !== 'Enter') return;
+        e.preventDefault();
+        let code = scan.value.trim().toLowerCase(), q = 1;
+        const m = code.match(/^(.*?)\s*[*xX×]\s*(\d+(?:[.,]\d+)?)$/);
+        if (m && m[1]) { code = m[1].trim(); q = num(m[2]); }
+        if (!code) return;
+        const hits = lines.filter((l) => (l.dataset.variantCode || l.dataset.codes).split('|').includes(code));
+        const target = hits.find((l) => num(input(l).value) < num(l.dataset.remaining)) || hits[0];
+        if (!target) { msg.textContent = 'Code inconnu sur ce document.'; scan.select(); return; }
+        selectMode();
+        const max = num(target.dataset.remaining);
+        const next = num(input(target).value) + q;
+        input(target).value = String(Math.min(next, max));
+        msg.textContent = next > max ? 'Reliquat atteint pour cette ligne (quantité plafonnée).' : 'OK';
+        target.scrollIntoView({ block: 'nearest' });
+        scan.value = '';
+    });
+    lines.forEach((l, i) => input(l).addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') { e.preventDefault(); const n = lines[i + 1] ? input(lines[i + 1]) : null; if (n) { n.focus(); n.select(); } else scan?.focus(); }
+    }));
+})();
+</script>
 {% endblock %}

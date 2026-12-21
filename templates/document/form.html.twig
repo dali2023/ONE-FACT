@@ -234,6 +234,22 @@
                             </div>
                             <button type="button" class="btn btn-secondary btn-sm" data-add-line><i data-lucide="plus"></i>Ajouter une ligne</button>
                         </div>
+                        <div class="quick-entry" data-quick-entry style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:10px 16px;border-bottom:1px solid var(--border)">
+                            <i data-lucide="scan-barcode"></i>
+                            <input type="text" class="form-control" style="max-width:22rem" data-quick-input list="quickList" placeholder="Saisie rapide : SKU, code-barres ou nom, puis Entrée (ex. TSH-M*5)" autocomplete="off" aria-label="Saisie rapide">
+                            <datalist id="quickList">{% for p in productData %}<option value="{{ p.sku }}">{{ p.name }}</option>{% endfor %}</datalist>
+                            <span class="text-sm text-muted" data-quick-msg>Entrée ajoute la ligne (ou +1 si déjà présente) ; « SKU*10 » fixe la quantité.</span>
+                            <button type="button" class="btn btn-secondary btn-sm" data-matrix-open style="margin-left:auto"><i data-lucide="grid-3x3"></i>Saisie matricielle (variantes)</button>
+                        </div>
+                        <div class="matrix-panel" data-matrix-panel hidden style="padding:12px 16px;border-bottom:1px solid var(--border);background:var(--surface-2, #f8fafc)">
+                            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px">
+                                <select class="form-select" style="max-width:24rem" data-matrix-product aria-label="Article à variantes"><option value="">— Article à variantes —</option>{% for p in productData|filter(x => x.variants|length > 0) %}<option value="{{ p.id }}">{{ p.name }} ({{ p.sku }})</option>{% endfor %}</select>
+                                <button type="button" class="btn btn-primary btn-sm" data-matrix-apply><i data-lucide="check"></i>Ajouter au document</button>
+                                <button type="button" class="btn btn-ghost btn-sm" data-matrix-close>Fermer</button>
+                                <span class="text-sm text-muted">Saisissez les quantités par taille / couleur : une ligne est créée par cellule renseignée.</span>
+                            </div>
+                            <div data-matrix-grid style="overflow:auto"></div>
+                        </div>
                         <div class="lines-scroll">
                             <table class="table lines-table">
                                 <thead>

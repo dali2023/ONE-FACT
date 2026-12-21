@@ -776,6 +776,177 @@
             updateTotals();
         });
         addBtn?.addEventListener('click', addRow);
+
+        /* --- Saisie rapide & matricielle ---------------------------------- */
+        const catalogList = Object.values(baseProducts);
+        function isBlankRow(row) {
+            return !row.querySelector('[data-line-product]')?.value && !row.querySelector('[data-line-designation]')?.value.trim();
+        }
+        function findRow(productId, variantId) {
+            return $$('[data-line-row]', tbody).find((row) => {
+                const pid = row.querySelector('[data-line-product]')?.value || '';
+                const vid = row.querySelector('[data-line-variant]')?.value || '';
+                return pid === String(productId) && vid === String(variantId || '');
+            });
+        }
+        /** Ajoute (ou incrémente) une ligne pour un article / une variante. */
+        function addLineFor(productId, variantId, quantity) {
+            let row = findRow(productId, variantId);
+            if (row) {
+                const q = row.querySelector('[data-line-qty]');
+                q.value = fmtPlain(toNumber(q.value) + quantity);
+            } else {
+                row = $$('[data-line-row]', tbody).find(isBlankRow);
+                if (!row) { addRow(); row = $$('[data-line-row]', tbody).slice(-1)[0]; }
+                const sel = row.querySelector('[data-line-product]');
+                sel.value = String(productId);
+                const price = row.querySelector('[data-line-price]'); if (price) delete price.dataset.manual;
+                applyProduct(row, true);
+                if (variantId) {
+                    const vs = row.querySelector('[data-line-variant]');
+                    if (vs) { vs.value = String(variantId); vs.dispatchEvent(new Event('change', { bubbles: true })); }
+                }
+                row.querySelector('[data-line-qty]').value = fmtPlain(quantity);
+                requote(row);
+            }
+            updateStockHint(row);
+            updateTotals();
+            return row;
+        }
+        function fmtPlain(n) { return String(Math.round(n * 1000) / 1000); }
+        function resolveCode(raw) {
+            const text = raw.trim();
+            if (!text) return null;
+            let qty = 1, code = text;
+            const m = text.match(/^(.*?)\s*[*xX×]\s*(\d+(?:[.,]\d+)?)$/);
+            if (m && m[1]) { code = m[1].trim(); qty = toNumber(m[2]); }
+            const low = code.toLowerCase();
+            for (const p of catalogList) {
+                for (const v of (p.variants || [])) {
+                    if ((v.sku || '').toLowerCase() === low || (v.barcode || '').toLowerCase() === low) return { product: p, variant: v, qty };
+                }
+                if ((p.sku || '').toLowerCase() === low || (p.barcode || '').toLowerCase() === low) return { product: p, variant: null, qty };
+                const pack = (p.barcodes || []).find((b) => (b.code || '').toLowerCase() === low);
+                if (pack) return { product: p, variant: null, qty: qty * (pack.units || 1) };
+            }
+            const byName = catalogList.filter((p) => (p.name || '').toLowerCase().includes(low));
+            if (byName.length === 1) return { product: byName[0], variant: null, qty };
+            return { ambiguous: byName.length };
+        }
+        const quickInput = $('[data-quick-input]', form);
+        const quickMsg = $('[data-quick-msg]', form);
+        quickInput?.addEventListener('keydown', (e) => {
+            if (e.key !== 'Enter') return;
+            e.preventDefault();
+            const res = resolveCode(quickInput.value);
+            if (!res) return;
+            if (!res.product) {
+                const msg = res.ambiguous > 1 ? `${res.ambiguous} articles correspondent : précisez le SKU.` : 'Article introuvable.';
+                if (quickMsg) quickMsg.textContent = msg;
+                showToast(msg, 'warning', 2500);
+                quickInput.select();
+                return;
+            }
+            if (res.product.variants && res.product.variants.length && !res.variant) {
+                const msg = `« ${res.product.name} » a des variantes : saisissez le SKU de la variante ou utilisez la saisie matricielle.`;
+                if (quickMsg) quickMsg.textContent = msg;
+                showToast(msg, 'info', 3500);
+                openMatrix(res.product.id);
+                return;
+            }
+            addLineFor(res.product.id, res.variant ? res.variant.id : '', res.qty);
+            if (quickMsg) quickMsg.textContent = `Ajouté : ${res.variant ? (res.variant.label || res.variant.sku) : res.product.name} × ${fmtPlain(res.qty)}`;
+            quickInput.value = '';
+            quickInput.focus();
+        });
+
+        const matrixPanel = $('[data-matrix-panel]', form);
+        const matrixSelect = $('[data-matrix-product]', form);
+        const matrixGrid = $('[data-matrix-grid]', form);
+        function openMatrix(productId) {
+            if (!matrixPanel) return;
+            matrixPanel.hidden = false;
+            if (productId) matrixSelect.value = String(productId);
+            renderMatrix();
+        }
+        function renderMatrix() {
+            const p = baseProducts[String(matrixSelect?.value || '')];
+            if (!p || !matrixGrid) { if (matrixGrid) matrixGrid.innerHTML = ''; return; }
+            const variants = p.variants || [];
+            const names = [];
+            variants.forEach((v) => Object.keys(v.attrs || {}).forEach((k) => { if (!names.includes(k)) names.push(k); }));
+            // 1 attribut : une colonne ; 2+ : 1er attribut en lignes, les autres combinés en colonnes.
+            const rowKey = (v) => names.length ? String((v.attrs || {})[names[0]] || '—') : (v.label || v.sku);
+            const colKey = (v) => names.length > 1 ? names.slice(1).map((n) => (v.attrs || {})[n] || '—').join(' / ') : 'Qté';
+            const rows = [], cols = [];
+            variants.forEach((v) => { if (!rows.includes(rowKey(v))) rows.push(rowKey(v)); if (!cols.includes(colKey(v))) cols.push(colKey(v)); });
+            const cell = {};
+            variants.forEach((v) => { cell[rowKey(v) + '||' + colKey(v)] = v; });
+            let html = '<table class="table" style="width:auto"><thead><tr><th>' + escapeHtml(names[0] || 'Variante') + (names.length > 1 ? ' \\ ' + escapeHtml(names.slice(1).join(' / ')) : '') + '</th>' + cols.map((c) => `<th class="text-center">${escapeHtml(c)}</th>`).join('') + '<th class="text-center">Total</th></tr></thead><tbody>';
+            rows.forEach((r) => {
+                html += `<tr><th>${escapeHtml(r)}</th>`;
+                cols.forEach((c) => {
+                    const v = cell[r + '||' + c];
+                    html += v ? `<td><input type="text" inputmode="decimal" class="form-control form-control-sm text-right" style="width:4.5rem" data-matrix-cell data-variant="${Number(v.id)}" aria-label="${escapeHtml((v.label || v.sku) + ' ' + (v.sku || ''))}" title="${escapeHtml(v.sku || '')}"></td>` : '<td class="text-muted text-center">—</td>';
+                });
+                html += '<td class="text-right" data-matrix-rowtotal>0</td></tr>';
+            });
+            html += '<tr><th>Total</th>' + cols.map(() => '<td class="text-right" data-matrix-coltotal>0</td>').join('') + '<td class="text-right"><strong data-matrix-grand>0</strong></td></tr></tbody></table>';
+            matrixGrid.innerHTML = html;
+            matrixGrid.dataset.cols = String(cols.length);
+            matrixGrid.querySelector('[data-matrix-cell]')?.focus();
+        }
+        function matrixTotals() {
+            const trs = $$('tbody tr', matrixGrid);
+            const colTotals = [];
+            let grand = 0;
+            trs.forEach((tr, ri) => {
+                if (ri === trs.length - 1) return;
+                let rt = 0;
+                $$('[data-matrix-cell]', tr).forEach((inp, ci) => { const q = toNumber(inp.value); rt += q; });
+                tr.querySelector('[data-matrix-rowtotal]').textContent = fmtPlain(rt);
+                grand += rt;
+            });
+            const lastRow = trs[trs.length - 1];
+            if (lastRow) {
+                const cells = $$('td[data-matrix-coltotal]', lastRow);
+                cells.forEach((td, ci) => {
+                    let ct = 0;
+                    trs.slice(0, -1).forEach((tr) => { const tds = $$('td', tr); const inp = tds[ci]?.querySelector('[data-matrix-cell]'); if (inp) ct += toNumber(inp.value); });
+                    td.textContent = fmtPlain(ct);
+                });
+                const g = lastRow.querySelector('[data-matrix-grand]'); if (g) g.textContent = fmtPlain(grand);
+            }
+        }
+        $('[data-matrix-open]', form)?.addEventListener('click', () => openMatrix(''));
+        $('[data-matrix-close]', form)?.addEventListener('click', () => { matrixPanel.hidden = true; });
+        matrixSelect?.addEventListener('change', renderMatrix);
+        matrixGrid?.addEventListener('input', matrixTotals);
+        matrixGrid?.addEventListener('keydown', (e) => {
+            if (!e.target.matches('[data-matrix-cell]')) return;
+            const cells = $$('[data-matrix-cell]', matrixGrid);
+            const i = cells.indexOf(e.target);
+            const cols = Number(matrixGrid.dataset.cols || 1);
+            let next = null;
+            if (e.key === 'Enter' || e.key === 'ArrowRight') next = cells[i + 1];
+            else if (e.key === 'ArrowLeft') next = cells[i - 1];
+            else if (e.key === 'ArrowDown') next = cells[i + cols];
+            else if (e.key === 'ArrowUp') next = cells[i - cols];
+            if (next || e.key === 'Enter') { e.preventDefault(); (next || e.target).focus?.(); (next || e.target).select?.(); }
+        });
+        $('[data-matrix-apply]', form)?.addEventListener('click', () => {
+            const pid = matrixSelect?.value;
+            if (!pid) return;
+            let n = 0;
+            $$('[data-matrix-cell]', matrixGrid).forEach((inp) => {
+                const q = toNumber(inp.value);
+                if (q > 0) { addLineFor(pid, inp.dataset.variant, q); inp.value = ''; n++; }
+            });
+            matrixTotals();
+            if (n) { showToast(`${n} ligne(s) ajoutée(s) depuis la matrice.`, 'success', 2500); matrixPanel.hidden = true; quickInput?.focus(); }
+            else showToast('Aucune quantité saisie.', 'warning', 2500);
+        });
+
         $$('[data-line-row]', tbody).forEach((row) => applyTrace(row, false));
         updateTotals();
 
