@@ -650,6 +650,7 @@ class DocumentController extends BaseController
             'schedule' => in_array($doc->type, ['invoice', 'purchase_order'], true) ? ($doc->type === 'invoice' ? $this->invoices->getSchedule($doc) : $doc->installments->toArray()) : [],
             'earlyDiscount' => $this->invoices->getEarlyDiscountAvailable($doc),
             'latePenalty' => $this->invoices->getLatePenalty($doc),
+            'basketOffer' => $this->documents->basketOffer($doc),
             'serialsOut' => $doc->type === 'delivery' ? $this->serials->forDocument($doc) : [],
             'depositTotal' => $doc->type === 'order' ? $this->documents->getDepositTotal($doc) : 0.0,
             'paymentTerms' => in_array($doc->type, ['invoice', 'purchase_order'], true) && $doc->status === 'draft' ? $this->em->getRepository(\App\Entity\PaymentTerm::class)->findBy(['company' => $doc->company, 'active' => true], ['name' => 'ASC']) : [],
@@ -825,6 +826,16 @@ class DocumentController extends BaseController
                     $this->em->flush();
                     $this->audit->log('payment', 'document', $doc->id, sprintf('Paiement fournisseur de %s sur l’échéance du %s de %s', number_format($amount, 2, ',', ' '), $inst->dueDate->format('d/m/Y'), $doc->number), ['reference' => $inst->paymentReference]);
                     $this->addFlash('success', 'Paiement fournisseur enregistré.');
+                    break;
+                case 'apply_basket':
+                    $this->denyPerm('sales.manage');
+                    $this->documents->applyBasketDiscount($doc);
+                    $this->addFlash('success', 'Remise panier appliquée.');
+                    break;
+                case 'remove_basket':
+                    $this->denyPerm('sales.manage');
+                    $this->documents->removeBasketDiscount($doc);
+                    $this->addFlash('success', 'Remise panier retirée.');
                     break;
                 case 'substitute':
                     $this->denyPerm('sales.manage');

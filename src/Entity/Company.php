@@ -133,6 +133,16 @@ class Company
     #[ORM\Column(length: 255, nullable: true)]
     public ?string $smtpPassword = null;
 
+    /** Contrôles commerciaux : plafond de remise, marge minimale (%) et mode (warn = avertir, block = bloquer sauf dérogation). */
+    #[ORM\Column(type: Types::DECIMAL, precision: 5, scale: 2, options: ['default' => '25.00'])]
+    public string $maxDiscountPercent = '25.00';
+
+    #[ORM\Column(type: Types::DECIMAL, precision: 5, scale: 2, options: ['default' => '10.00'])]
+    public string $minMarginPercent = '10.00';
+
+    #[ORM\Column(length: 5, options: ['default' => 'warn'])]
+    public string $controlMode = 'warn';
+
     /** Seuils d'approbation des demandes d'achat (montant estimé) : 0 = désactivé. */
     #[ORM\Column(type: Types::DECIMAL, precision: 14, scale: 2, options: ['default' => '0.00'])]
     public string $purchaseAutoApproveBelow = '0.00';

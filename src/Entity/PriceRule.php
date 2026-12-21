@@ -25,6 +25,23 @@ class PriceRule
     #[ORM\Column(length: 80, nullable: true)]
     public ?string $category = null;
 
+    public const KINDS = ['item' => 'Article / catégorie (remise de volume possible)', 'basket' => 'Remise panier (montant du document)'];
+
+    #[ORM\Column(length: 10, options: ['default' => 'item'])]
+    public string $kind = 'item';
+
+    /** Quantité minimale sur la ligne pour que la remise s'applique (remise de volume). */
+    #[ORM\Column(type: Types::DECIMAL, precision: 14, scale: 3, options: ['default' => '1.000'])]
+    public string $minQuantity = '1.000';
+
+    /** Montant HT minimal du document pour une remise panier. */
+    #[ORM\Column(type: Types::DECIMAL, precision: 14, scale: 2, options: ['default' => '0.00'])]
+    public string $minBasket = '0.00';
+
+    /** Cumulable avec les autres remises (sinon la meilleure remise non cumulable l'emporte). */
+    #[ORM\Column(options: ['default' => false])]
+    public bool $stackable = false;
+
     #[ORM\Column(type: Types::DECIMAL, precision: 5, scale: 2)]
     public string $discountPercent = '0.00';
 

@@ -1,0 +1,34 @@
+{% extends 'base.html.twig' %}
+{% import '_macros.html.twig' as ui %}
+
+{% block title %}Promotions{% endblock %}
+{% block page_title %}Promotions et remises avancées{% endblock %}
+{% block page_subtitle %}Remises de volume (quantité minimale), remises panier (montant du document), cumul ou non avec les autres remises.{% endblock %}
+{% block breadcrumb %}<ol class="breadcrumb"><li class="current">Promotions</li></ol>{% endblock %}
+
+{% block content %}
+{% if canManage %}
+<div class="card mb-2"><div class="card-body"><form method="post" style="display:flex;gap:8px;flex-wrap:wrap;align-items:end">{{ ui.csrf() }}
+    <div><label class="form-label">Nom</label><input name="name" class="form-control" required></div>
+    <div><label class="form-label">Type</label><select name="kind" class="form-control"><option value="item">Article / catégorie (volume)</option><option value="basket">Remise panier</option></select></div>
+    <div><label class="form-label">Article</label><select name="product_id" class="form-control"><option value="">—</option>{% for p in products %}<option value="{{ p.id }}">{{ p.name }}</option>{% endfor %}</select></div>
+    <div><label class="form-label">ou catégorie</label><input name="category" class="form-control" style="max-width:9rem"></div>
+    <div><label class="form-label">Qté min. (volume)</label><input name="min_quantity" value="1" class="form-control" style="max-width:6rem"></div>
+    <div><label class="form-label">Panier min. HT</label><input name="min_basket" class="form-control" style="max-width:8rem"></div>
+    <div><label class="form-label">Remise %</label><input name="discount" class="form-control" style="max-width:6rem" required></div>
+    <div><label class="form-label">Du</label><input type="date" name="start" class="form-control"></div>
+    <div><label class="form-label">Au</label><input type="date" name="end" class="form-control"></div>
+    <label style="display:flex;gap:4px;align-items:center"><input type="checkbox" name="stackable" value="1"> Cumulable</label>
+    <button class="btn btn-primary" type="submit">Créer</button></form></div></div>
+{% endif %}
+<div class="card"><div class="table-wrap"><table class="table"><thead><tr><th>Nom</th><th>Type</th><th>Cible</th><th class="text-right">Seuil</th><th class="text-right">Remise</th><th>Cumul</th><th>Période</th><th>État</th>{% if canManage %}<th></th>{% endif %}</tr></thead><tbody>
+{% for r in rules %}<tr><td>{{ r.name }}</td><td>{{ r.kind == 'basket' ? 'Panier' : 'Article' }}</td>
+<td>{% if r.kind == 'basket' %}tout le document{% elseif r.product %}{{ r.product.name }}{% else %}catégorie {{ r.category }}{% endif %}</td>
+<td class="text-right tabular">{% if r.kind == 'basket' %}≥ {{ money(r.minBasket) }}{% elseif r.minQuantity > 1 %}≥ {{ qty(r.minQuantity) }} u{% else %}—{% endif %}</td>
+<td class="text-right tabular">−{{ r.discountPercent }} %</td><td>{{ r.stackable ? 'Cumulable' : 'Exclusive' }}</td>
+<td>{{ r.startDate ? date_fr(r.startDate) : '…' }} → {{ r.endDate ? date_fr(r.endDate) : '…' }}</td>
+<td>{% if r.isCurrentlyActive(today) %}<span class="badge badge-success">Active</span>{% else %}<span class="badge badge-muted">Inactive</span>{% endif %}</td>
+{% if canManage %}<td style="display:flex;gap:4px"><form method="post">{{ ui.csrf() }}<input type="hidden" name="toggle" value="{{ r.id }}"><button class="btn btn-ghost btn-sm" type="submit">{{ r.active ? 'Désactiver' : 'Activer' }}</button></form><form method="post" onsubmit="return confirm('Supprimer ?')">{{ ui.csrf() }}<input type="hidden" name="delete" value="{{ r.id }}"><button class="btn btn-ghost btn-sm" type="submit">Supprimer</button></form></td>{% endif %}</tr>
+{% else %}<tr><td colspan="9" class="text-muted">Aucune promotion.</td></tr>{% endfor %}
+</tbody></table></div></div>
+{% endblock %}

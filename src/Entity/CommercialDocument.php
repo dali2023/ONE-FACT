@@ -252,6 +252,13 @@ class CommercialDocument
         return $this;
     }
 
+    /** Remise panier appliquée aux lignes (% et libellé de la règle). */
+    #[ORM\Column(type: Types::DECIMAL, precision: 5, scale: 2, options: ['default' => '0.00'])]
+    public string $basketDiscount = '0.00';
+
+    #[ORM\Column(length: 140, nullable: true)]
+    public ?string $basketRuleName = null;
+
     public function recalculate(?int $decimals = null, ?string $mode = null): self
     {
         $decimals ??= AmountService::decimalsFor($this->company);

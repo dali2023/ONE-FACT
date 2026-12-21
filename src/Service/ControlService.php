@@ -98,25 +98,29 @@ class ControlService
                 if ($line->product && $line->product->isStockable() && (float) $line->product->purchaseCost > 0) {
                     $netUnit = (float) $line->unitPrice * (1 - (float) $line->discountPercent / 100);
                     $cost = (float) $line->product->purchaseCost;
-                    if ($netUnit > 0 && (($netUnit - $cost) / $netUnit) < 0.10) {
+                    if ($netUnit > 0 && (($netUnit - $cost) / $netUnit) < (float) ($doc->company?->minMarginPercent ?? 10) / 100) {
                         $lowMargin = true;
                     }
                 }
             }
-            if ($maxDiscount > 25) {
+            $company = $doc->company;
+            $maxAllowed = (float) ($company?->maxDiscountPercent ?? 25);
+            $minMargin = (float) ($company?->minMarginPercent ?? 10);
+            $block = ($company?->controlMode ?? 'warn') === 'block';
+            if ($maxDiscount > $maxAllowed + 0.0005) {
                 $alerts[] = [
-                    'level' => 'warning',
+                    'level' => $block ? 'danger' : 'warning',
                     'code' => 'discount',
-                    'message' => sprintf('Remise élevée détectée (%.1f %%). Vérifiez la marge avant validation.', $maxDiscount),
-                    'overridable' => false,
+                    'message' => sprintf('Remise de %.1f %% supérieure au plafond autorisé (%.1f %%).%s', $maxDiscount, $maxAllowed, $block ? ' Une dérogation de la direction est requise.' : ' Vérifiez la marge avant validation.'),
+                    'overridable' => $block,
                 ];
             }
             if ($lowMargin) {
                 $alerts[] = [
-                    'level' => 'warning',
+                    'level' => $block ? 'danger' : 'warning',
                     'code' => 'margin',
-                    'message' => 'Une ou plusieurs lignes ont une marge inférieure à 10 %. Contrôlez le prix de vente.',
-                    'overridable' => false,
+                    'message' => sprintf('Une ou plusieurs lignes ont une marge inférieure à %.1f %%.%s', $minMargin, $block ? ' Une dérogation de la direction est requise.' : ' Contrôlez le prix de vente.'),
+                    'overridable' => $block,
                 ];
             }
         }

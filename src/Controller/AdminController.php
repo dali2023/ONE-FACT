@@ -449,6 +449,9 @@ class AdminController extends BaseController
         $company->allowNegativeStock = $request->request->getBoolean('allowNegativeStock');
         $company->latePenaltyRate = number_format(max(0, min(100, (float) str_replace(',', '.', (string) $request->request->get('latePenaltyRate', '0')))), 2, '.', '');
         $company->matchPriceTolerance = number_format(max(0, min(100, (float) str_replace(',', '.', (string) $request->request->get('matchPriceTolerance', '2')))), 2, '.', '');
+        $company->maxDiscountPercent = number_format(max(0, min(100, (float) str_replace(',', '.', (string) $request->request->get('maxDiscountPercent', '25')))), 2, '.', '');
+        $company->minMarginPercent = number_format(max(0, min(100, (float) str_replace(',', '.', (string) $request->request->get('minMarginPercent', '10')))), 2, '.', '');
+        $company->controlMode = $request->request->get('controlMode') === 'block' ? 'block' : 'warn';
         $company->purchaseAutoApproveBelow = number_format(max(0, min(1000000000, (float) str_replace(',', '.', (string) $request->request->get('purchaseAutoApproveBelow', '0')))), 2, '.', '');
         $company->purchaseBuyerLimit = number_format(max(0, min(1000000000, (float) str_replace(',', '.', (string) $request->request->get('purchaseBuyerLimit', '0')))), 2, '.', '');
         $company->matchQtyTolerance = number_format(max(0, min(100, (float) str_replace(',', '.', (string) $request->request->get('matchQtyTolerance', '0')))), 2, '.', '');

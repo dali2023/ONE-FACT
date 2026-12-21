@@ -45,14 +45,15 @@ class PriceResolver
         $mode = $company?->roundingMode ?? 'half_up';
         $standard = $variant ? $variant->getSalePriceFor($product) : (float) $product->salePrice;
 
-        // Candidat « remises » : meilleure promotion / remise contractuelle sur le tarif standard.
+        // Candidat « remises » : meilleure remise non cumulable (promotion / remise client) puis remises cumulables empilées.
         $bestDiscount = 0.0;
         $discountSource = 'Tarif standard';
+        $stack = [];
         if ($company) {
-            $promo = $this->bestPromotion($company, $product);
-            if ($promo !== null) {
-                $bestDiscount = (float) $promo->discountPercent;
-                $discountSource = 'Promotion « '.$promo->name.' »';
+            [$exclusive, $stack] = $this->eligiblePromotions($company, $product, $quantity, $date);
+            if ($exclusive !== null) {
+                $bestDiscount = (float) $exclusive->discountPercent;
+                $discountSource = 'Promotion « '.$exclusive->name.' »';
             }
         }
         if ($thirdParty && (float) $thirdParty->discountPercent > 0) {
@@ -63,6 +64,11 @@ class PriceResolver
             } elseif ($customerDiscount === $bestDiscount && $bestDiscount > 0) {
                 $discountSource .= ' + remise client';
             }
+        }
+        foreach ($stack as $rule) {
+            $bestDiscount = round(100 - (100 - $bestDiscount) * (100 - (float) $rule->discountPercent) / 100, 2);
+            $discountSource .= ($discountSource === 'Tarif standard' ? '' : ' + ').'« '.$rule->name.' » (cumulable)';
+            $discountSource = str_replace('Tarif standard« ', '« ', $discountSource);
         }
         $discountPrice = AmountService::round($standard * (1 - $bestDiscount / 100), $decimals, $mode);
         $result = ['price' => $discountPrice, 'listPrice' => $standard, 'discountPercent' => $bestDiscount, 'source' => $discountSource, 'priceList' => null];
@@ -124,23 +130,43 @@ class PriceResolver
         return $this->listsCache[$id];
     }
 
-    private function bestPromotion(Company $company, Product $product): ?PriceRule
+    /**
+     * Promotions applicables à la ligne : [meilleure non cumulable, liste des cumulables].
+     *
+     * @return array{0: ?PriceRule, 1: list<PriceRule>}
+     */
+    private function eligiblePromotions(Company $company, Product $product, float $quantity, \DateTimeImmutable $date): array
     {
         if (!isset($this->rulesCache[$company->id ?? 0])) {
-            $this->rulesCache[$company->id ?? 0] = $this->em->getRepository(PriceRule::class)->findBy([
-                'company' => $company,
-                'active' => true,
-            ]);
+            $this->rulesCache[$company->id ?? 0] = $this->em->getRepository(PriceRule::class)->findBy(['company' => $company, 'active' => true]);
         }
-
         $best = null;
+        $stack = [];
         foreach ($this->rulesCache[$company->id ?? 0] as $rule) {
-            if (!$rule->isCurrentlyActive()) {
+            if ($rule->kind !== 'item' || !$rule->isCurrentlyActive($date) || (float) $rule->minQuantity > $quantity + 0.0005) {
                 continue;
             }
             $matches = ($rule->product && $rule->product->id === $product->id)
                 || (!$rule->product && $rule->category && $rule->category === $product->category);
             if (!$matches) {
+                continue;
+            }
+            if ($rule->stackable) {
+                $stack[] = $rule;
+            } elseif (!$best || (float) $rule->discountPercent > (float) $best->discountPercent) {
+                $best = $rule;
+            }
+        }
+
+        return [$best, $stack];
+    }
+
+    /** Meilleure remise panier applicable à un montant HT de document (la plus élevée dont le seuil est atteint). */
+    public function basketRule(Company $company, float $subtotal, ?\DateTimeImmutable $date = null): ?PriceRule
+    {
+        $best = null;
+        foreach ($this->em->getRepository(PriceRule::class)->findBy(['company' => $company, 'active' => true, 'kind' => 'basket']) as $rule) {
+            if (!$rule->isCurrentlyActive($date) || $subtotal + 0.005 < (float) $rule->minBasket) {
                 continue;
             }
             if (!$best || (float) $rule->discountPercent > (float) $best->discountPercent) {

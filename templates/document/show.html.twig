@@ -609,6 +609,13 @@
                             {% if doc.type in ['quote', 'order'] and doc.status not in ['cancelled', 'refused'] and can('sales.view') %}
                                 <a href="{{ path('app_document_proforma', {id: doc.id}) }}" target="_blank" class="btn btn-secondary btn-block"><i data-lucide="file-badge"></i>{{ doc.proformaNumber ? 'Facture pro forma ' ~ doc.proformaNumber : 'Émettre une facture pro forma' }}</a>
                             {% endif %}
+                            {% if doc.status == 'draft' and doc.type in ['quote', 'order', 'invoice'] and can('sales.manage') %}
+                                {% if basketOffer %}
+                                    <form method="post" action="{{ path('app_document_action', {id: doc.id}) }}">{{ ui.csrf() }}<input type="hidden" name="action" value="apply_basket"><button type="submit" class="btn btn-secondary btn-block"><i data-lucide="badge-percent"></i>Appliquer « {{ basketOffer.name }} » (−{{ basketOffer.discountPercent|number_format(1) }} %)</button></form>
+                                {% elseif doc.basketDiscount > 0 %}
+                                    <form method="post" action="{{ path('app_document_action', {id: doc.id}) }}">{{ ui.csrf() }}<input type="hidden" name="action" value="remove_basket"><button type="submit" class="btn btn-ghost btn-block">Retirer la remise panier « {{ doc.basketRuleName }} » (−{{ doc.basketDiscount|number_format(1) }} %)</button></form>
+                                {% endif %}
+                            {% endif %}
                             {% if doc.type == 'order' and doc.status in ['confirmed', 'partially_delivered'] and can('stock.manage') %}
                                 <form method="post" action="{{ path('app_shipment_create', {orderId: doc.id}) }}">{{ ui.csrf() }}<button type="submit" class="btn btn-secondary btn-block"><i data-lucide="package-check"></i>Bon de préparation</button></form>
                             {% endif %}

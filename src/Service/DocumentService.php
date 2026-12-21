@@ -41,6 +41,7 @@ class DocumentService
         private readonly PermissionService $permissions,
         private readonly CompanyContext $companyContext,
         private readonly WebhookService $webhooks,
+        private readonly PriceResolver $priceResolver,
     ) {
     }
 
@@ -429,6 +430,50 @@ class DocumentService
 
 
     /** Délivre (une seule fois) un numéro de facture pro forma pour un devis ou une commande. */
+    /** Remise panier applicable (règle) à ce brouillon, ou null. */
+    public function basketOffer(CommercialDocument $doc): ?\App\Entity\PriceRule
+    {
+        if (!$doc->isDraft() || !in_array($doc->type, ['quote', 'order', 'invoice'], true) || (float) $doc->basketDiscount > 0 || !$doc->company) {
+            return null;
+        }
+
+        return $this->priceResolver->basketRule($doc->company, (float) $doc->subtotal);
+    }
+
+    public function applyBasketDiscount(CommercialDocument $doc): void
+    {
+        $rule = $this->basketOffer($doc) ?? throw new \DomainException('Aucune remise panier applicable à ce document.');
+        $b = (float) $rule->discountPercent;
+        foreach ($doc->lines as $l) {
+            if ($l->lineKind === 'standard') {
+                $l->discountPercent = number_format(100 - (100 - (float) $l->discountPercent) * (100 - $b) / 100, 2, '.', '');
+            }
+        }
+        $doc->basketDiscount = number_format($b, 2, '.', '');
+        $doc->basketRuleName = $rule->name;
+        $doc->recalculate();
+        $this->em->flush();
+        $this->audit->log('update', 'document', $doc->id, sprintf('Remise panier « %s » (−%s %%) appliquée sur %s', $rule->name, $doc->basketDiscount, $doc->number));
+    }
+
+    public function removeBasketDiscount(CommercialDocument $doc): void
+    {
+        if (!$doc->isDraft() || (float) $doc->basketDiscount <= 0) {
+            throw new \DomainException('Aucune remise panier à retirer.');
+        }
+        $b = (float) $doc->basketDiscount;
+        foreach ($doc->lines as $l) {
+            if ($l->lineKind === 'standard') {
+                $l->discountPercent = number_format(max(0, 100 - (100 - (float) $l->discountPercent) / (1 - $b / 100)), 2, '.', '');
+            }
+        }
+        $doc->basketDiscount = '0.00';
+        $doc->basketRuleName = null;
+        $doc->recalculate();
+        $this->em->flush();
+        $this->audit->log('update', 'document', $doc->id, sprintf('Remise panier retirée de %s', $doc->number));
+    }
+
     /** Remplace l'article d'une ligne de brouillon par un équivalent déclaré, en conservant la trace de l'article d'origine. */
     public function substituteLine(CommercialDocument $doc, int $lineId, int $productId): void
     {
