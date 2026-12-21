@@ -92,6 +92,10 @@ class Company
     #[ORM\Column(options: ['default' => false])]
     public bool $allowNegativeStock = false;
 
+    /** Workflow d'approbation (seuils, remises, annulations) : null = valeurs par défaut, désactivé. */
+    #[ORM\Column(type: Types::JSON, nullable: true)]
+    public ?array $approvalConfig = null;
+
     /** Pénalités de retard : taux annuel (%) et indemnité forfaitaire de recouvrement par facture en retard. */
     #[ORM\Column(type: Types::DECIMAL, precision: 5, scale: 2, options: ['default' => '0.00'])]
     public string $latePenaltyRate = '0.00';

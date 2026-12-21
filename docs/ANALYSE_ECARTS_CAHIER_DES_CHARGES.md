@@ -33,7 +33,7 @@ Légende : ✅ traité · 🟡 partiel · ❌ non traité
 2. **Fidélité (§11.3)** : cartes, points, chèques cadeaux.
 3. **Commissions commerciaux (§12)** : calcul, taux progressifs, état validable.
 4. **Portails client / fournisseur (§1.4, Lot 10)**.
-5. **Moteur de workflow et d'approbation (§14.1-14.2)** : circuits par montant/remise/marge, états *soumis/approuvé/rejeté*, délégations. Seule la dérogation « direction » sur encours/blocage existe.
+5. ~~**Moteur de workflow et d'approbation (§14.1-14.2)**~~ — **traité le 21/12/2026, paramétrable et désactivable par société** (`/admin/approbations`) : seuil de montant par type de document, remise de ligne maximale, annulations (avec seuil), dispense des approbateurs, boîte `/approbations`, approbation à usage unique invalidée si le montant change, séparation des tâches ; migration `Version20261221190000`. Reste : circuits multi-niveaux, délégation/suppléance, seuils par marge ou par rôle, relance automatique des demandes en attente.
 6. **Gestion documentaire (§15)** : pièces jointes sur fiches/documents, versionnement, antivirus, rétention, métadonnées.
 7. **Notifications internes (§14.3)** : centre de notifications, tâches/alertes consultables, SMS/messagerie, dédoublonnage (seuls e-mails et alertes du dashboard).
 8. **Intégrations comptables, facturation électronique, connecteurs externes (§10.1, 16, 26)**.

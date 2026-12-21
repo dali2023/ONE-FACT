@@ -1,0 +1,52 @@
+{% extends 'base.html.twig' %}
+{% import '_macros.html.twig' as ui %}
+
+{% block title %}Approbations{% endblock %}
+{% block page_title %}Approbations{% endblock %}
+{% block page_subtitle %}Demandes d’approbation déclenchées par les seuils de montant, les remises élevées et les annulations.{% endblock %}
+
+{% block breadcrumb %}<ol class="breadcrumb"><li class="current">Approbations</li></ol>{% endblock %}
+
+{% block content %}
+    {% if not enabled %}<div class="note-box mb-2">Le workflow d’approbation est <strong>désactivé</strong> pour cette société. {% if can('admin.settings') %}<a href="{{ path('app_approval_settings') }}">Le paramétrer</a>.{% endif %}</div>{% endif %}
+    <div class="tabs mb-2">
+        {% if canDecide %}<a href="{{ path('app_approvals', {tab: 'pending'}) }}" class="btn btn-sm {{ tab == 'pending' ? 'btn-primary' : 'btn-secondary' }}">À décider <span class="tab-count">{{ pendingCount }}</span></a>{% endif %}
+        <a href="{{ path('app_approvals', {tab: 'mine'}) }}" class="btn btn-sm {{ tab == 'mine' ? 'btn-primary' : 'btn-secondary' }}">Mes demandes</a>
+        {% if canDecide %}<a href="{{ path('app_approvals', {tab: 'history'}) }}" class="btn btn-sm {{ tab == 'history' ? 'btn-primary' : 'btn-secondary' }}">Historique</a>{% endif %}
+    </div>
+    <div class="card">
+        {% if rows is empty %}
+            <div class="card-body"><div class="note-box">Aucune demande.</div></div>
+        {% else %}
+            <div class="table-wrap"><table class="table">
+                <thead><tr><th>#</th><th>Action</th><th>Document</th><th class="text-right">Montant</th><th>Motifs</th><th>Demandeur</th><th>Statut</th><th></th></tr></thead>
+                <tbody>
+                {% for r in rows %}
+                    <tr>
+                        <td>{{ r.id }}<br><small class="text-muted">{{ date_fr(r.createdAt) }}</small></td>
+                        <td>{{ r.getActionLabel() }}</td>
+                        <td><a href="{{ path('app_document_show', {id: r.document.id}) }}">{{ r.document.getTypeLabel() }} {{ r.document.number }}</a><br><small class="text-muted">{{ r.document.thirdParty ? r.document.thirdParty.name : '' }}</small></td>
+                        <td class="text-right tabular">{{ money(r.amount) }}</td>
+                        <td>{{ r.reasons|join(' ; ') }}{% if r.justification %}<br><em>« {{ r.justification }} »</em>{% endif %}</td>
+                        <td>{{ r.requestedBy ? r.requestedBy.name : '—' }}</td>
+                        <td><span class="badge badge-{{ r.getStatusBadge() }}">{{ r.getStatusLabel() }}</span>{% if r.decidedBy %}<br><small class="text-muted">{{ r.decidedBy.name }}{{ r.decisionNote ? ' : ' ~ r.decisionNote }}</small>{% endif %}</td>
+                        <td>
+                            {% if r.status == 'pending' %}
+                                <form method="post" action="{{ path('app_approval_decide', {id: r.id}) }}" style="display:flex;gap:4px;flex-wrap:wrap">
+                                    {{ ui.csrf() }}
+                                    {% if canDecide %}
+                                        <input type="text" name="note" class="form-control form-control-sm" style="width:9rem" placeholder="Commentaire">
+                                        <button type="submit" name="op" value="approve" class="btn btn-primary btn-sm"{{ r.requestedBy and r.requestedBy.id == userId and not canOverride ? ' disabled title="Séparation des tâches"' }}>Approuver</button>
+                                        <button type="submit" name="op" value="reject" class="btn btn-danger btn-sm">Refuser</button>
+                                    {% endif %}
+                                    {% if r.requestedBy and r.requestedBy.id == userId %}<button type="submit" name="op" value="cancel" class="btn btn-ghost btn-sm">Retirer</button>{% endif %}
+                                </form>
+                            {% elseif r.status == 'approved' and not r.consumed %}<small class="text-success">À utiliser : relancer l’action</small>{% endif %}
+                        </td>
+                    </tr>
+                {% endfor %}
+                </tbody>
+            </table></div>
+        {% endif %}
+    </div>
+{% endblock %}

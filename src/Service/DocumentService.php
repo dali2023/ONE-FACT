@@ -35,6 +35,7 @@ class DocumentService
         private readonly NumberGenerator $numbers,
         private readonly StockService $stock,
         private readonly InvoiceService $invoices,
+        private readonly ApprovalService $approvals,
         private readonly ControlService $controls,
         private readonly AuditService $audit,
         private readonly PermissionService $permissions,
@@ -568,6 +569,7 @@ class DocumentService
     public function markQuoteSent(CommercialDocument $doc, User $user): void
     {
         $this->assertTypeAndStatus($doc, 'quote', ['draft']);
+        $this->approvals->guard($doc, 'send', $user);
         $doc->status = 'sent';
         $doc->updatedAt = new \DateTimeImmutable();
         $this->em->flush();
@@ -608,6 +610,7 @@ class DocumentService
     public function confirmOrder(CommercialDocument $order, User $user, ?string $overrideReason = null): array
     {
         $this->assertTypeAndStatus($order, 'order', ['draft']);
+        $this->approvals->guard($order, 'confirm', $user);
         $alerts = $this->controls->analyze($order);
         $overridable = array_values(array_filter($alerts, fn (array $a) => $a['level'] === 'danger' && $a['overridable']));
         $overrideReason = $overrideReason !== null ? trim($overrideReason) : null;
@@ -761,6 +764,7 @@ class DocumentService
     public function validateInvoice(CommercialDocument $invoice, User $user): void
     {
         $this->assertTypeAndStatus($invoice, 'invoice', ['draft']);
+        $this->approvals->guard($invoice, 'validate', $user);
         if (!$invoice->dueDate) {
             $terms = $invoice->paymentTerms ?? $invoice->thirdParty?->paymentTerms ?? 30;
             $invoice->dueDate = $invoice->issueDate->modify('+'.$terms.' days');
@@ -791,6 +795,7 @@ class DocumentService
     public function validateCreditNote(CommercialDocument $credit, User $user, bool $restock = true): void
     {
         $this->assertTypeAndStatus($credit, 'credit_note', ['draft']);
+        $this->approvals->guard($credit, 'validate', $user);
         // Un avoir issu d'un bon de retour validé : le stock a déjà été traité par le retour (pas de double remise en stock).
         if ($restock && $this->em->getRepository(\App\Entity\ReturnNote::class)->findOneBy(['creditNote' => $credit, 'status' => 'validated'])) {
             $restock = false;
@@ -919,6 +924,7 @@ class DocumentService
     public function confirmPurchaseOrder(CommercialDocument $order, User $user): void
     {
         $this->assertTypeAndStatus($order, 'purchase_order', ['draft']);
+        $this->approvals->guard($order, 'confirm', $user);
         $order->status = 'confirmed';
         $order->validatedAt = new \DateTimeImmutable();
         $order->updatedAt = new \DateTimeImmutable();
@@ -953,6 +959,7 @@ class DocumentService
         if ($this->hasActiveChildren($doc)) {
             throw new \DomainException('Annulez d’abord les documents liés actifs avant d’annuler cette pièce.');
         }
+        $this->approvals->guard($doc, 'cancel', $user, $reason);
         if ($doc->type === 'order' && $doc->status === 'confirmed' && $doc->warehouse) {
             foreach ($doc->lines as $line) {
                 if ($line->product && $line->product->isStockable() && (float) $line->reservedQuantity > 0) {

@@ -32,6 +32,9 @@ class MenuBuilder
                 'key' => 'dashboard', 'label' => 'Tableau de bord', 'icon' => 'layout-dashboard', 'path' => '/', 'permission' => 'dashboard.view',
             ],
             [
+                'key' => 'approvals', 'label' => 'Approbations', 'icon' => 'stamp', 'path' => '/approbations', 'permission' => 'dashboard.view',
+            ],
+            [
                 'key' => 'thirdparties', 'label' => 'Clients & prospects', 'icon' => 'users', 'path' => '/tiers', 'permission' => 'thirdparty.view',
             ],
             [
@@ -87,6 +90,7 @@ class MenuBuilder
                     ['key' => 'admin_users', 'label' => 'Utilisateurs & rôles', 'icon' => 'shield-check', 'path' => '/admin/utilisateurs', 'permission' => 'admin.users'],
                     ['key' => 'admin_companies', 'label' => 'Sociétés & membres', 'icon' => 'building-2', 'path' => '/admin/societes', 'permission' => 'admin.users'],
                     ['key' => 'admin_settings', 'label' => 'Paramètres société', 'icon' => 'sliders-horizontal', 'path' => '/admin/parametres', 'permission' => 'admin.settings'],
+                    ['key' => 'admin_approvals', 'label' => 'Workflow d’approbation', 'icon' => 'stamp', 'path' => '/admin/approbations', 'permission' => 'admin.settings'],
                     ['key' => 'admin_emails', 'label' => 'Journal des e-mails', 'icon' => 'mail', 'path' => '/admin/emails', 'permission' => 'admin.settings'],
                     ['key' => 'admin_audit', 'label' => 'Journal d’audit', 'icon' => 'scroll-text', 'path' => '/admin/journal', 'permission' => 'admin.audit'],
                 ],

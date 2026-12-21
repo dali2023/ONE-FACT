@@ -1,0 +1,49 @@
+{% extends 'base.html.twig' %}
+{% import '_macros.html.twig' as ui %}
+
+{% block title %}Workflow d’approbation{% endblock %}
+{% block page_title %}Workflow d’approbation{% endblock %}
+{% block page_subtitle %}Activez ou non le circuit, puis choisissez les règles : seuil de montant, remise maximale, annulations. Désactivé, aucune action n’est bloquée.{% endblock %}
+
+{% block breadcrumb %}
+    <ol class="breadcrumb"><li><a href="{{ path('app_admin_settings') }}">Administration</a></li><li class="current">Workflow d’approbation</li></ol>
+{% endblock %}
+
+{% block content %}
+    <form method="post" class="stack" novalidate>
+        {{ ui.csrf() }}
+        <div class="card"><div class="card-body">
+            <label class="switch"><input type="checkbox" name="enabled" value="1"{{ cfg.enabled ? ' checked' }}><span><strong>Activer le workflow d’approbation</strong></span></label>
+            <div class="mt-1"><label class="switch"><input type="checkbox" name="exempt_approvers" value="1"{{ cfg.exempt_approvers ? ' checked' }}><span>Dispenser les approbateurs (direction, administrateur) : leurs propres actions ne nécessitent pas de demande, mais sont tracées</span></label></div>
+        </div></div>
+
+        <div class="card">
+            <div class="card-head"><h3 class="card-title"><i data-lucide="banknote"></i>Seuil de montant</h3></div>
+            <div class="card-body">
+                <label class="switch"><input type="checkbox" name="amount_enabled" value="1"{{ cfg.amount.enabled ? ' checked' }}><span>Exiger une approbation au-delà d’un montant</span></label>
+                <div class="form-grid mt-1">
+                    <div class="form-group"><label class="form-label">Montant total TTC supérieur à</label><input type="text" inputmode="decimal" name="amount_threshold" class="form-control" value="{{ cfg.amount.threshold }}"></div>
+                    <div class="form-group"><label class="form-label">Documents concernés (confirmation / validation)</label>
+                        {% for k, label in types %}<label class="switch"><input type="checkbox" name="types[]" value="{{ k }}"{{ k in cfg.amount.types ? ' checked' }}><span>{{ label }}</span></label><br>{% endfor %}</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-head"><h3 class="card-title"><i data-lucide="percent"></i>Remises</h3></div>
+            <div class="card-body">
+                <label class="switch"><input type="checkbox" name="discount_enabled" value="1"{{ cfg.discount.enabled ? ' checked' }}><span>Exiger une approbation si une remise de ligne dépasse un taux (devis, commandes, factures)</span></label>
+                <div class="form-group mt-1" style="max-width:16rem"><label class="form-label">Remise maximale sans approbation (%)</label><input type="text" inputmode="decimal" name="discount_threshold" class="form-control" value="{{ cfg.discount.threshold }}"></div>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-head"><h3 class="card-title"><i data-lucide="ban"></i>Annulations</h3></div>
+            <div class="card-body">
+                <label class="switch"><input type="checkbox" name="cancel_enabled" value="1"{{ cfg.cancellation.enabled ? ' checked' }}><span>Exiger une approbation pour annuler un document déjà validé / confirmé (hors brouillons)</span></label>
+                <div class="form-group mt-1" style="max-width:16rem"><label class="form-label">À partir d’un montant de (0 = toujours)</label><input type="text" inputmode="decimal" name="cancel_min" class="form-control" value="{{ cfg.cancellation.min_amount }}"></div>
+            </div>
+        </div>
+        <div><button type="submit" class="btn btn-primary"><i data-lucide="save"></i>Enregistrer</button> <a href="{{ path('app_approvals') }}" class="btn btn-secondary">Boîte des approbations</a></div>
+    </form>
+{% endblock %}
