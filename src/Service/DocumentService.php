@@ -170,7 +170,16 @@ class DocumentService
                 }
             }
 
+            $kind = (string) ($item['line_kind'] ?? 'standard');
+            if (!isset(DocumentLine::KINDS[$kind]) || $doc->type === 'purchase_order') {
+                $kind = 'standard';
+            }
+            if (in_array($kind, ['shipping', 'fee'], true)) {
+                $product = null;
+                $variant = null;
+            }
             $line = new DocumentLine();
+            $line->lineKind = $kind;
             $line->product = $product;
             $line->variant = $variant;
             $line->lotNumber = $product && $product->usesLots() ? $this->cleanString(isset($item['lot_number']) ? (string) $item['lot_number'] : null) : null;
@@ -195,6 +204,17 @@ class DocumentService
                 ? (float) str_replace(',', '.', (string) $postedTax)
                 : (float) ($product?->taxRate ?? $company->defaultTaxRate);
             $line->taxRate = number_format(min(100, max(0, $taxRate)), 2, '.', '');
+            if ($kind === 'free') {
+                $reason = trim((string) ($item['special_reason'] ?? ''));
+                if ($reason === '') {
+                    throw new \DomainException(sprintf('« %s » : le motif est obligatoire pour un article offert.', $designation));
+                }
+                $line->specialReason = mb_substr($reason, 0, 255);
+                $ref = $unitPrice > 0 ? $unitPrice : (float) ($product?->salePrice ?? 0);
+                $line->retailValue = number_format($ref * $quantity, 3, '.', '');
+                $line->unitPrice = number_format(0, $priceDecimals, '.', '');
+                $line->discountPercent = '0.00';
+            }
             $line->position = $position++;
             $line->calculate();
             $doc->addLine($line);
@@ -365,6 +385,10 @@ class DocumentService
             $newLine->lotNumber = $line->lotNumber;
             $newLine->expiryDate = $line->expiryDate;
             $newLine->sourceLine = $line;
+            $newLine->lineKind = $line->lineKind;
+            $newLine->specialReason = $line->specialReason;
+            $newLine->substitutedProduct = $line->substitutedProduct;
+            $newLine->retailValue = (float) $line->quantity > 0 ? number_format((float) $line->retailValue * $requested / (float) $line->quantity, 3, '.', '') : '0.000';
             $newLine->designation = $line->designation;
             $newLine->description = $line->description;
             $newLine->quantity = number_format($requested, 3, '.', '');
@@ -405,6 +429,35 @@ class DocumentService
 
 
     /** Délivre (une seule fois) un numéro de facture pro forma pour un devis ou une commande. */
+    /** Remplace l'article d'une ligne de brouillon par un équivalent déclaré, en conservant la trace de l'article d'origine. */
+    public function substituteLine(CommercialDocument $doc, int $lineId, int $productId): void
+    {
+        if (!$doc->isDraft() || !in_array($doc->type, ['quote', 'order'], true)) {
+            throw new \DomainException('La substitution n’est possible que sur un devis ou une commande en brouillon.');
+        }
+        $line = null;
+        foreach ($doc->lines as $l) {
+            if ($l->id === $lineId) {
+                $line = $l;
+            }
+        }
+        $new = $this->em->getRepository(Product::class)->find($productId);
+        if (!$line || !$line->product || !$new || !$line->product->equivalents->contains($new)) {
+            throw new \DomainException('Substitution invalide : l’article doit être déclaré équivalent.');
+        }
+        $line->substitutedProduct ??= $line->product;
+        $line->product = $new;
+        $line->variant = null;
+        $line->lotNumber = null;
+        $line->designation = $new->name;
+        $line->unit = $new->unit ?: $line->unit;
+        $line->unitPrice = number_format((float) $new->salePrice, max(3, AmountService::decimalsFor($doc->company)), '.', '');
+        $line->calculate();
+        $doc->recalculate();
+        $this->em->flush();
+        $this->audit->log('update', 'document', $doc->id, sprintf('Substitution sur %s : %s → %s', $doc->number, $line->substitutedProduct->name, $new->name));
+    }
+
     public function issueProforma(CommercialDocument $doc): CommercialDocument
     {
         if (!in_array($doc->type, ['quote', 'order'], true)) {

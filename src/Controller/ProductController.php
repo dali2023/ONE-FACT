@@ -166,6 +166,32 @@ class ProductController extends BaseController
         ], 'products');
     }
 
+    #[Route('/produits/{id}/equivalents', name: 'app_product_equivalents', methods: ['POST'], requirements: ['id' => '\d+'])]
+    public function equivalents(Request $request, int $id): Response
+    {
+        $this->denyPerm('product.manage');
+        $this->checkCsrf($request);
+        $repo = $this->em->getRepository(Product::class);
+        $product = $repo->find($id);
+        if (!$product || $product->company?->id !== $this->company()->id) {
+            throw new NotFoundHttpException('Article introuvable.');
+        }
+        $other = $repo->find((int) $request->request->get('other_id', 0));
+        if (!$other || $other->company?->id !== $this->company()->id || $other->id === $product->id) {
+            $this->addFlash('error', 'Article équivalent invalide.');
+        } elseif ($request->request->get('op') === 'remove') {
+            $product->removeEquivalent($other);
+            $this->em->flush();
+            $this->addFlash('success', 'Équivalence retirée.');
+        } else {
+            $product->addEquivalent($other);
+            $this->em->flush();
+            $this->addFlash('success', sprintf('« %s » ajouté comme équivalent.', $other->name));
+        }
+
+        return $this->redirectToRoute('app_product_show', ['id' => $id]);
+    }
+
     #[Route('/produits/{id}', name: 'app_product_show', methods: ['GET'], requirements: ['id' => '\d+'])]
     public function show(int $id): Response
     {
@@ -212,6 +238,7 @@ class ProductController extends BaseController
             'movements' => $movements,
             'rules' => $rules,
             'variants' => $variants,
+            'otherProducts' => $this->em->getRepository(Product::class)->findBy(['company' => $company, 'active' => true], ['name' => 'ASC']),
             'lots' => $lots,
             'resolved' => $this->priceResolver->resolve($product),
             'supplier' => $product->supplierId ? $this->em->getRepository(ThirdParty::class)->find($product->supplierId) : null,

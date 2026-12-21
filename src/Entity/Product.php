@@ -115,8 +115,31 @@ class Product
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE)]
     public \DateTimeImmutable $createdAt;
 
+    /** Articles équivalents / de substitution (relation symétrique gérée par addEquivalent). @var Collection<int, Product> */
+    #[ORM\ManyToMany(targetEntity: self::class)]
+    #[ORM\JoinTable(name: 'product_equivalent')]
+    public Collection $equivalents;
+
+    public function addEquivalent(self $other): void
+    {
+        if ($other === $this || $this->equivalents->contains($other)) {
+            return;
+        }
+        $this->equivalents->add($other);
+        if (!$other->equivalents->contains($this)) {
+            $other->equivalents->add($this);
+        }
+    }
+
+    public function removeEquivalent(self $other): void
+    {
+        $this->equivalents->removeElement($other);
+        $other->equivalents->removeElement($this);
+    }
+
     public function __construct()
     {
+        $this->equivalents = new ArrayCollection();
         $this->variants = new ArrayCollection();
         $this->createdAt = new \DateTimeImmutable();
     }

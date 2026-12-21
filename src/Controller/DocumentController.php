@@ -824,6 +824,11 @@ class DocumentController extends BaseController
                     $this->audit->log('payment', 'document', $doc->id, sprintf('Paiement fournisseur de %s sur l’échéance du %s de %s', number_format($amount, 2, ',', ' '), $inst->dueDate->format('d/m/Y'), $doc->number), ['reference' => $inst->paymentReference]);
                     $this->addFlash('success', 'Paiement fournisseur enregistré.');
                     break;
+                case 'substitute':
+                    $this->denyPerm('sales.manage');
+                    $this->documents->substituteLine($doc, (int) $request->request->get('line_id'), (int) $request->request->get('product_id'));
+                    $this->addFlash('success', 'Article substitué.');
+                    break;
                 case 'create_deposit':
                     $this->requirePerm('sales.manage');
                     $pct = str_replace(',', '.', trim((string) $request->request->get('deposit_percent', '')));
@@ -1196,6 +1201,8 @@ class DocumentController extends BaseController
                 'variant_id' => $line->variant?->id,
                 'lot_number' => $line->lotNumber ?? '',
                 'expiry_date' => $line->expiryDate ? $line->expiryDate->format('Y-m-d') : '',
+                'line_kind' => $line->lineKind,
+                'special_reason' => $line->specialReason ?? '',
             ];
         }
 
@@ -1219,6 +1226,8 @@ class DocumentController extends BaseController
                 'variant_id' => $line->variant?->id,
                 'lot_number' => $line->lotNumber ?? '',
                 'expiry_date' => $line->expiryDate ? $line->expiryDate->format('Y-m-d') : '',
+                'line_kind' => $line->lineKind,
+                'special_reason' => $line->specialReason ?? '',
             ];
         }
 
@@ -1269,6 +1278,8 @@ class DocumentController extends BaseController
                     'variant_id' => !empty($row['variant_id']) ? (int) $row['variant_id'] : null,
                     'lot_number' => trim((string) ($row['lot_number'] ?? '')),
                     'expiry_date' => trim((string) ($row['expiry_date'] ?? '')),
+                    'line_kind' => trim((string) ($row['line_kind'] ?? 'standard')),
+                    'special_reason' => trim((string) ($row['special_reason'] ?? '')),
                 ];
             }
         }

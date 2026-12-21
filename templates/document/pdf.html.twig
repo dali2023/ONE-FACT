@@ -188,7 +188,7 @@
                 <tr{{ loop.index is even ? ' class="alt"' }}>
                     <td{% if padY is not null %} class="vmid"{% endif %}{{ padStyle|raw }}>{{ loop.index }}</td>
                     <td{% if padY is not null %} class="vmid"{% endif %}{{ padStyle|raw }}>
-                        <span class="line-des">{{ line.designation }}</span>{% if line.product %}<span class="line-ref"> · Réf. {{ line.product.sku }}</span>{% endif %}
+                        <span class="line-des">{{ line.designation }}{% if line.lineKind == 'free' %} (offert){% endif %}</span>{% if line.product %}<span class="line-ref"> · Réf. {{ line.product.sku }}</span>{% endif %}
                         {% if line.description %}<div class="line-desc">{{ line.description }}</div>{% endif %}
                     </td>
                     <td class="num nowrap{{ padY is not null ? ' vmid' }}"{{ padStyle|raw }}>{{ qty(line.quantity) }}</td>

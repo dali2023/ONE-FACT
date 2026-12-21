@@ -170,7 +170,13 @@
                                 {% set prog = lineProgress[line.id] ?? null %}
                                 <tr>
                                     <td>
-                                        <div class="cell-title">{{ line.designation }}</div>
+                                        <div class="cell-title">{{ line.designation }}{% if line.lineKind == 'free' %} <span class="badge badge-success">Offert</span>{% elseif line.lineKind != 'standard' %} <span class="badge badge-muted">{{ constant('App\\Entity\\DocumentLine::KINDS')[line.lineKind] }}</span>{% endif %}</div>
+                                        {% if line.lineKind == 'free' %}<div class="text-sm text-muted">Motif : {{ line.specialReason }} · valeur commerciale {{ money(line.retailValue, doc.currency) }}</div>{% endif %}
+                                        {% if line.substitutedProduct %}<div class="text-sm text-muted">Substitué à : {{ line.substitutedProduct.name }}</div>{% endif %}
+                                        {% if doc.status == 'draft' and doc.type in ['quote', 'order'] and line.product and line.product.equivalents is not empty and can('sales.manage') %}
+                                            <form method="post" action="{{ path('app_document_action', {id: doc.id}) }}" style="display:flex;gap:4px;margin-top:4px">{{ ui.csrf() }}<input type="hidden" name="action" value="substitute"><input type="hidden" name="line_id" value="{{ line.id }}">
+                                                <select name="product_id" class="form-select form-control-sm" style="max-width:14rem">{% for e in line.product.equivalents %}<option value="{{ e.id }}">{{ e.name }} ({{ e.sku }})</option>{% endfor %}</select><button class="btn btn-ghost btn-sm" type="submit">Substituer</button></form>
+                                        {% endif %}
                                         {% if line.product %}<span class="cell-sub"><span class="code-tag">{{ line.product.sku }}</span></span>{% endif %}
                                         {% if line.description %}<div class="line-description text-sm text-muted">{{ line.description }}</div>{% endif %}
                                         {% if prog is not null %}

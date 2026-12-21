@@ -37,6 +37,25 @@ class DocumentLine
     #[ORM\JoinColumn(nullable: true, onDelete: 'SET NULL')]
     public ?self $sourceLine = null;
 
+    public const KINDS = ['standard' => 'Article / prestation', 'free' => 'Article offert', 'shipping' => 'Frais de transport', 'fee' => 'Frais annexes'];
+
+    /** standard | free (offert, tracé) | shipping | fee. */
+    #[ORM\Column(length: 10, options: ['default' => 'standard'])]
+    public string $lineKind = 'standard';
+
+    /** Motif d'un article offert (geste commercial, échantillon, compensation…). */
+    #[ORM\Column(length: 255, nullable: true)]
+    public ?string $specialReason = null;
+
+    /** Valeur commerciale (HT) d'un article offert, pour le suivi du coût des gratuités. */
+    #[ORM\Column(type: Types::DECIMAL, precision: 14, scale: 3, options: ['default' => '0.000'])]
+    public string $retailValue = '0.000';
+
+    /** Article d'origine lorsqu'une substitution/équivalence a été appliquée. */
+    #[ORM\ManyToOne]
+    #[ORM\JoinColumn(nullable: true, onDelete: 'SET NULL')]
+    public ?Product $substitutedProduct = null;
+
     /** Désignation figée au moment de la vente. */
     #[ORM\Column(length: 255)]
     public string $designation = '';

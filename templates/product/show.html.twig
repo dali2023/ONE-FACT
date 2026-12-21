@@ -110,6 +110,18 @@
                 </div>
             {% endif %}
 
+            <div class="card">
+                <div class="card-head"><div><h3 class="card-title"><i data-lucide="replace"></i>Équivalences / substitution</h3>
+                    <p class="card-subtitle">Articles proposés en remplacement sur les devis et commandes en brouillon (la substitution est tracée sur la ligne).</p></div></div>
+                <div class="card-body">
+                    {% for e in product.equivalents %}
+                        <div style="display:flex;gap:8px;align-items:center;margin-bottom:6px"><a href="{{ path('app_product_show', {id: e.id}) }}">{{ e.name }}</a> <span class="code-tag">{{ e.sku }}</span>
+                        {% if canManage %}<form method="post" action="{{ path('app_product_equivalents', {id: product.id}) }}">{{ ui.csrf() }}<input type="hidden" name="op" value="remove"><input type="hidden" name="other_id" value="{{ e.id }}"><button class="btn btn-ghost btn-sm" type="submit">Retirer</button></form>{% endif %}</div>
+                    {% else %}<div class="text-muted">Aucun équivalent défini.</div>{% endfor %}
+                    {% if canManage %}<form method="post" action="{{ path('app_product_equivalents', {id: product.id}) }}" style="display:flex;gap:8px;margin-top:8px">{{ ui.csrf() }}<select name="other_id" class="form-control">{% for o in otherProducts %}{% if o.id != product.id %}<option value="{{ o.id }}">{{ o.name }} ({{ o.sku }})</option>{% endif %}{% endfor %}</select><button class="btn btn-secondary" type="submit">Ajouter</button></form>{% endif %}
+                </div>
+            </div>
+
             {% if product.isStockable() %}
                 <div class="card">
                     <div class="card-head">
