@@ -54,6 +54,7 @@ class ProductImportService
         private readonly EntityManagerInterface $em,
         private readonly StockService $stock,
         private readonly AuditService $audit,
+        private readonly AttributeService $attributeValues,
     ) {
     }
 
@@ -176,6 +177,7 @@ class ProductImportService
         $articles = [];
         $errors = [];
         $seenVariant = [];
+        $newValues = [];
         foreach ($rows as $index => $row) {
             $line = $index + 2; // ligne 1 = en-têtes
             $get = static function (string $key) use ($mapping, $row): string {
@@ -288,6 +290,21 @@ class ProductImportService
                     $attrs[trim($headers[$i] ?? 'Attribut')] = $val;
                 }
             }
+            // Harmonise Taille / Couleur avec le référentiel ; les valeurs inconnues sont signalées puis créées à l'import.
+            foreach ($attrs as $axis => $val) {
+                if ($axis === AttributeService::SIZE || $axis === AttributeService::COLOR) {
+                    $canon = $this->attributeValues->canonical($company, $axis, $val);
+                    if ($canon !== null) {
+                        $attrs[$axis] = $canon;
+                    } else {
+                        $warnKey = 'new:'.$axis.':'.mb_strtolower($val);
+                        if (!isset($newValues[$warnKey])) {
+                            $newValues[$warnKey] = true;
+                            $a['warnings'][] = sprintf('%s « %s » absente du référentiel : elle sera ajoutée.', $axis, $val);
+                        }
+                    }
+                }
+            }
             $variantSku = $get('variant_sku');
             $hasVariant = $variantSku !== '' || $attrs;
             $stockQty = null;
@@ -308,7 +325,7 @@ class ProductImportService
             }
             if ($hasVariant) {
                 if ($variantSku === '') {
-                    $variantSku = $sku.'-'.implode('-', array_map(static fn ($x) => self::slug((string) $x), array_values($attrs)));
+                    $variantSku = $sku.'-'.implode('-', array_map(fn ($axis, $x) => $this->attributeValues->find($company, (string) $axis, (string) $x)?->code ?? self::slug((string) $x), array_keys($attrs), array_values($attrs)));
                 }
                 if (mb_strlen($variantSku) > 60) {
                     $a['errors'][] = sprintf('Ligne %d : SKU variante « %s » trop long (60 caractères maximum).', $line, $variantSku);
@@ -516,6 +533,11 @@ class ProductImportService
                     }
                     if ($v['name'] !== null) {
                         $variant->name = $v['name'];
+                    }
+                    foreach ($v['attributes'] as $axis => $val) {
+                        if (($axis === AttributeService::SIZE || $axis === AttributeService::COLOR) && $this->attributeValues->find($company, $axis, (string) $val) === null) {
+                            $this->attributeValues->add($company, $axis, (string) $val);
+                        }
                     }
                     if ($v['attributes']) {
                         $variant->attributes = array_merge((array) ($variant->attributes ?? []), $v['attributes']);

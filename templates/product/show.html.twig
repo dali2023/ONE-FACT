@@ -117,6 +117,7 @@
                             <h3 class="card-title"><i data-lucide="palette"></i>Variantes{% if variants is not empty %} <span class="tab-count">{{ variants|length }}</span>{% endif %}</h3>
                             <p class="card-subtitle">Déclinaisons taille/couleur… avec SKU, attributs et tarifs propres. Les variantes actives sont proposées sur les lignes de documents.</p>
                         </div>
+                        {% if canManage %}<a href="{{ path('app_product_matrix', {id: product.id}) }}" class="btn btn-secondary btn-sm"><i data-lucide="grid-3x3"></i>Générer une matrice taille × couleur</a>{% endif %}
                         {% if product.variantAttributes is not empty %}
                             <div class="tag-list">{% for attr in product.variantAttributes %}<span class="chip"><i data-lucide="tag"></i>{{ attr is iterable ? attr|join(': ') : attr }}</span>{% endfor %}</div>
                         {% endif %}

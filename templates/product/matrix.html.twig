@@ -1,0 +1,61 @@
+{% extends 'base.html.twig' %}
+{% import '_macros.html.twig' as ui %}
+
+{% block title %}Matrice de variantes — {{ product.name }}{% endblock %}
+{% block page_title %}Générer la matrice de variantes{% endblock %}
+{% block page_subtitle %}{{ product.name }} ({{ product.sku }}) — cochez les tailles et couleurs : toutes les combinaisons sont créées, celles qui existent déjà sont ignorées.{% endblock %}
+
+{% block breadcrumb %}
+    <ol class="breadcrumb"><li><a href="{{ path('app_products') }}">Catalogue</a></li><li><a href="{{ path('app_product_show', {id: product.id}) }}">{{ product.sku }}</a></li><li class="current">Matrice</li></ol>
+{% endblock %}
+
+{% block content %}
+    {% set total = 0 %}
+    <form method="post" action="{{ path('app_product_matrix', {id: product.id}) }}" class="card" id="matrixForm" novalidate>
+        {{ ui.csrf() }}
+        <div class="card-body">
+            {% if error %}<div class="alert alert-danger"><i data-lucide="alert-circle"></i><div>{{ error }}</div></div>{% endif %}
+            {% set hasValues = false %}
+            {% for axis, values in groups %}{% if values %}{% set hasValues = true %}{% endif %}{% endfor %}
+            {% if not hasValues %}
+                <div class="note-box">Le référentiel est vide. <a href="{{ path('app_attributes') }}" class="text-primary">Chargez les valeurs usuelles ou ajoutez vos tailles et couleurs</a>, puis revenez ici.</div>
+            {% endif %}
+            {% for axis, values in groups %}
+                {% if values %}
+                    <h4 class="section-title">{{ axis }}</h4>
+                    <div class="tag-list mb-2">
+                        {% for v in values %}
+                            <label class="chip" style="cursor:pointer">
+                                <input type="checkbox" name="v[{{ axis }}][]" value="{{ v.id }}" data-axis="{{ axis }}" class="matrix-check">
+                                {% if v.hex %}<span style="display:inline-block;width:.8rem;height:.8rem;border-radius:50%;background:{{ v.hex }};border:1px solid #cbd5e1"></span>{% endif %}
+                                {{ v.value }}
+                            </label>
+                        {% endfor %}
+                    </div>
+                {% endif %}
+            {% endfor %}
+            <div class="form-grid mt-2">
+                <div class="form-group"><label class="form-label" for="sale_price">Prix de vente HT des variantes</label><input type="text" inputmode="decimal" id="sale_price" name="sale_price" class="form-control" placeholder="Vide = prix de l’article ({{ product.salePrice }})"></div>
+                <div class="form-group"><label class="form-label" for="purchase_cost">Coût d’achat des variantes</label><input type="text" inputmode="decimal" id="purchase_cost" name="purchase_cost" class="form-control" placeholder="Vide = coût de l’article ({{ product.purchaseCost }})"></div>
+            </div>
+            <div class="note-box mt-2" id="matrixInfo">Sélectionnez des valeurs pour voir le nombre de variantes générées.</div>
+            {% if existing %}<p class="text-soft text-sm mt-2">{{ existing|length }} variante(s) déjà présente(s) : {{ existing|slice(0, 8)|join(', ') }}{{ existing|length > 8 ? '…' }}</p>{% endif %}
+        </div>
+        <div class="card-foot">
+            <a href="{{ path('app_product_show', {id: product.id}) }}" class="btn btn-secondary">Annuler</a>
+            <button type="submit" class="btn btn-primary"><i data-lucide="grid-3x3"></i>Générer les variantes</button>
+        </div>
+    </form>
+    <script>
+        (function () {
+            var f = document.getElementById('matrixForm');
+            function refresh() {
+                var axes = {};
+                f.querySelectorAll('.matrix-check:checked').forEach(function (c) { axes[c.dataset.axis] = (axes[c.dataset.axis] || 0) + 1; });
+                var keys = Object.keys(axes), n = keys.length ? keys.reduce(function (a, k) { return a * axes[k]; }, 1) : 0;
+                document.getElementById('matrixInfo').textContent = n ? n + ' variante(s) seront générées (' + keys.map(function (k) { return axes[k] + ' ' + k.toLowerCase(); }).join(' × ') + ').' : 'Sélectionnez des valeurs pour voir le nombre de variantes générées.';
+            }
+            f.addEventListener('change', refresh);
+        })();
+    </script>
+{% endblock %}

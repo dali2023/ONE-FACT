@@ -1,0 +1,67 @@
+{% extends 'base.html.twig' %}
+{% import '_macros.html.twig' as ui %}
+
+{% block title %}Tailles & couleurs{% endblock %}
+{% block page_title %}Référentiel tailles & couleurs{% endblock %}
+{% block page_subtitle %}Valeurs normalisées utilisées par le générateur de matrice et l’import d’articles : plus de fautes de saisie ni de doublons (« Rouge » / « rouge »).{% endblock %}
+
+{% block breadcrumb %}
+    <ol class="breadcrumb"><li><a href="{{ path('app_products') }}">Catalogue</a></li><li class="current">Tailles & couleurs</li></ol>
+{% endblock %}
+
+{% block page_actions %}
+    {% if canManage %}
+        <form method="post" action="{{ path('app_attributes') }}" style="display:inline">
+            {{ ui.csrf() }}<input type="hidden" name="op" value="presets">
+            <button type="submit" class="btn btn-secondary"><i data-lucide="wand-2"></i>Charger les valeurs usuelles</button>
+        </form>
+    {% endif %}
+{% endblock %}
+
+{% block content %}
+    <div class="grid grid-2-1">
+        <div class="stack">
+            {% for axis, values in groups %}
+                <div class="card">
+                    <div class="card-head"><h3 class="card-title"><i data-lucide="{{ axis == 'Couleur' ? 'palette' : (axis == 'Taille' ? 'ruler' : 'tag') }}"></i>{{ axis }} <span class="tab-count">{{ values|length }}</span></h3></div>
+                    {% if values is empty %}
+                        <div class="card-body"><div class="note-box">Aucune valeur. Chargez les valeurs usuelles ou ajoutez les vôtres.</div></div>
+                    {% else %}
+                        <div class="card-body">
+                            <div class="tag-list">
+                                {% for v in values %}
+                                    <span class="chip" style="{{ v.active ? '' : 'opacity:.45' }}">
+                                        {% if v.hex %}<span style="display:inline-block;width:.8rem;height:.8rem;border-radius:50%;background:{{ v.hex }};border:1px solid #cbd5e1"></span>{% endif %}
+                                        {{ v.value }} <small>({{ v.code }})</small>
+                                        {% if canManage %}
+                                            <form method="post" action="{{ path('app_attributes') }}" style="display:inline">{{ ui.csrf() }}<input type="hidden" name="id" value="{{ v.id }}"><input type="hidden" name="op" value="toggle"><button type="submit" class="icon-btn" title="{{ v.active ? 'Désactiver' : 'Activer' }}"><i data-lucide="{{ v.active ? 'eye' : 'eye-off' }}"></i></button></form>
+                                            <form method="post" action="{{ path('app_attributes') }}" style="display:inline" onsubmit="return confirm('Supprimer cette valeur du référentiel ?')">{{ ui.csrf() }}<input type="hidden" name="id" value="{{ v.id }}"><input type="hidden" name="op" value="delete"><button type="submit" class="icon-btn" title="Supprimer"><i data-lucide="x"></i></button></form>
+                                        {% endif %}
+                                    </span>
+                                {% endfor %}
+                            </div>
+                        </div>
+                    {% endif %}
+                </div>
+            {% endfor %}
+        </div>
+        {% if canManage %}
+        <form method="post" action="{{ path('app_attributes') }}" class="card" novalidate>
+            {{ ui.csrf() }}<input type="hidden" name="op" value="add">
+            <div class="card-head"><h3 class="card-title"><i data-lucide="plus"></i>Ajouter des valeurs</h3></div>
+            <div class="card-body">
+                <div class="form-group"><label class="form-label" for="attribute">Axe</label>
+                    <select id="attribute" name="attribute" class="form-select" onchange="document.getElementById('customAxis').hidden=this.value!='__custom'">
+                        <option value="Taille">Taille</option><option value="Couleur">Couleur</option><option value="__custom">Autre axe…</option>
+                    </select></div>
+                <div class="form-group" id="customAxis" hidden><label class="form-label" for="custom_attribute">Nom de l’axe</label><input type="text" id="custom_attribute" name="custom_attribute" class="form-control" maxlength="40" placeholder="Matière, Capacité…"></div>
+                <div class="form-group"><label class="form-label" for="values">Valeurs *</label>
+                    <textarea id="values" name="values" class="form-control" rows="3" placeholder="S, M, L, XL"></textarea>
+                    <span class="form-hint">Séparées par des virgules ou des retours à la ligne.</span></div>
+                <div class="form-group"><label class="form-label" for="hex">Couleur d’affichage (axe Couleur)</label><input type="color" id="hex" name="hex" class="form-control" value="#2563eb" style="height:2.5rem"></div>
+            </div>
+            <div class="card-foot"><button type="submit" class="btn btn-primary"><i data-lucide="plus"></i>Ajouter</button></div>
+        </form>
+        {% endif %}
+    </div>
+{% endblock %}

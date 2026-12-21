@@ -122,3 +122,7 @@ Multi-société avec isolation des données ; devis→commande→BL→facture→
 Les six points signalés comme manquants (sélecteur multi-société et rôles par société, annulation/remboursement/rapprochement des règlements, FIFO/CUMP/lots/variantes/péremption, API CRUD + webhooks + OpenAPI dynamique, facturation regroupée planifiée, e-mails de relance/facture) **sont déjà implémentés** : leur description était l'ancienne liste « Limites connues ». Contrôles passés : `/healthz` ok, `doctrine:schema:validate` ok, OpenAPI dynamique (40 chemins), `POST /api/v1/products` ok, webhooks listés, commandes `app:invoicing:auto` et `app:reminders:send` exécutées.
 
 Défaut trouvé et corrigé : la page de connexion était figée en français (pas d'EN/AR, pas de RTL) → traduite et sélecteur de langue ajouté.
+
+## 7. Variantes taille / couleur (21/12/2026)
+
+Traité : référentiel tailles/couleurs/axes personnalisés, générateur de matrice, normalisation à l'import. Reste : sélection de variante sur les pages de transfert direct et d'ajustement (les nouveaux transferts à statuts et inventaires la gèrent), import en masse du référentiel, grille de saisie de stock par matrice.
