@@ -38,6 +38,10 @@ class AuditLog
     #[ORM\Column(length: 45, nullable: true)]
     public ?string $ip = null;
 
+    /** Empreinte chaînée (SHA-256) : garantit l'inviolabilité du journal (voir AuditService::verify). */
+    #[ORM\Column(length: 64, nullable: true)]
+    public ?string $hash = null;
+
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE)]
     public \DateTimeImmutable $createdAt;
 

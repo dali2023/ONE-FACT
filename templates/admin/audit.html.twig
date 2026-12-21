@@ -6,11 +6,18 @@
 {% block page_subtitle %}Traçabilité complète des actions sensibles : créations, validations, transformations, règlements, connexions, exports et dérogations.{% endblock %}
 
 {% block page_actions %}
+    <a href="{{ path('app_admin_audit', {verify: 1}) }}" class="btn btn-secondary"><i data-lucide="shield-check"></i>Vérifier l’intégrité</a>
     <a href="{{ path('app_reports') }}" class="btn btn-secondary"><i data-lucide="bar-chart-3"></i>Rapports</a>
     {% if can('admin.users') %}<a href="{{ path('app_admin_users') }}" class="btn btn-secondary"><i data-lucide="users"></i>Utilisateurs</a>{% endif %}
 {% endblock %}
 
 {% block content %}
+    {% if integrity is not null %}
+        <div class="note-box mb-2" style="{{ integrity[0] ? 'border-color:#f9c9c9;background:#fdecec' : '' }}">
+            {% if integrity[0] %}<strong>Chaîne rompue</strong> à l’entrée n° {{ integrity[0] }} ({{ integrity[1] }} entrées valides avant) : le journal a été altéré en base.
+            {% else %}<strong>Journal intègre</strong> : {{ integrity[1] }} entrée(s) chaînée(s) vérifiée(s) (empreintes SHA-256), aucune altération détectée.{% endif %}
+        </div>
+    {% endif %}
     {% set actionIcons = {
         create: 'plus-circle', update: 'pencil', delete: 'trash-2', validate: 'badge-check', cancel: 'x-circle',
         convert: 'git-branch', payment: 'banknote', stock: 'boxes', login: 'log-in', login_failed: 'shield-alert',

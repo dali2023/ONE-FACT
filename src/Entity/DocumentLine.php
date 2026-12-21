@@ -43,6 +43,15 @@ class DocumentLine
     #[ORM\Column(length: 10, options: ['default' => 'standard'])]
     public string $lineKind = 'standard';
 
+    public const QC_STATUSES = ['accepted' => 'Conforme', 'quarantine' => 'Quarantaine', 'rejected' => 'Refusé'];
+
+    /** Contrôle qualité à la réception : conforme (stock libre), quarantaine (stock bloqué) ou refusé (pas d'entrée en stock). */
+    #[ORM\Column(length: 12, options: ['default' => 'accepted'])]
+    public string $qcStatus = 'accepted';
+
+    #[ORM\Column(length: 255, nullable: true)]
+    public ?string $qcNote = null;
+
     /** Motif d'un article offert (geste commercial, échantillon, compensation…). */
     #[ORM\Column(length: 255, nullable: true)]
     public ?string $specialReason = null;

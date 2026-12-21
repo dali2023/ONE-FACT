@@ -10,6 +10,8 @@ class ControlService
     public function __construct(
         private readonly StockService $stock,
         private readonly InvoiceService $invoices,
+        private readonly \Doctrine\ORM\EntityManagerInterface $em,
+        private readonly PriceResolver $prices,
     ) {
     }
 
@@ -125,6 +127,62 @@ class ControlService
             }
         }
 
+        if ($doc->isDraft() && in_array($doc->type, ['quote', 'order'], true)) {
+            $expired = $this->expiredPriceLines($doc);
+            if ($expired) {
+                $block = ($doc->company?->controlMode ?? 'warn') === 'block';
+                $alerts[] = [
+                    'level' => $block ? 'danger' : 'warning',
+                    'code' => 'expired_price',
+                    'message' => sprintf('Tarif ou promotion expiré appliqué sur : %s. Le prix en vigueur est plus élevé.%s', implode(', ', $expired), $block ? ' Une dérogation de la direction est requise.' : ' Actualisez les prix ou confirmez la dérogation commerciale.'),
+                    'overridable' => $block,
+                ];
+            }
+        }
+
         return $alerts;
+    }
+
+    /**
+     * Lignes dont le prix net est inférieur au prix en vigueur ET correspond à un tarif / une promotion arrivé(e) à échéance.
+     *
+     * @return list<string>
+     */
+    private function expiredPriceLines(CommercialDocument $doc): array
+    {
+        $today = new \DateTimeImmutable('today');
+        $names = [];
+        foreach ($doc->lines as $line) {
+            if (!$line->product || $line->lineKind !== 'standard') {
+                continue;
+            }
+            $net = (float) $line->unitPrice * (1 - (float) $line->discountPercent / 100);
+            $cur = $this->prices->resolve($line->product, $doc->thirdParty, (float) $line->quantity, $line->variant, $today);
+            if ($net >= (float) $cur['price'] - 0.005) {
+                continue;
+            }
+            if ($this->matchesExpiredSource($doc, $line, $today)) {
+                $names[] = $line->product->name;
+            }
+        }
+
+        return array_values(array_unique($names));
+    }
+
+    private function matchesExpiredSource(CommercialDocument $doc, \App\Entity\DocumentLine $line, \DateTimeImmutable $today): bool
+    {
+        foreach ($this->em->getRepository(\App\Entity\PriceRule::class)->findBy(['company' => $doc->company]) as $r) {
+            $matches = ($r->product && $r->product->id === $line->product->id) || (!$r->product && $r->category && $r->category === $line->product->category);
+            if ($r->kind === 'item' && $matches && $r->endDate && $r->endDate < $today && abs((float) $r->discountPercent - (float) $line->discountPercent) < 0.005) {
+                return true;
+            }
+        }
+        foreach ($this->em->getRepository(\App\Entity\PriceListLine::class)->findBy(['product' => $line->product]) as $pl) {
+            if ($pl->priceList && $pl->priceList->company?->id === $doc->company?->id && $pl->priceList->validTo && $pl->priceList->validTo < $today && $pl->price !== null && abs((float) $pl->price - (float) $line->unitPrice) < 0.005) {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

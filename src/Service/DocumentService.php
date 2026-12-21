@@ -42,6 +42,7 @@ class DocumentService
         private readonly CompanyContext $companyContext,
         private readonly WebhookService $webhooks,
         private readonly PriceResolver $priceResolver,
+        private readonly StockHoldService $holds,
         private readonly CurrencyService $currencies,
     ) {
     }
@@ -1145,7 +1146,12 @@ class DocumentService
         if (!$receipt->warehouse) {
             throw new \DomainException('Sélectionnez un dépôt de destination avant de valider la réception.');
         }
+        $rejected = [];
         foreach ($receipt->lines as $line) {
+            if ($line->qcStatus === 'rejected') {
+                $rejected[] = $line->designation.' × '.$line->quantity.($line->qcNote ? ' ('.$line->qcNote.')' : '');
+                continue;
+            }
             if ($line->product && $line->product->isStockable()) {
                 $this->stock->move(
                     $line->product,
@@ -1164,6 +1170,13 @@ class DocumentService
                     $line->product->usesLots() ? ($line->lotNumber ?: null) : null,
                     $line->expiryDate
                 );
+                if ($line->qcStatus === 'quarantine') {
+                    $lot = null;
+                    if ($line->product->usesLots()) {
+                        $lot = $this->em->getRepository(\App\Entity\StockLot::class)->findOneBy(['product' => $line->product, 'warehouse' => $receipt->warehouse, 'lotNumber' => (string) $line->lotNumber]);
+                    }
+                    $this->holds->place($line->product, $line->variant, $receipt->warehouse, $lot, (float) $line->quantity, 'quarantine', 'Contrôle qualité réception '.$receipt->number.($line->qcNote ? ' : '.$line->qcNote : ''), $user);
+                }
             }
         }
         $receipt->status = 'validated';
@@ -1180,7 +1193,7 @@ class DocumentService
                 $auditNote = '';
             }
         }
-        $this->audit->log('validate', 'document', $receipt->id, sprintf('Bon de réception %s validé — entrée en stock', $receipt->number));
+        $this->audit->log('validate', 'document', $receipt->id, sprintf('Bon de réception %s validé — entrée en stock%s', $receipt->number, $rejected ? ' ; refusé : '.implode(' ; ', $rejected) : ''), ['rejected' => $rejected]);
         $this->webhooks->dispatchEvent($receipt->company, 'document.validated', $this->documentPayload($receipt));
     }
 

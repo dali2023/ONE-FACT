@@ -1041,6 +1041,7 @@ class AdminController extends BaseController
 
         return $this->renderPage('admin/audit.html.twig', [
             'logs' => $logs,
+            'integrity' => $request->query->getBoolean('verify') ? $this->audit->verify($company) : null,
             'actions' => $actions,
             'entityTypes' => $entityTypes,
             'users' => $users,

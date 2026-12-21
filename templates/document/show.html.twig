@@ -580,6 +580,14 @@
                                     <button type="submit" class="btn btn-primary btn-block"><i data-lucide="check-circle-2"></i>Valider l’avoir</button>
                                 </form>
                             {% elseif doc.type == 'receipt' and doc.status == 'draft' and permissions.validate %}
+                                <form method="post" action="{{ path('app_document_action', {id: doc.id}) }}" style="margin-bottom:10px">
+                                    {{ ui.csrf() }}<input type="hidden" name="action" value="qc_receipt">
+                                    <div class="section-title">Contrôle qualité</div>
+                                    {% for l in doc.lines %}{% if l.product %}<div style="margin-bottom:6px"><div class="text-sm">{{ l.designation }} × {{ qty(l.quantity) }}</div>
+                                        <div style="display:flex;gap:4px"><select name="qc[{{ l.id }}]" class="form-select form-control-sm">{% for k, v in constant('App\\Entity\\DocumentLine::QC_STATUSES') %}<option value="{{ k }}"{{ l.qcStatus == k ? ' selected' }}>{{ v }}</option>{% endfor %}</select><input name="qc_note[{{ l.id }}]" value="{{ l.qcNote }}" class="form-control form-control-sm" placeholder="Note"></div></div>{% endif %}{% endfor %}
+                                    <button type="submit" class="btn btn-secondary btn-block">Enregistrer le contrôle</button>
+                                    <p class="text-sm text-muted">Refusé : pas d’entrée en stock. Quarantaine : entrée en stock bloquée jusqu’à décision.</p>
+                                </form>
                                 <form method="post" action="{{ path('app_document_action', {id: doc.id}) }}" data-confirm="Valider ce bon de réception ? Les articles entreront en stock.">
                                     {{ ui.csrf() }}
                                     <input type="hidden" name="action" value="validate_receipt">

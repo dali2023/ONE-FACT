@@ -875,6 +875,21 @@ class DocumentController extends BaseController
                     $this->documents->validateCreditNote($doc, $user, $restock);
                     $this->addFlash('success', sprintf('L’avoir %s est validé%s.', $doc->number, $restock ? ' et les articles sont remis en stock' : ''));
                     break;
+                case 'qc_receipt':
+                    $this->requireAny(['stock.manage', 'purchase.validate']);
+                    if ($doc->type !== 'receipt' || $doc->status !== 'draft') {
+                        throw new \DomainException('Le contrôle qualité se saisit sur un bon de réception en brouillon.');
+                    }
+                    $qc = (array) $request->request->all('qc');
+                    $notes = (array) $request->request->all('qc_note');
+                    foreach ($doc->lines as $l) {
+                        $st = (string) ($qc[$l->id] ?? 'accepted');
+                        $l->qcStatus = isset(\App\Entity\DocumentLine::QC_STATUSES[$st]) ? $st : 'accepted';
+                        $l->qcNote = mb_substr(trim((string) ($notes[$l->id] ?? '')), 0, 255) ?: null;
+                    }
+                    $this->em->flush();
+                    $this->addFlash('success', 'Contrôle qualité enregistré.');
+                    break;
                 case 'validate_receipt':
                     $this->requireAny(['stock.manage', 'purchase.validate']);
                     $this->documents->validateReceipt($doc, $user);
