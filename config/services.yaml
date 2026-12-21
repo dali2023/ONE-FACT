@@ -16,3 +16,8 @@ services:
 
     App\Twig\AppExtension:
         tags: ['twig.extension']
+
+    App\Service\WebhookService:
+        arguments:
+            $queue: '@App\Service\JobQueue'
+            $async: '%env(bool:ASYNC_JOBS)%'

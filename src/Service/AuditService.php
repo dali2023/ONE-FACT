@@ -16,6 +16,7 @@ class AuditService
         private readonly Security $security,
         private readonly RequestStack $requestStack,
         private readonly CompanyContext $companyContext,
+        private readonly SensitiveDataMasker $masker,
     ) {
     }
 
@@ -38,8 +39,8 @@ class AuditService
         $log->action = $action;
         $log->entityType = $entityType;
         $log->entityId = $entityId;
-        $log->summary = mb_substr($summary, 0, 255);
-        $log->details = $details ?: null;
+        $log->summary = mb_substr($this->masker->maskString($summary), 0, 255);
+        $log->details = $details ? $this->masker->maskArray($details) : null;
         $request = $this->requestStack->getCurrentRequest();
         $log->ip = $request?->getClientIp();
 

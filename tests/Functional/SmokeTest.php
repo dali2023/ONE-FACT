@@ -35,9 +35,9 @@ class SmokeTest extends WebTestCase
         $tool = new \Doctrine\ORM\Tools\SchemaTool($em);
         $tool->dropSchema($em->getMetadataFactory()->getAllMetadata());
         $tool->createSchema($em->getMetadataFactory()->getAllMetadata());
-        $tables = $em->getConnection()->createSchemaManager()->listTableNames();
+        $tables = array_map(static fn ($t) => trim($t, '`"'), $em->getConnection()->createSchemaManager()->listTableNames());
         foreach ($em->getMetadataFactory()->getAllMetadata() as $meta) {
-            $this->assertContains($meta->getTableName(), $tables, $meta->getName());
+            $this->assertContains(trim($meta->getTableName(), '`"'), $tables, $meta->getName());
         }
     }
 }

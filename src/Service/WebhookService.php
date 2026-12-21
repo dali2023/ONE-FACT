@@ -29,7 +29,7 @@ class WebhookService
         'webhook.test',
     ];
 
-    public function __construct(private readonly EntityManagerInterface $em)
+    public function __construct(private readonly EntityManagerInterface $em, private readonly ?JobQueue $queue = null, private readonly bool $async = false)
     {
     }
 
@@ -75,6 +75,11 @@ class WebhookService
         $delivery->status = 'pending';
         $this->em->persist($delivery);
         $this->em->flush();
+        if ($this->async && $this->queue) {
+            $this->queue->enqueue('webhook', ['delivery_id' => $delivery->id]);
+
+            return $delivery;
+        }
         $this->deliver($delivery);
 
         return $delivery;
@@ -140,8 +145,9 @@ class WebhookService
         }
         $delivery->durationMs = (int) round((microtime(true) - $started) * 1000);
         $delivery->responseCode = $status > 0 ? $status : null;
-        $delivery->responseBody = $responseBody;
-        $delivery->error = $error;
+        $masker = new SensitiveDataMasker();
+        $delivery->responseBody = $responseBody !== null ? $masker->maskString($responseBody) : null;
+        $delivery->error = $error !== null ? $masker->maskString($error) : null;
         $delivery->status = $error === null && $status >= 200 && $status < 300 ? 'delivered' : 'failed';
         if ($delivery->status === 'delivered') {
             $delivery->deliveredAt = new \DateTimeImmutable();
