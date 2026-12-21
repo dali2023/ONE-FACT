@@ -1,0 +1,55 @@
+{% extends 'base.html.twig' %}
+{% import '_macros.html.twig' as ui %}
+
+{% block title %}Expédition {{ s.number }}{% endblock %}
+{% block page_title %}Expédition {{ s.number }}{% endblock %}
+{% block page_subtitle %}Commande <a href="{{ path('app_document_show', {id: s.order.id}) }}">{{ s.order.number }}</a> — {{ s.order.thirdParty.name }} · <strong>{{ s.getStatusLabel() }}</strong>{% if s.deliveryNote %} · BL <a href="{{ path('app_document_show', {id: s.deliveryNote.id}) }}">{{ s.deliveryNote.number }}</a>{% endif %}{% endblock %}
+{% block breadcrumb %}<ol class="breadcrumb"><li><a href="{{ path('app_shipments') }}">Expéditions</a></li><li class="current">{{ s.number }}</li></ol>{% endblock %}
+
+{% block content %}
+{% set editable = canManage and s.isActive %}
+<div class="card mb-2"><div class="card-header"><strong>Picking — lignes à préparer</strong></div>
+<form method="post" action="{{ path('app_shipment_action', {id: s.id, action: 'pick'}) }}">{{ ui.csrf() }}
+<div class="table-wrap"><table class="table"><thead><tr><th>Désignation</th><th class="text-right">À préparer</th><th class="text-right">Prélevé</th></tr></thead><tbody>
+{% for l in s.lines %}<tr><td>{{ l.designation }}</td><td class="text-right tabular">{{ qty(l.quantity) }} {{ l.unit }}</td>
+<td class="text-right">{% if editable %}<input name="picked[{{ l.id }}]" class="form-control" style="max-width:7rem;margin-left:auto;text-align:right" value="{{ l.pickedQuantity|number_format(3, '.', '') }}">{% else %}<span class="tabular">{{ qty(l.pickedQuantity) }}</span>{% endif %}</td></tr>{% endfor %}
+</tbody></table></div>
+{% if editable %}<div class="card-body"><button class="btn btn-secondary" type="submit"><i data-lucide="check-square"></i>Enregistrer le prélèvement</button></div>{% endif %}
+</form></div>
+
+<div class="card mb-2"><div class="card-header"><strong>Colisage</strong> <span class="text-muted">({{ s.packages|length }} colis · {{ s.getTotalWeight() }} kg)</span></div>
+<div class="table-wrap"><table class="table"><thead><tr><th>Colis</th><th class="text-right">Poids (kg)</th><th>Dimensions</th><th>Contenu</th><th></th></tr></thead><tbody>
+{% for p in s.packages %}<tr><td>{{ p.reference }}</td><td class="text-right tabular">{{ p.weightKg }}</td><td>{{ p.dimensions ?: '—' }}</td><td>{{ p.content ?: '—' }}</td>
+<td>{% if editable %}<form method="post" action="{{ path('app_shipment_action', {id: s.id, action: 'unpackage'}) }}">{{ ui.csrf() }}<input type="hidden" name="package_id" value="{{ p.id }}"><button class="btn btn-ghost btn-sm" type="submit">Retirer</button></form>{% endif %}</td></tr>
+{% else %}<tr><td colspan="5" class="text-muted">Aucun colis.</td></tr>{% endfor %}</tbody></table></div>
+{% if editable %}<div class="card-body"><form method="post" action="{{ path('app_shipment_action', {id: s.id, action: 'package'}) }}" style="display:flex;gap:8px;flex-wrap:wrap">{{ ui.csrf() }}
+<input name="reference" class="form-control" placeholder="Référence (auto)" style="max-width:11rem"><input name="weight" class="form-control" placeholder="Poids kg" style="max-width:7rem"><input name="dimensions" class="form-control" placeholder="L×l×h cm" style="max-width:9rem"><input name="content" class="form-control" placeholder="Contenu" style="flex:1;min-width:10rem">
+<button class="btn btn-secondary" type="submit"><i data-lucide="package-plus"></i>Ajouter un colis</button></form>
+<div style="display:flex;gap:8px;margin-top:10px">
+{% if s.status == 'preparing' %}<form method="post" action="{{ path('app_shipment_action', {id: s.id, action: 'packed'}) }}">{{ ui.csrf() }}<button class="btn btn-primary" type="submit"><i data-lucide="package-check"></i>Clôturer le colisage</button></form>{% endif %}
+<form method="post" action="{{ path('app_shipment_action', {id: s.id, action: 'cancel'}) }}" onsubmit="return confirm('Annuler cette préparation ?')">{{ ui.csrf() }}<button class="btn btn-ghost" type="submit">Annuler</button></form></div></div>{% endif %}
+</div>
+
+{% if canManage and s.status == 'packed' %}
+<div class="card mb-2"><div class="card-header"><strong>Expédition</strong></div><div class="card-body">
+<form method="post" action="{{ path('app_shipment_action', {id: s.id, action: 'ship'}) }}" style="display:flex;gap:8px;flex-wrap:wrap;align-items:end">{{ ui.csrf() }}
+<div><label class="form-label">Transporteur</label><select name="carrier_id" class="form-control"><option value="">—</option>{% for c in carriers %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}</select></div>
+<div><label class="form-label">N° de suivi</label><input name="tracking" class="form-control"></div>
+<button class="btn btn-primary" type="submit"><i data-lucide="truck"></i>Expédier (génère et valide le BL)</button></form></div></div>
+{% endif %}
+
+{% if s.status in ['shipped', 'delivered'] %}
+<div class="card"><div class="card-header"><strong>Suivi et preuve de livraison</strong></div><div class="card-body">
+<p>Transporteur : <strong>{{ s.carrier ? s.carrier.name : '—' }}</strong> · Suivi : {% if trackingLink %}<a href="{{ trackingLink }}" target="_blank" rel="noopener noreferrer">{{ s.trackingNumber }}</a>{% else %}{{ s.trackingNumber ?: '—' }}{% endif %} · Expédié le {{ s.shippedAt|date('d/m/Y H:i') }}</p>
+{% if s.status == 'delivered' %}
+<p>Livré le {{ s.deliveredAt|date('d/m/Y H:i') }}{% if s.signedBy %} — reçu par <strong>{{ s.signedBy }}</strong>{% endif %}{% if s.proofNote %}<br>{{ s.proofNote|nl2br }}{% endif %}{% if s.proofFile %}<br><a href="{{ path('app_shipment_proof', {id: s.id}) }}" target="_blank">Voir la preuve jointe</a>{% endif %}</p>
+{% elseif canManage %}
+<form method="post" enctype="multipart/form-data" action="{{ path('app_shipment_action', {id: s.id, action: 'deliver'}) }}" style="display:flex;gap:8px;flex-wrap:wrap;align-items:end">{{ ui.csrf() }}
+<div><label class="form-label">Signataire</label><input name="signed_by" class="form-control"></div>
+<div style="flex:1;min-width:12rem"><label class="form-label">Commentaire</label><input name="proof_note" class="form-control"></div>
+<div><label class="form-label">Preuve (image/PDF)</label><input type="file" name="proof" class="form-control" accept=".jpg,.jpeg,.png,.webp,.pdf"></div>
+<button class="btn btn-primary" type="submit"><i data-lucide="badge-check"></i>Confirmer la livraison</button></form>
+{% endif %}
+</div></div>
+{% endif %}
+{% endblock %}

@@ -56,6 +56,7 @@ class MenuBuilder
                     ['key' => 'sales_deliveries', 'label' => 'Bons de livraison', 'icon' => 'truck', 'path' => '/ventes/livraisons', 'permission' => 'sales.view'],
                     ['key' => 'sales_invoices', 'label' => 'Factures', 'icon' => 'receipt-text', 'path' => '/ventes/factures', 'permission' => 'sales.view'],
                     ['key' => 'sales_invoicing', 'label' => 'Facturation regroupée', 'icon' => 'layers', 'path' => '/ventes/facturation', 'permission' => 'sales.validate'],
+                    ['key' => 'sales_shipments', 'label' => 'Préparation & expédition', 'icon' => 'package-check', 'path' => '/ventes/expeditions', 'permission' => 'stock.view'],
                     ['key' => 'sales_contracts', 'label' => 'Contrats périodiques', 'icon' => 'repeat', 'path' => '/ventes/contrats', 'permission' => 'sales.view'],
                     ['key' => 'sales_credits', 'label' => 'Avoirs', 'icon' => 'file-minus', 'path' => '/ventes/avoirs', 'permission' => 'sales.view'],
                 ],

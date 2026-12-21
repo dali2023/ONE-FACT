@@ -1,0 +1,28 @@
+{% extends 'base.html.twig' %}
+{% import '_macros.html.twig' as ui %}
+
+{% block title %}Transporteurs{% endblock %}
+{% block page_title %}Transporteurs{% endblock %}
+{% block breadcrumb %}<ol class="breadcrumb"><li><a href="{{ path('app_shipments') }}">Expéditions</a></li><li class="current">Transporteurs</li></ol>{% endblock %}
+
+{% block content %}
+    {% if canManage %}
+    <div class="card mb-2"><div class="card-body">
+        <form method="post" style="display:flex;gap:8px;flex-wrap:wrap;align-items:end">{{ ui.csrf() }}
+            <div><label class="form-label">Nom</label><input name="name" class="form-control" required></div>
+            <div style="flex:1;min-width:16rem"><label class="form-label">Modèle d’URL de suivi (<code>{tracking}</code>)</label><input name="tracking_url" class="form-control" placeholder="https://suivi.exemple.com/?n={tracking}"></div>
+            <button class="btn btn-primary" type="submit">Ajouter</button>
+        </form>
+    </div></div>
+    {% endif %}
+    <div class="card"><div class="table-wrap"><table class="table"><thead><tr><th>Nom</th><th>URL de suivi</th><th>Statut</th>{% if canManage %}<th></th>{% endif %}</tr></thead><tbody>
+    {% for c in rows %}<tr>
+        {% if canManage %}<form method="post" id="c{{ c.id }}">{{ ui.csrf() }}<input type="hidden" name="id" value="{{ c.id }}"></form>
+        <td><input form="c{{ c.id }}" name="name" class="form-control" value="{{ c.name }}"></td>
+        <td><input form="c{{ c.id }}" name="tracking_url" class="form-control" value="{{ c.trackingUrl }}"></td>
+        <td><select form="c{{ c.id }}" name="active" class="form-control"><option value="1" {{ c.active ? 'selected' }}>Actif</option><option value="0" {{ not c.active ? 'selected' }}>Inactif</option></select></td>
+        <td><button form="c{{ c.id }}" class="btn btn-secondary btn-sm" type="submit">Enregistrer</button></td>
+        {% else %}<td>{{ c.name }}</td><td>{{ c.trackingUrl ?: '—' }}</td><td>{{ c.active ? 'Actif' : 'Inactif' }}</td>{% endif %}
+    </tr>{% else %}<tr><td colspan="4" class="text-muted">Aucun transporteur.</td></tr>{% endfor %}
+    </tbody></table></div></div>
+{% endblock %}

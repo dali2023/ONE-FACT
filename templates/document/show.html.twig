@@ -598,6 +598,9 @@
                             {% if doc.type in ['quote', 'order'] and doc.status not in ['cancelled', 'refused'] and can('sales.view') %}
                                 <a href="{{ path('app_document_proforma', {id: doc.id}) }}" target="_blank" class="btn btn-secondary btn-block"><i data-lucide="file-badge"></i>{{ doc.proformaNumber ? 'Facture pro forma ' ~ doc.proformaNumber : 'Émettre une facture pro forma' }}</a>
                             {% endif %}
+                            {% if doc.type == 'order' and doc.status in ['confirmed', 'partially_delivered'] and can('stock.manage') %}
+                                <form method="post" action="{{ path('app_shipment_create', {orderId: doc.id}) }}">{{ ui.csrf() }}<button type="submit" class="btn btn-secondary btn-block"><i data-lucide="package-check"></i>Bon de préparation</button></form>
+                            {% endif %}
                             {% if doc.type == 'order' and doc.status in ['confirmed', 'partially_delivered', 'delivered'] and can('sales.manage') %}
                                 <form method="post" action="{{ path('app_document_action', {id: doc.id}) }}" class="stack-sm">
                                     {{ ui.csrf() }}<input type="hidden" name="action" value="create_deposit">

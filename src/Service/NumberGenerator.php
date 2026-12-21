@@ -26,6 +26,7 @@ class NumberGenerator
         'supplier_invoice' => 'FF',
         'proforma' => 'PRO',
         'contract' => 'CTR',
+        'shipment' => 'EXP',
         'thirdparty' => 'TRS',
         'customer' => 'CL',
         'prospect' => 'PR',
