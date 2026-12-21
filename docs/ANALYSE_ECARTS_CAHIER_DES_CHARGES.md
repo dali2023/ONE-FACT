@@ -126,3 +126,29 @@ Défaut trouvé et corrigé : la page de connexion était figée en français (p
 ## 7. Variantes taille / couleur (21/12/2026)
 
 Traité : référentiel tailles/couleurs/axes personnalisés, générateur de matrice, normalisation à l'import. Reste : sélection de variante sur les pages de transfert direct et d'ajustement (les nouveaux transferts à statuts et inventaires la gèrent), import en masse du référentiel, grille de saisie de stock par matrice.
+
+## 8. Rapport des manquants — état au 21/12/2026 (fin du lot « points partiels »)
+
+Les sections 2 et 3 ci-dessus sont un état historique : la plupart des lignes ont été traitées depuis (caisse, fidélité, commissions, référentiels, doublons/fusion, contacts/adresses, campagnes/concurrents, relances/litiges/promesses/trop-perçus, saisie rapide et matricielle, file asynchrone, masquage, audit chaîné, contrôle qualité à la réception, tarif expiré, tableau de bord avancé, centre de rapports). Les points 45 (tests) et 47 (PostgreSQL) sont **résolus** : 79 tests PHPUnit verts sur SQLite **et** sur PostgreSQL 16 (schéma `doctrine:schema:create` + `migrations:version --add --all`, pages principales vérifiées).
+
+### A. Exclus du périmètre par décision du client
+Export XML/JSON des rapports · gestion documentaire (GED, antivirus, rétention) · MFA, réinitialisation de mot de passe, SSO · permissions granulaires et rôles personnalisables · multi-fournisseurs par article · portails client/fournisseur · intégrations comptables et facturation électronique · OAuth2/OIDC pour l’API · sauvegardes, observabilité, HA/RPO/RTO · front TypeScript.
+
+### B. Reste à faire dans le périmètre (écarts connus)
+| Domaine | Manque |
+|---|---|
+| Unités | Les conversions d’unités (référentiel + `UnitService`) ne sont **pas appliquées** aux quantités de stock ni aux lignes de documents |
+| Approbations | Circuits multi-niveaux, délégation/suppléance, seuils par marge ou par rôle, relance automatique des demandes en attente |
+| Retours | Retour sans document d’origine, avoir fournisseur automatique, échange standard, frais de remise en état |
+| Réapprovisionnement | Seuils par dépôt, stock de sécurité dynamique, colisage multi-niveaux, prévisions, MOQ par fournisseur |
+| Transferts / stock | Réservation du stock source dès la validation, transferts inter-sociétés, états de valorisation d’inventaire dédiés, lecteur code-barres matériel |
+| Tarification | Canal de vente, devise par liste de prix, tarifs d’achat fournisseur, import en masse des tarifs |
+| Contrôles §6.4 | Prix nul / sous seuil, taxe ou devise incohérente, seuils paramétrables par contrôle |
+| Rapports | Bénéfice et capital de stock au coût moyen **actuel** (pas au coût historique de la vente) ; pas de graphique sur les regroupements « détail » ; export XLSX |
+| Multi-sociétés | Hiérarchie société > établissement > agence > magasin, numérotation par établissement/exercice |
+| Import | Reprise après échec partiel, exécution en tâche de fond pour les très gros fichiers |
+| Plateforme | PostgreSQL : les migrations générées restent du SQL SQLite (installation PG via `schema:create`) ; file asynchrone limitée aux webhooks (e-mails, imports, relances encore synchrones) |
+| Qualité | Tests de charge, de concurrence, de sauvegarde/restauration et multi-navigateurs ; accessibilité clavier/contrastes non auditée |
+
+### C. À confirmer par recette (non vérifié de bout en bout)
+Immuabilité des documents commerciaux après validation · couverture exhaustive du journal d’audit (droits, clôtures) · FEFO paramétrable et réservation par lot · numéros de série individuels · recherche globale (n° de série).
