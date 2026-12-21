@@ -789,6 +789,10 @@ class DocumentService
     public function validateCreditNote(CommercialDocument $credit, User $user, bool $restock = true): void
     {
         $this->assertTypeAndStatus($credit, 'credit_note', ['draft']);
+        // Un avoir issu d'un bon de retour validé : le stock a déjà été traité par le retour (pas de double remise en stock).
+        if ($restock && $this->em->getRepository(\App\Entity\ReturnNote::class)->findOneBy(['creditNote' => $credit, 'status' => 'validated'])) {
+            $restock = false;
+        }
         if ($restock && $credit->warehouse) {
             foreach ($credit->lines as $line) {
                 if ($line->product && $line->product->isStockable()) {

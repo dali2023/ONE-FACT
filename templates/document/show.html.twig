@@ -463,8 +463,9 @@
                                     {{ ui.csrf() }}
                                     <input type="hidden" name="action" value="validate_credit_note">
                                     <label class="switch" style="margin-bottom:10px">
-                                        <input type="checkbox" name="restock" value="1" checked>
-                                        <span>Remettre les articles en stock</span>
+                                        {% set fromReturn = doc.reference is not null and doc.reference starts with 'RET-' %}
+                                        <input type="checkbox" name="restock" value="1"{{ fromReturn ? ' disabled' : ' checked' }}>
+                                        <span>{{ fromReturn ? 'Stock déjà traité par le bon de retour ' ~ doc.reference : 'Remettre les articles en stock' }}</span>
                                     </label>
                                     <button type="submit" class="btn btn-primary btn-block"><i data-lucide="check-circle-2"></i>Valider l’avoir</button>
                                 </form>
