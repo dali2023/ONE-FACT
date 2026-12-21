@@ -32,6 +32,9 @@ class MenuBuilder
                 'key' => 'dashboard', 'label' => 'Tableau de bord', 'icon' => 'layout-dashboard', 'path' => '/', 'permission' => 'dashboard.view',
             ],
             [
+                'key' => 'analytics', 'label' => 'Tableau de bord avancé', 'icon' => 'chart-no-axes-combined', 'path' => '/analyse', 'permission' => 'report.view',
+            ],
+            [
                 'key' => 'notifications', 'label' => 'Notifications', 'icon' => 'bell-ring', 'path' => '/notifications', 'permission' => 'dashboard.view',
             ],
             [

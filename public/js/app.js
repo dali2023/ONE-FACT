@@ -441,6 +441,31 @@
         const tooltipMoney = (ctx) => `${ctx.dataset.label || ctx.label || ''} : ${toNumber(ctx.parsed.y ?? ctx.parsed.x ?? ctx.parsed).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${cur}`;
         const baseTooltip = { backgroundColor: '#0f172a', padding: 10, cornerRadius: 8, titleFont: { weight: '700' }, bodyFont: { weight: '500' }, displayColors: true, boxPadding: 4 };
 
+        const an = readJson('analyticsData');
+        if (an) {
+            const palette = ['#3b5bfd', '#14b8a6', '#f59e0b', '#ef4444', '#8b5cf6', '#06b6d4', '#84cc16', '#ec4899'];
+            const scaleY = { grid, ticks: { ...ticks, callback: moneyTick }, beginAtZero: true };
+            const mk = (id, cfg) => { const el = document.getElementById(id); if (el) new Chart(el, cfg); };
+            const tip = { tooltip: { ...baseTooltip, callbacks: { label: tooltipMoney } } };
+            mk('chartTrend', { type: 'bar', data: { labels: an.trend.labels, datasets: [
+                { label: 'CA HT', data: an.trend.revenue, backgroundColor: '#3b5bfd', borderRadius: 6, maxBarThickness: 30 },
+                { label: 'Marge', data: an.trend.margin, backgroundColor: '#14b8a6', borderRadius: 6, maxBarThickness: 30 },
+                { label: 'Période comparée', data: an.trend.previous, type: 'line', borderColor: '#f59e0b', backgroundColor: '#f59e0b', tension: .3, spanGaps: true },
+            ] }, options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom' }, ...tip }, scales: { x: { grid: { display: false }, ticks }, y: scaleY } } });
+            mk('chartCash', { type: 'bar', data: { labels: an.cash.map((w) => w.label), datasets: [
+                { label: 'Encaissements', data: an.cash.map((w) => w.in), backgroundColor: '#14b8a6', borderRadius: 6 },
+                { label: 'Décaissements', data: an.cash.map((w) => -w.out), backgroundColor: '#ef4444', borderRadius: 6 },
+                { label: 'Solde cumulé', data: an.cash.map((w) => w.cumul), type: 'line', borderColor: '#3b5bfd', backgroundColor: '#3b5bfd', tension: .25 },
+            ] }, options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom' }, ...tip }, scales: { x: { grid: { display: false }, ticks }, y: { grid, ticks: { ...ticks, callback: moneyTick } } } } });
+            const donut = (id, d) => mk(id, { type: 'doughnut', data: { labels: d.labels, datasets: [{ data: d.values, backgroundColor: palette }] }, options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'right' }, tooltip: { ...baseTooltip, callbacks: { label: tooltipMoney } } } } });
+            donut('chartCategories', an.categories);
+            donut('chartOwners', an.owners);
+            mk('chartAnPipeline', { type: 'bar', data: { labels: an.pipeline.labels, datasets: [{ label: 'Montant', data: an.pipeline.values, backgroundColor: '#8b5cf6', borderRadius: 6 }] }, options: { indexAxis: 'y', responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false }, ...tip }, scales: { x: { grid, ticks: { ...ticks, callback: moneyTick } }, y: { grid: { display: false }, ticks } } } });
+            const agingLabels = { not_due: 'Non échu', '1_30': '1-30 j', '31_60': '31-60 j', '61_90': '61-90 j', '90_plus': '90 j +' };
+            const ag = an.aging || {};
+            mk('chartAnAging', { type: 'bar', data: { labels: Object.keys(agingLabels).map((k) => agingLabels[k]), datasets: [{ label: 'Créances', data: Object.keys(agingLabels).map((k) => Math.round((ag[k] || 0) * 100) / 100), backgroundColor: ['#14b8a6', '#f59e0b', '#fb923c', '#ef4444', '#991b1b'], borderRadius: 6 }] }, options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false }, ...tip }, scales: { x: { grid: { display: false }, ticks }, y: scaleY } } });
+        }
+
         const salesCanvas = document.getElementById('chartSales');
         const salesData = readJson('salesChartData');
         if (salesCanvas && salesData) {

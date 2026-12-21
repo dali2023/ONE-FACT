@@ -1,0 +1,91 @@
+{% extends 'base.html.twig' %}
+{% import '_macros.html.twig' as ui %}
+
+{% block title %}Tableau de bord avancé{% endblock %}
+{% block page_title %}Tableau de bord avancé{% endblock %}
+{% block page_subtitle %}Période du {{ from|date('d/m/Y') }} au {{ to|date('d/m/Y') }}{% if cmp %} · comparée au {{ cmp[0]|date('d/m/Y') }} – {{ cmp[1]|date('d/m/Y') }}{% endif %}.{% endblock %}
+
+{% block page_actions %}
+    <a href="{{ path('app_dashboard') }}" class="btn btn-secondary"><i data-lucide="layout-dashboard"></i>Tableau de bord</a>
+    {% if canExport %}<a href="{{ path('app_analytics_export', {period: preset, compare: compare, from: app.request.query.get('from'), to: app.request.query.get('to')}) }}" class="btn btn-secondary"><i data-lucide="download"></i>Export CSV</a>{% endif %}
+{% endblock %}
+
+{% block content %}
+    <form method="get" class="card mb-2"><div class="card-body" style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">
+        <label class="form-group" style="margin:0"><span class="form-label">Période</span>
+            <select name="period" class="form-select" onchange="this.form.submit()">{% for k, v in periods %}<option value="{{ k }}"{{ preset == k ? ' selected' }}>{{ v }}</option>{% endfor %}</select></label>
+        {% if preset == 'custom' %}
+            <label class="form-group" style="margin:0"><span class="form-label">Du</span><input type="date" name="from" class="form-control" value="{{ from|date('Y-m-d') }}"></label>
+            <label class="form-group" style="margin:0"><span class="form-label">Au</span><input type="date" name="to" class="form-control" value="{{ to|date('Y-m-d') }}"></label>
+        {% endif %}
+        <label class="form-group" style="margin:0"><span class="form-label">Comparer à</span>
+            <select name="compare" class="form-select" onchange="this.form.submit()">{% for k, v in compares %}<option value="{{ k }}"{{ compare == k ? ' selected' }}>{{ v }}</option>{% endfor %}</select></label>
+        <button class="btn btn-primary" type="submit"><i data-lucide="refresh-cw"></i>Appliquer</button>
+        <button type="button" class="btn btn-ghost" style="margin-left:auto" onclick="var f=document.getElementById('customize');f.style.display=f.style.display==='none'?'block':'none'"><i data-lucide="sliders-horizontal"></i>Personnaliser</button>
+    </div></form>
+
+    <form method="post" class="card mb-2" id="customize" style="display:none"><div class="card-body">
+        {{ ui.csrf() }}
+        <input type="hidden" name="period" value="{{ preset }}"><input type="hidden" name="compare" value="{{ compare }}">
+        <div class="section-title">Widgets affichés (enregistrés pour votre compte, avec la période et la comparaison actuelles)</div>
+        <div style="display:flex;gap:14px;flex-wrap:wrap;margin:8px 0">
+            {% for k, v in widgets %}<label class="switch"><input type="checkbox" name="widgets[]" value="{{ k }}"{{ k not in hidden ? ' checked' }}><span>{{ v }}</span></label>{% endfor %}
+        </div>
+        <button class="btn btn-primary btn-sm" type="submit">Enregistrer</button>
+    </div></form>
+
+    {% if 'kpis' not in hidden %}
+    <div class="kpi-grid" data-widget="kpis">
+        {% for k in kpis %}
+            <div class="kpi-card">
+                <div class="kpi-top"><span class="kpi-label">{% if k.link %}<a href="{{ k.link }}">{{ k.label }}</a>{% else %}{{ k.label }}{% endif %}</span></div>
+                <div class="kpi-value">
+                    {% if k.value is null %}—
+                    {% elseif k.fmt == 'money' %}{{ money(k.value, app.user.company.currency|default('EUR')) }}
+                    {% elseif k.fmt == 'pct' %}{{ k.value|number_format(1, ',', ' ') }} %
+                    {% else %}{{ k.value|number_format(0, ',', ' ') }}{% endif %}
+                </div>
+                {% if k.delta is not null %}
+                    {% set good = (k.delta >= 0) == k.goodUp %}
+                    <div class="kpi-trend" style="color:{{ good ? '#15803d' : '#b91c1c' }}">{{ k.delta >= 0 ? '▲' : '▼' }} {{ k.delta|abs|number_format(1, ',', ' ') }} % <span class="text-muted">vs période comparée</span></div>
+                {% endif %}
+            </div>
+        {% endfor %}
+    </div>
+    {% endif %}
+
+    <div class="grid-2" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(380px,1fr));gap:16px;margin-top:16px">
+        {% if 'trend' not in hidden %}<div class="card chart-card"><div class="card-header"><h3 class="card-title">Chiffre d’affaires et marge par mois</h3></div><div class="card-body"><div class="chart-box"><canvas id="chartTrend"></canvas></div></div></div>{% endif %}
+        {% if 'cash' not in hidden %}<div class="card chart-card"><div class="card-header"><h3 class="card-title">Trésorerie prévisionnelle (8 semaines)</h3></div><div class="card-body"><div class="chart-box"><canvas id="chartCash"></canvas></div></div></div>{% endif %}
+    </div>
+
+    <div class="grid-2" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(380px,1fr));gap:16px;margin-top:16px">
+        {% if 'customers' not in hidden %}
+        <div class="card"><div class="card-header"><h3 class="card-title">Top clients</h3></div>
+            <div class="table-wrap"><table class="table"><thead><tr><th>Client</th><th class="num">CA HT</th></tr></thead><tbody>
+                {% for c in topCustomers %}<tr><td>{% if c.id %}<a href="{{ path('app_thirdparty_show', {id: c.id}) }}">{{ c.name }}</a>{% else %}{{ c.name }}{% endif %}</td><td class="num">{{ money(c.rev) }}</td></tr>
+                {% else %}<tr><td colspan="2" class="text-muted">Aucune vente sur la période.</td></tr>{% endfor %}
+            </tbody></table></div></div>
+        {% endif %}
+        {% if 'products' not in hidden %}
+        <div class="card"><div class="card-header"><h3 class="card-title">Top articles</h3></div>
+            <div class="table-wrap"><table class="table"><thead><tr><th>Article</th><th class="num">Qté</th><th class="num">CA HT</th><th class="num">Marge</th></tr></thead><tbody>
+                {% for p in topProducts %}<tr><td><a href="{{ path('app_product_show', {id: p.id}) }}">{{ p.name }}</a> <span class="code-tag">{{ p.sku }}</span></td><td class="num">{{ p.qty|number_format(0, ',', ' ') }}</td><td class="num">{{ money(p.rev) }}</td><td class="num">{{ money(p.margin) }}</td></tr>
+                {% else %}<tr><td colspan="4" class="text-muted">Aucune vente sur la période.</td></tr>{% endfor %}
+            </tbody></table></div></div>
+        {% endif %}
+    </div>
+
+    <div class="grid-2" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(380px,1fr));gap:16px;margin-top:16px">
+        {% if 'categories' not in hidden %}<div class="card chart-card"><div class="card-header"><h3 class="card-title">CA par catégorie</h3></div><div class="card-body"><div class="chart-box chart-box-sm"><canvas id="chartCategories"></canvas></div></div></div>{% endif %}
+        {% if 'owners' not in hidden %}<div class="card chart-card"><div class="card-header"><h3 class="card-title">CA par commercial</h3></div><div class="card-body"><div class="chart-box chart-box-sm"><canvas id="chartOwners"></canvas></div></div></div>{% endif %}
+    </div>
+    <div class="grid-2" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(380px,1fr));gap:16px;margin-top:16px">
+        {% if 'pipeline' not in hidden %}<div class="card chart-card"><div class="card-header"><h3 class="card-title">Pipeline CRM par étape</h3></div><div class="card-body"><div class="chart-box chart-box-sm"><canvas id="chartAnPipeline"></canvas></div></div></div>{% endif %}
+        {% if 'aging' not in hidden %}<div class="card chart-card"><div class="card-header"><h3 class="card-title">Balance âgée des créances</h3></div><div class="card-body"><div class="chart-box chart-box-sm"><canvas id="chartAnAging"></canvas></div></div></div>{% endif %}
+    </div>
+{% endblock %}
+
+{% block scripts %}
+    <script type="application/json" id="analyticsData">{{ {trend: trend, cash: cash, categories: categories, owners: owners, pipeline: pipeline, aging: aging}|json_encode|raw }}</script>
+{% endblock %}
