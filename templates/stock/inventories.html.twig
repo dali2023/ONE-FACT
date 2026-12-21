@@ -1,0 +1,62 @@
+{% extends 'base.html.twig' %}
+{% import '_macros.html.twig' as ui %}
+
+{% block title %}Inventaires{% endblock %}
+{% block page_title %}Inventaires{% endblock %}
+{% block page_subtitle %}Inventaire complet, par famille ou tournant — comptage en aveugle, double comptage, validation par un responsable.{% endblock %}
+
+{% block breadcrumb %}
+    <ol class="breadcrumb"><li><a href="{{ path('app_stock_levels') }}">Stocks</a></li><li class="current">Inventaires</li></ol>
+{% endblock %}
+
+{% block content %}
+    <div class="grid grid-2-1">
+        <div class="card">
+            <div class="card-head"><h3 class="card-title"><i data-lucide="clipboard-list"></i>Historique</h3></div>
+            {% if rows is empty %}
+                <div class="card-body"><div class="note-box">Aucun inventaire. Ouvrez-en un pour figer le stock théorique et lancer le comptage.</div></div>
+            {% else %}
+                <div class="table-wrap"><table class="table">
+                    <thead><tr><th>Référence</th><th>Dépôt</th><th>Périmètre</th><th>Lignes</th><th class="text-right">Écart valorisé</th><th>Statut</th></tr></thead>
+                    <tbody>
+                    {% for i in rows %}
+                        <tr>
+                            <td><a href="{{ path('app_stock_inventory_show', {id: i.id}) }}" class="text-primary font-semibold">{{ i.reference }}</a><div><small>{{ i.name }}</small></div></td>
+                            <td>{{ i.warehouse.name }}</td>
+                            <td>{{ scopes[i.scope] }}{% if i.category %} : {{ i.category }}{% endif %}{% if i.blind %} <span class="badge badge-neutral">aveugle</span>{% endif %}{% if i.freeze %} <span class="badge badge-warning">gel</span>{% endif %}</td>
+                            <td>{{ i.lines|length }}</td>
+                            <td class="text-right tabular">{{ i.gapValue is not null ? money(i.gapValue) : '—' }}</td>
+                            <td><span class="badge badge-{{ i.getStatusBadge() }}">{{ i.getStatusLabel() }}</span></td>
+                        </tr>
+                    {% endfor %}
+                    </tbody>
+                </table></div>
+            {% endif %}
+        </div>
+        {% if canManage %}
+        <form method="post" action="{{ path('app_stock_inventories') }}" class="card" novalidate>
+            {{ ui.csrf() }}
+            <div class="card-head"><h3 class="card-title"><i data-lucide="plus"></i>Ouvrir un inventaire</h3></div>
+            <div class="card-body">
+                {% if error %}<div class="alert alert-danger"><i data-lucide="alert-circle"></i><div>{{ error }}</div></div>{% endif %}
+                <div class="form-group"><label class="form-label" for="name">Intitulé</label><input type="text" id="name" name="name" class="form-control" maxlength="160" placeholder="Inventaire annuel 2026"></div>
+                <div class="form-group"><label class="form-label" for="warehouse_id">Dépôt *</label>
+                    <select id="warehouse_id" name="warehouse_id" class="form-select">{% for w in warehouses %}<option value="{{ w.id }}">{{ w.name }} ({{ w.code }})</option>{% endfor %}</select></div>
+                <div class="form-group"><label class="form-label" for="scope">Type</label>
+                    <select id="scope" name="scope" class="form-select" onchange="document.getElementById('scopeCat').hidden=this.value!='category';document.getElementById('scopeSel').hidden=this.value!='selection'">
+                        {% for k, l in scopes %}<option value="{{ k }}">{{ l }}</option>{% endfor %}
+                    </select></div>
+                <div class="form-group" id="scopeCat" hidden><label class="form-label" for="category">Famille</label>
+                    <select id="category" name="category" class="form-select"><option value="">—</option>{% for c in categories %}<option value="{{ c }}">{{ c }}</option>{% endfor %}</select></div>
+                <div class="form-group" id="scopeSel" hidden><label class="form-label">Articles / variantes (inventaire tournant)</label>
+                    {% for n in 1..5 %}<select name="item[]" class="form-select mb-1"><option value="">—</option>{% for o in items %}<option value="{{ o.value }}">{{ o.label }}</option>{% endfor %}</select>{% endfor %}</div>
+                <div class="form-group"><label class="form-label" for="threshold">Seuil de double comptage (écart %)</label>
+                    <input type="text" id="threshold" name="threshold" class="form-control" value="10"><span class="form-hint">Au-delà de cet écart, un second comptage est exigé.</span></div>
+                <label class="switch mb-1"><input type="checkbox" name="blind" value="1"><span>Comptage en aveugle (stock théorique masqué)</span></label>
+                <label class="switch"><input type="checkbox" name="freeze" value="1"><span>Geler les mouvements du dépôt pendant l’inventaire</span></label>
+            </div>
+            <div class="card-foot"><button type="submit" class="btn btn-primary"><i data-lucide="play"></i>Ouvrir et figer le stock théorique</button></div>
+        </form>
+        {% endif %}
+    </div>
+{% endblock %}

@@ -210,4 +210,6 @@ return [
     'Stock & logistique' => 'Stock & logistics',
     'Facturation & finance' => 'Invoicing & finance',
     'Environnement de démonstration : les données sont fictives et réinitialisables.' => 'Demo environment: data is fictitious and resettable.',
+    'Transferts' => 'Transfers',
+    'Inventaires' => 'Inventories',
 ];

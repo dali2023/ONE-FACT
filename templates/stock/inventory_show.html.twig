@@ -1,0 +1,91 @@
+{% extends 'base.html.twig' %}
+{% import '_macros.html.twig' as ui %}
+
+{% set st = inventory.status %}
+{% block title %}{{ inventory.reference }}{% endblock %}
+{% block page_title %}Inventaire {{ inventory.reference }}{% endblock %}
+{% block page_subtitle %}{{ inventory.name }} — {{ inventory.warehouse.name }}{% endblock %}
+
+{% block breadcrumb %}
+    <ol class="breadcrumb"><li><a href="{{ path('app_stock_inventories') }}">Inventaires</a></li><li class="current">{{ inventory.reference }}</li></ol>
+{% endblock %}
+
+{% block page_actions %}<span class="badge badge-{{ inventory.getStatusBadge() }} badge-lg">{{ inventory.getStatusLabel() }}</span>{% endblock %}
+
+{% block content %}
+    <div class="kpi-grid">
+        <div class="kpi-card"><span class="kpi-label">Lignes</span><div class="kpi-value">{{ inventory.lines|length }}</div></div>
+        <div class="kpi-card"><span class="kpi-label">Comptées</span><div class="kpi-value">{{ counted }}</div></div>
+        {% if showTheoretical %}
+            <div class="kpi-card"><span class="kpi-label">Écart (quantité absolue)</span><div class="kpi-value">{{ qty(gapQty) }}</div></div>
+            <div class="kpi-card"><span class="kpi-label">Écart valorisé</span><div class="kpi-value {{ gapValue < 0 ? 'text-danger' }}">{{ money(inventory.gapValue ?? gapValue) }}</div></div>
+        {% endif %}
+    </div>
+    {% if inventory.blind and not showTheoretical %}<div class="note-box mb-2"><i data-lucide="eye-off"></i> Comptage en aveugle : le stock théorique est masqué jusqu’à la fin du comptage.</div>{% endif %}
+    {% if inventory.freeze and inventory.isOpen %}<div class="alert alert-warning mb-2"><i data-lucide="lock"></i><div>Mouvements du dépôt gelés pendant l’inventaire.</div></div>{% endif %}
+    {% if st == 'recount' %}<div class="alert alert-warning mb-2"><i data-lucide="repeat"></i><div>Écart supérieur à {{ inventory.recountThreshold }} % : second comptage requis sur les lignes signalées.</div></div>{% endif %}
+
+    <form method="post" action="{{ path('app_stock_inventory_action', {id: inventory.id}) }}" class="card mb-2" id="countForm">
+        <input type="hidden" name="_token" value="{{ csrf_token('app_csrf') }}">
+        <div class="card-head">
+            <h3 class="card-title"><i data-lucide="list-checks"></i>Lignes d’inventaire</h3>
+            <input type="search" id="scan" class="form-control" style="max-width:18rem" placeholder="Scanner / chercher (code-barres, SKU, nom)…" autocomplete="off">
+        </div>
+        <div class="table-wrap"><table class="table">
+            <thead><tr><th>Article</th>{% if showTheoretical %}<th class="text-right">Théorique</th>{% endif %}<th class="text-right">Comptage 1</th><th class="text-right">Comptage 2</th>{% if showTheoretical %}<th class="text-right">Écart</th><th class="text-right">Valeur</th>{% endif %}</tr></thead>
+            <tbody>
+            {% for l in inventory.lines %}
+                {% set gap = l.getGap() %}
+                <tr data-search="{{ (l.product.sku ~ ' ' ~ l.product.name ~ ' ' ~ (l.product.barcode ?? '') ~ ' ' ~ (l.variant ? l.variant.sku ~ ' ' ~ (l.variant.barcode ?? '') ~ ' ' ~ l.variant.getLabel() : ''))|lower }}">
+                    <td>{{ l.product.name }}{% if l.variant %}<small> · {{ l.variant.getLabel() }}</small>{% endif %}<div><small>{{ l.variant ? l.variant.sku : l.product.sku }}</small></div></td>
+                    {% if showTheoretical %}<td class="text-right tabular">{{ qty(l.theoretical) }}</td>{% endif %}
+                    <td class="text-right">
+                        {% if st == 'counting' %}<input type="text" inputmode="decimal" name="count[{{ l.id }}]" value="{{ l.count1 is not null ? l.count1|number_format(3, '.', '')|trim('0')|trim('.') : '' }}" class="form-control" style="width:7rem;margin-left:auto">
+                        {% else %}{{ l.count1 is not null ? qty(l.count1) : '—' }}{% if l.needsRecount %} <span class="badge badge-warning">à recompter</span>{% endif %}{% endif %}
+                    </td>
+                    <td class="text-right">
+                        {% if st == 'recount' and l.needsRecount %}<input type="text" inputmode="decimal" name="count[{{ l.id }}]" value="{{ l.count2 ?? '' }}" class="form-control" style="width:7rem;margin-left:auto">
+                        {% else %}{{ l.count2 is not null ? qty(l.count2) : '—' }}{% endif %}
+                    </td>
+                    {% if showTheoretical %}
+                        <td class="text-right tabular {{ gap is not null and gap < 0 ? 'text-danger' : (gap is not null and gap > 0 ? 'text-success') }}">{{ gap is not null ? (gap > 0 ? '+' : '') ~ qty(gap) : '—' }}</td>
+                        <td class="text-right tabular">{{ gap is not null ? money(gap * l.unitCost) : '—' }}</td>
+                    {% endif %}
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table></div>
+        {% if canManage and inventory.isOpen %}
+            <div class="card-foot d-flex gap-2" style="flex-wrap:wrap">
+                {% if st in ['counting', 'recount'] %}
+                    <button type="submit" name="action" value="save" class="btn btn-secondary"><i data-lucide="save"></i>Enregistrer la saisie</button>
+                    <button type="submit" name="action" value="finish" class="btn btn-primary"><i data-lucide="check-check"></i>{{ st == 'counting' ? 'Terminer le comptage' : 'Terminer le double comptage' }}</button>
+                {% endif %}
+                {% if st == 'review' %}
+                    {% if inventory.createdBy and inventory.createdBy.id == userId and not canOverride %}
+                        <span class="note-box">Validation par un responsable : un autre utilisateur (ou la direction) doit valider.</span>
+                    {% else %}
+                        <button type="submit" name="action" value="validate" class="btn btn-primary" onclick="return confirm('Valider l’inventaire et générer les régularisations de stock ?')"><i data-lucide="shield-check"></i>Valider et régulariser le stock</button>
+                    {% endif %}
+                {% endif %}
+                <button type="submit" name="action" value="cancel" class="btn btn-danger" onclick="return confirm('Annuler cet inventaire ?')"><i data-lucide="x"></i>Annuler</button>
+            </div>
+        {% endif %}
+    </form>
+    <script>
+        (function () {
+            var scan = document.getElementById('scan'); if (!scan) return;
+            scan.addEventListener('input', function () {
+                var q = scan.value.trim().toLowerCase(), first = null;
+                document.querySelectorAll('#countForm tbody tr').forEach(function (tr) {
+                    var hit = q === '' || tr.dataset.search.indexOf(q) !== -1;
+                    tr.hidden = !hit; if (hit && q !== '' && !first) first = tr;
+                });
+                if (first) { var i = first.querySelector('input[name^="count"]'); if (i && event.inputType === undefined) { i.focus(); } }
+            });
+            scan.addEventListener('keydown', function (e) {
+                if (e.key === 'Enter') { e.preventDefault(); var t = document.querySelector('#countForm tbody tr:not([hidden]) input[name^="count"]'); if (t) { t.focus(); t.select(); } }
+            });
+        })();
+    </script>
+{% endblock %}

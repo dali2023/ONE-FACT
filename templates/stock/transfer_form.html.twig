@@ -1,0 +1,51 @@
+{% extends 'base.html.twig' %}
+{% import '_macros.html.twig' as ui %}
+
+{% block title %}Nouveau transfert{% endblock %}
+{% block page_title %}Nouveau transfert{% endblock %}
+{% block page_subtitle %}Plusieurs articles et variantes (taille / couleur) par transfert. Aucun mouvement de stock avant l’expédition.{% endblock %}
+
+{% block breadcrumb %}
+    <ol class="breadcrumb"><li><a href="{{ path('app_stock_transfers') }}">Transferts</a></li><li class="current">Nouveau</li></ol>
+{% endblock %}
+
+{% block content %}
+    <form method="post" action="{{ path('app_stock_transfer_new') }}" class="card" novalidate>
+        {{ ui.csrf() }}
+        <div class="card-body">
+            {% if error %}<div class="alert alert-danger"><i data-lucide="alert-circle"></i><div>{{ error }}</div></div>{% endif %}
+            <div class="form-grid">
+                <div class="form-group">
+                    <label class="form-label" for="from_id">Dépôt source *</label>
+                    <select id="from_id" name="from_id" class="form-select">{% for w in warehouses %}<option value="{{ w.id }}"{{ form.from_id == w.id ? ' selected' }}>{{ w.name }} ({{ w.code }})</option>{% endfor %}</select>
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="to_id">Dépôt destination *</label>
+                    <select id="to_id" name="to_id" class="form-select">{% for w in warehouses %}<option value="{{ w.id }}"{{ form.to_id == w.id ? ' selected' }}>{{ w.name }} ({{ w.code }})</option>{% endfor %}</select>
+                </div>
+                <div class="form-group span-2">
+                    <label class="form-label" for="reason">Motif</label>
+                    <input type="text" id="reason" name="reason" class="form-control" maxlength="255" value="{{ form.reason }}" placeholder="Réassort magasin, rééquilibrage…">
+                </div>
+            </div>
+            <h4 class="section-title mt-2">Lignes</h4>
+            <div id="lines">
+                {% set rowsToShow = formLines ?: [{item: '', qty: ''}, {item: '', qty: ''}, {item: '', qty: ''}] %}
+                {% for fl in rowsToShow %}
+                    <div class="form-grid line-row" style="grid-template-columns:3fr 1fr">
+                        <select name="item[]" class="form-select">
+                            <option value="">Sélectionnez un article / une variante…</option>
+                            {% for o in items %}<option value="{{ o.value }}"{{ fl.item == o.value ? ' selected' }}>{{ o.label }}</option>{% endfor %}
+                        </select>
+                        <input type="text" inputmode="decimal" name="qty[]" class="form-control" placeholder="Quantité" value="{{ fl.qty }}">
+                    </div>
+                {% endfor %}
+            </div>
+            <button type="button" class="btn btn-secondary btn-sm mt-2" onclick="var r=document.querySelector('#lines .line-row').cloneNode(true);r.querySelectorAll('select,input').forEach(function(e){e.value=''});document.getElementById('lines').appendChild(r);"><i data-lucide="plus"></i>Ajouter une ligne</button>
+        </div>
+        <div class="card-foot">
+            <button type="submit" name="submit" value="draft" class="btn btn-secondary"><i data-lucide="save"></i>Enregistrer en brouillon</button>
+            <button type="submit" name="submit" value="request" class="btn btn-primary"><i data-lucide="send"></i>Enregistrer et demander</button>
+        </div>
+    </form>
+{% endblock %}

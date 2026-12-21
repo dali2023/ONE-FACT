@@ -122,8 +122,12 @@ class StockService
         if (abs($signedQuantity) < 0.0005) {
             return null;
         }
-        $level = $this->getLevel($product, $warehouse, true, $variant);
         $company ??= $product->company;
+        // Gel des mouvements pendant un inventaire (sauf les régularisations issues de l'inventaire lui-même).
+        if (!($type === 'adjustment' && $sourceType === 'inventory') && $this->isFrozen($warehouse)) {
+            throw new \DomainException(sprintf('Le dépôt « %s » est gelé par un inventaire en cours : aucun mouvement n’est autorisé.', $warehouse->name));
+        }
+        $level = $this->getLevel($product, $warehouse, true, $variant);
         $baseCost = $unitCost ?? $product->getValuationCost();
         $tracked = $product->usesLots();
 
@@ -305,7 +309,7 @@ class StockService
     /**
      * @return list<StockLot>
      */
-    private function findLotsForConsumption(Product $product, ?ProductVariant $variant, Warehouse $warehouse, ?StockLot $specificLot = null): array
+    public function findLotsForConsumption(Product $product, ?ProductVariant $variant, Warehouse $warehouse, ?StockLot $specificLot = null): array
     {
         if ($specificLot !== null) {
             return [$specificLot];
@@ -482,6 +486,14 @@ class StockService
         $level->reserved = number_format($level->getReservedFloat() + $reserved, 3, '.', '');
 
         return round($reserved, 3);
+    }
+
+    /** Un inventaire ouvert avec gel des mouvements bloque le dépôt. */
+    public function isFrozen(Warehouse $warehouse): bool
+    {
+        return (int) $this->em->createQueryBuilder()->select('COUNT(i.id)')->from(\App\Entity\StockInventory::class, 'i')
+            ->andWhere('i.warehouse = :w')->andWhere('i.freeze = true')->andWhere("i.status IN ('counting','recount','review')")
+            ->setParameter('w', $warehouse)->getQuery()->getSingleScalarResult() > 0;
     }
 
     /** Libère une réservation existante. */

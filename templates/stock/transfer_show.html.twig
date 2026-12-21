@@ -1,0 +1,85 @@
+{% extends 'base.html.twig' %}
+{% import '_macros.html.twig' as ui %}
+
+{% set st = transfer.status %}
+{% block title %}{{ transfer.reference }}{% endblock %}
+{% block page_title %}Transfert {{ transfer.reference }}{% endblock %}
+{% block page_subtitle %}{{ transfer.fromWarehouse.name }} → {{ transfer.toWarehouse.name }}{% if transfer.reason %} — {{ transfer.reason }}{% endif %}{% endblock %}
+
+{% block breadcrumb %}
+    <ol class="breadcrumb"><li><a href="{{ path('app_stock_transfers') }}">Transferts</a></li><li class="current">{{ transfer.reference }}</li></ol>
+{% endblock %}
+
+{% block page_actions %}<span class="badge badge-{{ transfer.getStatusBadge() }} badge-lg">{{ transfer.getStatusLabel() }}</span>{% endblock %}
+
+{% macro act(id, action, label, icon, cls) %}
+    <form method="post" action="{{ path('app_stock_transfer_action', {id: id}) }}" style="display:inline">
+        <input type="hidden" name="_token" value="{{ csrf_token('app_csrf') }}"><input type="hidden" name="action" value="{{ action }}">
+        <button type="submit" class="btn {{ cls }}"><i data-lucide="{{ icon }}"></i>{{ label }}</button>
+    </form>
+{% endmacro %}
+
+{% block content %}
+    {% set order = {draft: 0, requested: 1, validated: 2, prepared: 3, shipped: 4, partially_received: 4, received: 5, closed: 6, cancelled: -1} %}
+    {% set labels = {draft: 'Brouillon', requested: 'Demandé', validated: 'Validé', prepared: 'Préparé', shipped: 'Expédié', received: 'Reçu', closed: 'Clôturé'} %}
+    <div class="card mb-2"><div class="card-body">
+        {% if st == 'cancelled' %}<span class="badge badge-danger">Transfert annulé</span>{% else %}
+            {% for key, label in labels %}
+                <span class="badge badge-{{ order[key] <= order[st] ? 'success' : 'muted' }}">{{ key == 'received' and st == 'partially_received' ? 'Reçu partiellement' : label }}</span>{% if not loop.last %} › {% endif %}
+            {% endfor %}
+        {% endif %}
+    </div></div>
+
+    <div class="card mb-2">
+        <div class="card-head"><h3 class="card-title"><i data-lucide="package"></i>Lignes</h3></div>
+        {% set canShip = canManage and st == 'prepared' %}
+        {% set canReceive = canManage and st in ['shipped', 'partially_received'] %}
+        <form method="post" action="{{ path('app_stock_transfer_action', {id: transfer.id}) }}">
+            <input type="hidden" name="_token" value="{{ csrf_token('app_csrf') }}">
+            <div class="table-wrap"><table class="table">
+                <thead><tr><th>Article</th><th class="text-right">Demandé</th><th class="text-right">Expédié</th><th class="text-right">Reçu</th><th class="text-right">En transit</th><th class="text-right">Écart</th>{% if canShip or canReceive %}<th class="text-right">{{ canShip ? 'À expédier' : 'À réceptionner' }}</th>{% endif %}</tr></thead>
+                <tbody>
+                {% for l in transfer.lines %}
+                    <tr>
+                        <td>{{ l.product.name }}{% if l.variant %}<small> · {{ l.variant.getLabel() }}</small>{% endif %}<div><small>{{ l.product.sku }}</small></div></td>
+                        <td class="text-right tabular">{{ qty(l.quantity) }}</td>
+                        <td class="text-right tabular">{{ qty(l.quantityShipped) }}</td>
+                        <td class="text-right tabular">{{ qty(l.quantityReceived) }}</td>
+                        <td class="text-right tabular">{{ st in ['shipped', 'partially_received'] ? qty(l.getInTransit()) : '—' }}</td>
+                        <td class="text-right tabular {{ l.quantityLost > 0 ? 'text-danger' }}">{{ l.quantityLost > 0 ? qty(l.quantityLost) : '—' }}</td>
+                        {% if canShip %}<td class="text-right"><input type="text" inputmode="decimal" name="shipped[{{ l.id }}]" value="{{ l.quantity }}" class="form-control" style="width:7rem;margin-left:auto"></td>{% endif %}
+                        {% if canReceive %}<td class="text-right">{% if l.getInTransit() > 0 %}<input type="text" inputmode="decimal" name="received[{{ l.id }}]" value="{{ l.getInTransit() }}" class="form-control" style="width:7rem;margin-left:auto">{% else %}—{% endif %}</td>{% endif %}
+                    </tr>
+                {% endfor %}
+                </tbody>
+            </table></div>
+            {% if canShip %}<div class="card-foot"><button type="submit" name="action" value="ship" class="btn btn-primary"><i data-lucide="truck"></i>Expédier (sortie du dépôt source)</button></div>{% endif %}
+            {% if canReceive %}<div class="card-foot"><button type="submit" name="action" value="receive" class="btn btn-primary"><i data-lucide="package-check"></i>Enregistrer la réception</button></div>{% endif %}
+        </form>
+    </div>
+
+    {% if canManage %}
+        <div class="card mb-2"><div class="card-body d-flex gap-2" style="flex-wrap:wrap">
+            {% if st == 'draft' %}{{ _self.act(transfer.id, 'request', 'Demander', 'send', 'btn-primary') }}{% endif %}
+            {% if st == 'requested' %}
+                {% if transfer.createdBy and transfer.createdBy.id == userId and not canOverride %}<span class="note-box">Séparation des tâches : un autre utilisateur (ou la direction) doit valider.</span>
+                {% else %}{{ _self.act(transfer.id, 'validate', 'Valider', 'check', 'btn-primary') }}{% endif %}
+                {{ _self.act(transfer.id, 'reopen', 'Repasser en brouillon', 'undo-2', 'btn-secondary') }}
+            {% endif %}
+            {% if st == 'validated' %}{{ _self.act(transfer.id, 'prepare', 'Marquer préparé (picking terminé)', 'clipboard-check', 'btn-primary') }}{% endif %}
+            {% if st in ['draft', 'requested', 'validated', 'prepared'] %}{{ _self.act(transfer.id, 'cancel', 'Annuler', 'x', 'btn-danger') }}{% endif %}
+        </div></div>
+        {% if st in ['shipped', 'partially_received', 'received'] %}
+            <form method="post" action="{{ path('app_stock_transfer_action', {id: transfer.id}) }}" class="card">
+                <input type="hidden" name="_token" value="{{ csrf_token('app_csrf') }}"><input type="hidden" name="action" value="close">
+                <div class="card-head"><h3 class="card-title"><i data-lucide="lock"></i>Clôturer</h3></div>
+                <div class="card-body">
+                    <label class="form-label" for="note">Motif de l’écart {{ transfer.getInTransit() > 0 ? '(obligatoire : ' ~ qty(transfer.getInTransit()) ~ ' encore en transit)' : '(optionnel)' }}</label>
+                    <input type="text" id="note" name="note" class="form-control" maxlength="255" placeholder="Casse en transport, colis manquant…">
+                </div>
+                <div class="card-foot"><button type="submit" class="btn btn-secondary"><i data-lucide="lock"></i>Clôturer le transfert</button></div>
+            </form>
+        {% endif %}
+    {% endif %}
+    {% if transfer.closeNote %}<div class="note-box mt-2">Motif de clôture : {{ transfer.closeNote }}</div>{% endif %}
+{% endblock %}

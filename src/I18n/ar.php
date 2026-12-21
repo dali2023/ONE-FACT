@@ -210,4 +210,6 @@ return [
     'Stock & logistique' => 'المخزون واللوجستيات',
     'Facturation & finance' => 'الفوترة والمالية',
     'Environnement de démonstration : les données sont fictives et réinitialisables.' => 'بيئة تجريبية: البيانات وهمية ويمكن إعادة تعيينها.',
+    'Transferts' => 'التحويلات',
+    'Inventaires' => 'الجرد',
 ];

@@ -1,0 +1,47 @@
+{% extends 'base.html.twig' %}
+{% import '_macros.html.twig' as ui %}
+
+{% block title %}Transferts inter-dépôts{% endblock %}
+{% block page_title %}Transferts inter-dépôts{% endblock %}
+{% block page_subtitle %}Circuit complet : demande, validation, préparation, expédition, réception partielle ou totale et clôture avec écarts.{% endblock %}
+
+{% block breadcrumb %}
+    <ol class="breadcrumb"><li><a href="{{ path('app_stock_levels') }}">Stocks</a></li><li class="current">Transferts</li></ol>
+{% endblock %}
+
+{% block page_actions %}
+    {% if canManage %}<a href="{{ path('app_stock_transfer_new') }}" class="btn btn-primary"><i data-lucide="plus"></i>Nouveau transfert</a>
+    <a href="{{ path('app_stock_transfer') }}" class="btn btn-secondary"><i data-lucide="zap"></i>Transfert direct</a>{% endif %}
+{% endblock %}
+
+{% block content %}
+    <div class="kpi-grid">
+        <div class="kpi-card"><span class="kpi-label">Quantité en transit</span><div class="kpi-value text-warning">{{ qty(inTransit) }}</div></div>
+        <div class="kpi-card"><span class="kpi-label">Transferts listés</span><div class="kpi-value">{{ rows|length }}</div></div>
+    </div>
+    <div class="tabs mb-2">
+        <a href="{{ path('app_stock_transfers') }}" class="btn btn-sm {{ status == '' ? 'btn-primary' : 'btn-secondary' }}">Tous</a>
+        {% for key, label in statuses %}<a href="{{ path('app_stock_transfers', {status: key}) }}" class="btn btn-sm {{ status == key ? 'btn-primary' : 'btn-secondary' }}">{{ label }}</a>{% endfor %}
+    </div>
+    <div class="card">
+        {% if rows is empty %}
+            <div class="card-body"><div class="note-box">Aucun transfert. Créez-en un pour suivre un déplacement de marchandises de bout en bout.</div></div>
+        {% else %}
+            <div class="table-wrap"><table class="table">
+                <thead><tr><th>Référence</th><th>Source → Destination</th><th>Lignes</th><th class="text-right">En transit</th><th>Statut</th><th>Créé le</th></tr></thead>
+                <tbody>
+                {% for t in rows %}
+                    <tr>
+                        <td><a href="{{ path('app_stock_transfer_show', {id: t.id}) }}" class="text-primary font-semibold">{{ t.reference }}</a></td>
+                        <td>{{ t.fromWarehouse.name }} <i data-lucide="arrow-right"></i> {{ t.toWarehouse.name }}</td>
+                        <td>{{ t.lines|length }}</td>
+                        <td class="text-right tabular">{{ t.status in ['shipped', 'partially_received'] ? qty(t.getInTransit()) : '—' }}</td>
+                        <td><span class="badge badge-{{ t.getStatusBadge() }}">{{ t.getStatusLabel() }}</span></td>
+                        <td>{{ date_fr(t.createdAt) }}</td>
+                    </tr>
+                {% endfor %}
+                </tbody>
+            </table></div>
+        {% endif %}
+    </div>
+{% endblock %}

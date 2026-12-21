@@ -63,6 +63,8 @@ class MenuBuilder
                 'key' => 'stock', 'label' => 'Stocks', 'icon' => 'warehouse', 'permission' => 'stock.view', 'children' => [
                     ['key' => 'stock_levels', 'label' => 'État des stocks', 'icon' => 'boxes', 'path' => '/stocks', 'permission' => 'stock.view'],
                     ['key' => 'stock_movements', 'label' => 'Mouvements', 'icon' => 'arrow-left-right', 'path' => '/stocks/mouvements', 'permission' => 'stock.view'],
+                    ['key' => 'stock_transfers', 'label' => 'Transferts', 'icon' => 'truck', 'path' => '/stocks/transferts', 'permission' => 'stock.view'],
+                    ['key' => 'stock_inventories', 'label' => 'Inventaires', 'icon' => 'clipboard-check', 'path' => '/stocks/inventaires', 'permission' => 'stock.view'],
                     ['key' => 'stock_lots', 'label' => 'Lots & péremption', 'icon' => 'badge-check', 'path' => '/stocks/lots', 'permission' => 'stock.view'],
                 ],
             ],

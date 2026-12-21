@@ -49,8 +49,8 @@ Légende : ✅ traité · 🟡 partiel · ❌ non traité
 
 ### Stocks / logistique
 16. **Emplacements** (multi-emplacements, §8.1) et **stock en transit / en commande / bloqué-quarantaine** (§8.1).
-17. **Transferts avec statuts** (demandé→expédié→reçu partiel…, écarts, confirmation de réception — §8.3) : le transfert actuel est un double mouvement immédiat.
-18. **Inventaire structuré (§8.4)** : tournant/ciblé, gel, comptage en aveugle, double comptage, validation responsable, scan code-barres. Existant : simple ajustement quantité par article.
+17. ~~**Transferts avec statuts** (§8.3)~~ — **traité le 21/12/2026** : statuts brouillon→clôturé, stock en transit, réception partielle, écarts motivés, variantes et lots. Reste : réservation du stock source dès la validation, transferts inter-sociétés.
+18. ~~**Inventaire structuré** (§8.4)~~ — **traité le 21/12/2026** : complet/famille/tournant, aveugle, gel, double comptage, validation par responsable, écart valorisé. Reste : lecteur code-barres matériel dédié (la recherche/scan clavier est disponible), états de valorisation dédiés.
 19. **Numéros de série individuels** (§8.5) : le mode `serial` existe comme valeur de suivi mais sans gestion série par série (README le confirme).
 20. **Préparation / expédition (§8.6)** : liste de picking, colisage, scan, transporteur, suivi, preuve de livraison ; référentiel transporteurs.
 21. **Articles composés / kits / nomenclatures (§4.3)**.

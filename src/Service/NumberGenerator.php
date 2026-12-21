@@ -19,6 +19,8 @@ class NumberGenerator
         'receipt' => 'BR',
         'payment' => 'REC',
         'transfer' => 'TRF',
+        'stock_transfer' => 'TRT',
+        'inventory' => 'INV',
         'thirdparty' => 'TRS',
         'customer' => 'CL',
         'prospect' => 'PR',
