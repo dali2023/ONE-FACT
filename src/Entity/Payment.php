@@ -41,6 +41,10 @@ class Payment
     #[ORM\Column(length: 30)]
     public string $method = 'virement';
 
+    #[ORM\ManyToOne]
+    #[ORM\JoinColumn(nullable: true, onDelete: 'SET NULL')]
+    public ?BankAccount $bankAccount = null;
+
     #[ORM\Column(length: 100, nullable: true)]
     public ?string $reference = null;
 

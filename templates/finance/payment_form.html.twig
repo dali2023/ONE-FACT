@@ -82,6 +82,10 @@
                                 </select>
                                 {{ ui.error('method', errors) }}
                             </div>
+                            {% if bank_accounts()|length %}<div class="form-group">
+                                <label class="form-label" for="bank_account_id">Compte bancaire</label>
+                                <select id="bank_account_id" name="bank_account_id" class="form-select"><option value="">—</option>{% for b in bank_accounts() %}<option value="{{ b.id }}"{{ form.bank_account_id|default('') == b.id ? ' selected' }}>{{ b.label }}</option>{% endfor %}</select>
+                            </div>{% endif %}
                             <div class="form-group">
                                 <label class="form-label" for="reference">Référence</label>
                                 <input type="text" id="reference" name="reference" value="{{ form.reference }}" class="form-control" maxlength="100" placeholder="N° de virement, chèque, transaction…">

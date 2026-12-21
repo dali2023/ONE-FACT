@@ -125,6 +125,30 @@
             {% endif %}
 
             <div class="card">
+                <div class="card-head"><div><h3 class="card-title"><i data-lucide="scan-barcode"></i>Codes-barres &amp; conditionnements</h3>
+                    <p class="card-subtitle">{% if product.brand %}Marque : {{ product.brand.name }}. {% endif %}Un scan de carton se retrouve par la recherche globale.</p></div></div>
+                <div class="card-body">
+                    {% for b in product.barcodes %}
+                        <div style="display:flex;gap:8px;align-items:center;margin-bottom:6px"><span class="code-tag">{{ b.code }}</span> {{ b.packaging ?: 'Unité' }} — {{ qty(b.unitsPerPack) }} {{ product.unit }}
+                        {% if canManage %}<form method="post" action="{{ path('app_product_barcodes', {id: product.id}) }}">{{ ui.csrf() }}<input type="hidden" name="op" value="remove"><input type="hidden" name="barcode_id" value="{{ b.id }}"><button class="btn btn-ghost btn-sm" type="submit">Retirer</button></form>{% endif %}</div>
+                    {% else %}<div class="text-muted">Aucun code-barres supplémentaire.</div>{% endfor %}
+                    {% if canManage %}<form method="post" action="{{ path('app_product_barcodes', {id: product.id}) }}" style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap">{{ ui.csrf() }}<input name="code" class="form-control" style="max-width:12rem" placeholder="Code" required><input name="packaging" class="form-control" style="max-width:12rem" placeholder="Carton de 12"><input name="units" class="form-control" style="max-width:6rem" value="1"><button class="btn btn-secondary" type="submit">Ajouter</button></form>{% endif %}
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="card-head"><div><h3 class="card-title"><i data-lucide="languages"></i>Désignations multilingues</h3>
+                    <p class="card-subtitle">Utilisées sur les documents des clients dont la langue est renseignée.</p></div></div>
+                <div class="card-body">
+                    {% for t in product.translations %}
+                        <div style="display:flex;gap:8px;align-items:center;margin-bottom:6px"><span class="code-tag">{{ t.locale }}</span> {{ t.name }}
+                        {% if canManage %}<form method="post" action="{{ path('app_product_translations', {id: product.id}) }}">{{ ui.csrf() }}<input type="hidden" name="op" value="remove"><input type="hidden" name="locale" value="{{ t.locale }}"><button class="btn btn-ghost btn-sm" type="submit">Retirer</button></form>{% endif %}</div>
+                    {% else %}<div class="text-muted">Aucune traduction.</div>{% endfor %}
+                    {% if canManage %}<form method="post" action="{{ path('app_product_translations', {id: product.id}) }}" style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap">{{ ui.csrf() }}<input name="locale" class="form-control" style="max-width:5rem" placeholder="en" required><input name="name" class="form-control" style="max-width:16rem" placeholder="Désignation" required><button class="btn btn-secondary" type="submit">Enregistrer</button></form>{% endif %}
+                </div>
+            </div>
+
+            <div class="card">
                 <div class="card-head"><div><h3 class="card-title"><i data-lucide="replace"></i>Équivalences / substitution</h3>
                     <p class="card-subtitle">Articles proposés en remplacement sur les devis et commandes en brouillon (la substitution est tracée sur la ligne).</p></div></div>
                 <div class="card-body">

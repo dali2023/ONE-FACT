@@ -15,7 +15,7 @@
     <div><label class="form-label">Lot (si suivi par lot)</label><select name="lot_id" class="form-control"><option value="">—</option>{% for l in lots %}<option value="{{ l.id }}">{{ l.product.name }} · {{ l.lotNumber }} ({{ l.warehouse.name }}, libre {{ l.getFreeQuantity() }})</option>{% endfor %}</select></div>
     <div><label class="form-label">Type</label><select name="kind" class="form-control"><option value="quarantine">Quarantaine</option><option value="blocked">Bloqué</option></select></div>
     <div><label class="form-label">Quantité</label><input name="quantity" class="form-control" style="max-width:7rem" required></div>
-    <div style="flex:1;min-width:12rem"><label class="form-label">Motif</label><input name="reason" class="form-control" required></div>
+    <div style="flex:1;min-width:12rem"><label class="form-label">Motif</label><input name="reason" class="form-control" required list="reasons_hold"><datalist id="reasons_hold">{% for r in reasons('hold') %}<option value="{{ r }}">{% endfor %}</datalist></div>
     <button class="btn btn-primary" type="submit">Bloquer</button></form>
 </div></div>
 {% endif %}

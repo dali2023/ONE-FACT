@@ -48,7 +48,7 @@ class SearchService
         if ($this->permissions->can($user, 'product.view')) {
             $qb = $this->em->createQueryBuilder()->select('p')->from(Product::class, 'p')
                 ->andWhere('p.company = :company')
-                ->andWhere('LOWER(p.name) LIKE :q OR LOWER(p.sku) LIKE :q OR LOWER(COALESCE(p.barcode, \'\')) LIKE :q OR LOWER(COALESCE(p.category, \'\')) LIKE :q')
+                ->andWhere('LOWER(p.name) LIKE :q OR LOWER(p.sku) LIKE :q OR LOWER(COALESCE(p.barcode, \'\')) LIKE :q OR LOWER(COALESCE(p.category, \'\')) LIKE :q OR EXISTS (SELECT 1 FROM App\Entity\ProductBarcode pb WHERE pb.product = p AND LOWER(pb.code) LIKE :q)')
                 ->setParameter('company', $company)->setParameter('q', $term)
                 ->orderBy('p.name', 'ASC')->setMaxResults($limit);
             $result['products'] = $qb->getQuery()->getResult();

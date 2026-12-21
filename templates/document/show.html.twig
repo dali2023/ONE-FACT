@@ -673,7 +673,7 @@
                                 <input type="hidden" name="action" value="cancel">
                                 <div class="form-group">
                                     <label class="form-label" for="cancelReason">Motif d’annulation <span class="req">*</span></label>
-                                    <input type="text" id="cancelReason" name="reason" class="form-control" required maxlength="255" placeholder="Ex. Erreur de saisie, désistement client…">
+                                    <input type="text" id="cancelReason" name="reason" list="reasons_cancellation" class="form-control" required maxlength="255" placeholder="Ex. Erreur de saisie, désistement client…"><datalist id="reasons_cancellation">{% for r in reasons('cancellation') %}<option value="{{ r }}">{% endfor %}</datalist>
                                 </div>
                                 <button type="submit" class="btn btn-danger-soft btn-block"><i data-lucide="ban"></i>Annuler le document</button>
                             </form>

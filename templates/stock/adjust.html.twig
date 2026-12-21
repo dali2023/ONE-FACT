@@ -60,7 +60,7 @@
                         </div>
                         <div class="form-group">
                             <label class="form-label" for="reason">Motif de l’ajustement <span class="req">*</span></label>
-                            <input type="text" id="reason" name="reason" value="{{ form.reason }}" class="form-control{{ errors.reason is defined ? ' is-invalid' }}" required maxlength="255" placeholder="Inventaire annuel, casse, écart de comptage, péremption…">
+                            <input type="text" id="reason" name="reason" list="reasons_adjustment" value="{{ form.reason }}" class="form-control{{ errors.reason is defined ? ' is-invalid' }}" required maxlength="255" placeholder="Inventaire annuel, casse, écart de comptage, péremption…"><datalist id="reasons_adjustment">{% for r in reasons('adjustment') %}<option value="{{ r }}">{% endfor %}</datalist>
                             {{ ui.error('reason', errors) }}
                         </div>
                     </div>

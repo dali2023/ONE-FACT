@@ -66,6 +66,10 @@
                                 <input type="text" id="barcode" name="barcode" value="{{ form.barcode }}" class="form-control" maxlength="80" placeholder="Optionnel">
                             </div>
                             <div class="form-group">
+                                <label class="form-label" for="brandId">Marque</label>
+                                <select id="brandId" name="brandId" class="form-select"><option value="">—</option>{% for b in brands() %}<option value="{{ b.id }}"{{ form.brandId == b.id ? ' selected' }}>{{ b.name }}</option>{% endfor %}</select>
+                            </div>
+                            <div class="form-group">
                                 <label class="form-label" for="supplierId">Fournisseur principal</label>
                                 <select id="supplierId" name="supplierId" class="form-select{{ errors.supplierId is defined ? ' is-invalid' }}">
                                     <option value="">Aucun fournisseur</option>

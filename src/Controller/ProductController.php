@@ -214,6 +214,88 @@ class ProductController extends BaseController
         return $this->redirectToRoute('app_product_show', ['id' => $id]);
     }
 
+    #[Route('/produits/{id}/codes-barres', name: 'app_product_barcodes', methods: ['POST'], requirements: ['id' => '\d+'])]
+    public function barcodes(Request $request, int $id): Response
+    {
+        $this->denyPerm('product.manage');
+        $this->checkCsrf($request);
+        $company = $this->company();
+        $product = $this->em->getRepository(Product::class)->find($id);
+        if (!$product || $product->company?->id !== $company->id) {
+            throw new NotFoundHttpException('Article introuvable.');
+        }
+        $repo = $this->em->getRepository(\App\Entity\ProductBarcode::class);
+        if ($request->request->get('op') === 'remove') {
+            $b = $repo->findOneBy(['id' => (int) $request->request->get('barcode_id'), 'product' => $product]);
+            if ($b) {
+                $product->barcodes->removeElement($b);
+                $this->em->flush();
+            }
+        } else {
+            $code = mb_substr(trim((string) $request->request->get('code', '')), 0, 64);
+            $units = (float) str_replace(',', '.', (string) $request->request->get('units', '1'));
+            if ($code === '' || $units <= 0) {
+                $this->addFlash('error', 'Code et quantité par conditionnement obligatoires.');
+            } elseif ($repo->findOneBy(['company' => $company, 'code' => $code]) || $this->em->getRepository(Product::class)->findOneBy(['company' => $company, 'barcode' => $code])) {
+                $this->addFlash('error', 'Ce code-barres est déjà utilisé.');
+            } else {
+                $b = new \App\Entity\ProductBarcode();
+                $b->company = $company;
+                $b->product = $product;
+                $b->code = $code;
+                $b->packaging = mb_substr(trim((string) $request->request->get('packaging', '')), 0, 80) ?: null;
+                $b->unitsPerPack = number_format($units, 3, '.', '');
+                $product->barcodes->add($b);
+                $this->em->flush();
+                $this->addFlash('success', 'Code-barres ajouté.');
+            }
+        }
+
+        return $this->redirectToRoute('app_product_show', ['id' => $id]);
+    }
+
+    #[Route('/produits/{id}/traductions', name: 'app_product_translations', methods: ['POST'], requirements: ['id' => '\d+'])]
+    public function translations(Request $request, int $id): Response
+    {
+        $this->denyPerm('product.manage');
+        $this->checkCsrf($request);
+        $product = $this->em->getRepository(Product::class)->find($id);
+        if (!$product || $product->company?->id !== $this->company()->id) {
+            throw new NotFoundHttpException('Article introuvable.');
+        }
+        $locale = strtolower(trim((string) $request->request->get('locale', '')));
+        $existing = null;
+        foreach ($product->translations as $t) {
+            if ($t->locale === $locale) {
+                $existing = $t;
+            }
+        }
+        if ($request->request->get('op') === 'remove') {
+            if ($existing) {
+                $product->translations->removeElement($existing);
+                $this->em->flush();
+            }
+        } else {
+            $name = mb_substr(trim((string) $request->request->get('name', '')), 0, 180);
+            if (!preg_match('/^[a-z]{2}(-[a-z]{2})?$/', $locale) || $name === '') {
+                $this->addFlash('error', 'Langue (ex. en, ar) et désignation obligatoires.');
+            } else {
+                $existing ??= new \App\Entity\ProductTranslation();
+                $existing->product = $product;
+                $existing->locale = $locale;
+                $existing->name = $name;
+                $existing->description = trim((string) $request->request->get('description', '')) ?: null;
+                if (!$existing->id) {
+                    $product->translations->add($existing);
+                }
+                $this->em->flush();
+                $this->addFlash('success', 'Désignation enregistrée.');
+            }
+        }
+
+        return $this->redirectToRoute('app_product_show', ['id' => $id]);
+    }
+
     #[Route('/produits/{id}/equivalents', name: 'app_product_equivalents', methods: ['POST'], requirements: ['id' => '\d+'])]
     public function equivalents(Request $request, int $id): Response
     {
@@ -453,6 +535,7 @@ class ProductController extends BaseController
             'type' => $p->type,
             'unit' => $p->unit,
             'barcode' => $p->barcode ?? '',
+            'brandId' => $p->brand?->id,
             'purchaseCost' => $p->purchaseCost,
             'salePrice' => $p->salePrice,
             'taxRate' => $p->taxRate,
@@ -483,6 +566,7 @@ class ProductController extends BaseController
             'type' => (string) $request->request->get('type', 'stockable'),
             'unit' => trim((string) $request->request->get('unit', 'u')),
             'barcode' => trim((string) $request->request->get('barcode', '')),
+            'brandId' => (int) $request->request->get('brandId', 0) ?: null,
             'purchaseCost' => trim((string) $request->request->get('purchaseCost', '0')),
             'salePrice' => trim((string) $request->request->get('salePrice', '0')),
             'taxRate' => trim((string) $request->request->get('taxRate', '20')),
@@ -569,6 +653,8 @@ class ProductController extends BaseController
         $product->type = $form['type'];
         $product->unit = $form['unit'];
         $product->barcode = $form['barcode'] ?: null;
+        $brand = $form['brandId'] ? $this->em->getRepository(\App\Entity\Brand::class)->findOneBy(['id' => $form['brandId'], 'company' => $company]) : null;
+        $product->brand = $brand;
         $product->purchaseCost = number_format((float) $form['purchaseCost'], 3, '.', '');
         $product->salePrice = number_format((float) $form['salePrice'], 3, '.', '');
         $product->taxRate = number_format((float) $form['taxRate'], 2, '.', '');

@@ -57,6 +57,10 @@ class PaymentService
             $payment->thirdParty = $thirdParty;
             $payment->date = $date;
             $payment->method = $method;
+            if (!empty($data['bank_account_id'])) {
+                $bank = $this->em->getRepository(\App\Entity\BankAccount::class)->findOneBy(['id' => (int) $data['bank_account_id'], 'company' => $company]);
+                $payment->bankAccount = $bank;
+            }
             $payment->reference = $this->clean($data['reference'] ?? null);
             $payment->amount = AmountService::toStorageString($company, $amount);
             $payment->notes = $this->clean($data['notes'] ?? null);

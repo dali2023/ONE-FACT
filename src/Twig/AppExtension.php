@@ -31,6 +31,7 @@ class AppExtension extends AbstractExtension
         private readonly CompanyContext $companyContext,
         private readonly TranslatorService $translator,
         private readonly NotificationService $notificationService,
+        private readonly \App\Service\ReferentialService $referentials,
     ) {
     }
 
@@ -38,6 +39,9 @@ class AppExtension extends AbstractExtension
     {
         return [
             new TwigFunction('can', [$this, 'can']),
+            new TwigFunction('reasons', [$this->referentials, 'reasons']),
+            new TwigFunction('bank_accounts', [$this->referentials, 'banks']),
+            new TwigFunction('brands', [$this->referentials, 'brands']),
             new TwigFunction('app_menu', [$this, 'getMenu']),
             new TwigFunction('app_alerts', [$this, 'getAlerts']),
             new TwigFunction('unread_notifications', [$this, 'unreadNotifications']),

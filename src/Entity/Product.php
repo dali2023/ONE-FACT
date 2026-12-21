@@ -115,6 +115,30 @@ class Product
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE)]
     public \DateTimeImmutable $createdAt;
 
+    #[ORM\ManyToOne]
+    #[ORM\JoinColumn(nullable: true, onDelete: 'SET NULL')]
+    public ?Brand $brand = null;
+
+    /** @var Collection<int, ProductBarcode> */
+    #[ORM\OneToMany(targetEntity: ProductBarcode::class, mappedBy: 'product', cascade: ['persist', 'remove'], orphanRemoval: true)]
+    public Collection $barcodes;
+
+    /** @var Collection<int, ProductTranslation> */
+    #[ORM\OneToMany(targetEntity: ProductTranslation::class, mappedBy: 'product', cascade: ['persist', 'remove'], orphanRemoval: true)]
+    public Collection $translations;
+
+    /** Désignation dans la langue demandée (repli : désignation par défaut). */
+    public function nameIn(?string $locale): string
+    {
+        foreach ($this->translations as $t) {
+            if ($t->locale === $locale && $t->name !== '') {
+                return $t->name;
+            }
+        }
+
+        return $this->name;
+    }
+
     /** Composants si l'article est un kit (article non stockable vendu en pack, composants sortis du stock). @var Collection<int, ProductComponent> */
     #[ORM\OneToMany(targetEntity: ProductComponent::class, mappedBy: 'kit', cascade: ['persist', 'remove'], orphanRemoval: true)]
     public Collection $components;
@@ -150,6 +174,8 @@ class Product
     {
         $this->equivalents = new ArrayCollection();
         $this->components = new ArrayCollection();
+        $this->barcodes = new ArrayCollection();
+        $this->translations = new ArrayCollection();
         $this->variants = new ArrayCollection();
         $this->createdAt = new \DateTimeImmutable();
     }

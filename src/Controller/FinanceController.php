@@ -170,6 +170,7 @@ class FinanceController extends BaseController
                 'date' => trim((string) $request->request->get('date', '')),
                 'method' => (string) $request->request->get('method', 'virement'),
                 'reference' => trim((string) $request->request->get('reference', '')),
+                'bank_account_id' => (int) $request->request->get('bank_account_id', 0),
                 'notes' => trim((string) $request->request->get('notes', '')),
                 'allocations' => $request->request->all('allocations'),
             ];

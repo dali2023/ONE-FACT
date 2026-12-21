@@ -1,0 +1,36 @@
+{% extends 'base.html.twig' %}
+{% import '_macros.html.twig' as ui %}
+
+{% block title %}Référentiels{% endblock %}
+{% block page_title %}Référentiels{% endblock %}
+{% block page_subtitle %}Motifs, marques, comptes bancaires et conversions d’unités.{% endblock %}
+{% block breadcrumb %}<ol class="breadcrumb"><li class="current">Référentiels</li></ol>{% endblock %}
+
+{% macro actions(entity, id, active) %}
+    <td style="display:flex;gap:4px"><form method="post">{{ _self.csrf() }}<input type="hidden" name="entity" value="{{ entity }}"><input type="hidden" name="toggle" value="{{ id }}"><button class="btn btn-ghost btn-sm" type="submit">{{ active ? 'Désactiver' : 'Activer' }}</button></form>
+    <form method="post" onsubmit="return confirm('Supprimer ?')">{{ _self.csrf() }}<input type="hidden" name="entity" value="{{ entity }}"><input type="hidden" name="delete" value="{{ id }}"><button class="btn btn-ghost btn-sm" type="submit">Supprimer</button></form></td>
+{% endmacro %}
+{% macro csrf() %}<input type="hidden" name="_token" value="{{ csrf_token('app_csrf') }}">{% endmacro %}
+
+{% block content %}
+<div class="tabs mb-2" style="display:flex;gap:8px">{% for k, l in {reason: 'Motifs', brand: 'Marques', bank: 'Banques', unit: 'Conversions d’unités'} %}<a href="{{ path('app_referentials', {tab: k}) }}" class="btn {{ tab == k ? 'btn-primary' : 'btn-secondary' }}">{{ l }}</a>{% endfor %}</div>
+
+{% if tab == 'brand' %}
+<div class="card mb-2"><div class="card-body"><form method="post" style="display:flex;gap:8px;align-items:end">{{ ui.csrf() }}<input type="hidden" name="entity" value="brand"><div><label class="form-label">Marque</label><input name="name" class="form-control" required></div><button class="btn btn-primary" type="submit">Ajouter</button></form></div></div>
+<div class="card"><div class="table-wrap"><table class="table"><tbody>{% for b in brands %}<tr><td>{{ b.name }}</td><td>{{ b.active ? 'Active' : 'Inactive' }}</td>{{ _self.actions('brand', b.id, b.active) }}</tr>{% else %}<tr><td class="text-muted">Aucune marque.</td></tr>{% endfor %}</tbody></table></div></div>
+{% elseif tab == 'bank' %}
+<div class="card mb-2"><div class="card-body"><form method="post" style="display:flex;gap:8px;flex-wrap:wrap;align-items:end">{{ ui.csrf() }}<input type="hidden" name="entity" value="bank">
+<div><label class="form-label">Libellé</label><input name="name" class="form-control" placeholder="Compte principal" required></div><div><label class="form-label">Banque</label><input name="bank_name" class="form-control"></div><div><label class="form-label">IBAN</label><input name="iban" class="form-control"></div><div><label class="form-label">BIC</label><input name="bic" class="form-control" style="max-width:8rem"></div><button class="btn btn-primary" type="submit">Ajouter</button></form></div></div>
+<div class="card"><div class="table-wrap"><table class="table"><thead><tr><th>Libellé</th><th>Banque</th><th>IBAN</th><th>BIC</th><th>État</th><th></th></tr></thead><tbody>{% for b in banks %}<tr><td>{{ b.name }}</td><td>{{ b.bankName ?: '—' }}</td><td>{{ b.iban ?: '—' }}</td><td>{{ b.bic ?: '—' }}</td><td>{{ b.active ? 'Actif' : 'Inactif' }}</td>{{ _self.actions('bank', b.id, b.active) }}</tr>{% else %}<tr><td colspan="6" class="text-muted">Aucun compte.</td></tr>{% endfor %}</tbody></table></div></div>
+{% elseif tab == 'unit' %}
+<div class="card mb-2"><div class="card-body"><form method="post" style="display:flex;gap:8px;flex-wrap:wrap;align-items:end">{{ ui.csrf() }}<input type="hidden" name="entity" value="unit">
+<div><label class="form-label">1</label><input name="from_unit" class="form-control" style="max-width:7rem" placeholder="carton" required></div><div><label class="form-label">=</label><input name="factor" class="form-control" style="max-width:7rem" placeholder="12" required></div><div><label class="form-label">unités</label><input name="to_unit" class="form-control" style="max-width:7rem" placeholder="u" required></div>
+<div><label class="form-label">Article (optionnel)</label><select name="product_id" class="form-control"><option value="">Tous</option>{% for p in products %}<option value="{{ p.id }}">{{ p.name }}</option>{% endfor %}</select></div><button class="btn btn-primary" type="submit">Ajouter</button></form>
+<p class="text-muted" style="margin-top:8px">Table de référence utilisée pour convertir une quantité d’une unité à l’autre (ex. cartons → unités). Fiches article : voir conditionnements et codes-barres.</p></div></div>
+<div class="card"><div class="table-wrap"><table class="table"><thead><tr><th>Conversion</th><th>Portée</th><th></th></tr></thead><tbody>{% for c in conversions %}<tr><td>1 {{ c.fromUnit }} = {{ c.factor|number_format(6, ',', ' ')|trim('0')|trim(',') }} {{ c.toUnit }}</td><td>{{ c.product ? c.product.name : 'Tous les articles' }}</td>{{ _self.actions('unit', c.id, true) }}</tr>{% else %}<tr><td colspan="3" class="text-muted">Aucune conversion.</td></tr>{% endfor %}</tbody></table></div></div>
+{% else %}
+<div class="card mb-2"><div class="card-body"><form method="post" style="display:flex;gap:8px;flex-wrap:wrap;align-items:end">{{ ui.csrf() }}<input type="hidden" name="entity" value="reason">
+<div><label class="form-label">Type</label><select name="type" class="form-control">{% for k, l in types %}<option value="{{ k }}">{{ l }}</option>{% endfor %}</select></div><div style="flex:1;min-width:14rem"><label class="form-label">Motif</label><input name="label" class="form-control" required></div><button class="btn btn-primary" type="submit">Ajouter</button></form></div></div>
+<div class="card"><div class="table-wrap"><table class="table"><thead><tr><th>Type</th><th>Motif</th><th>État</th><th></th></tr></thead><tbody>{% for r in reasons %}<tr><td>{{ types[r.type] }}</td><td>{{ r.label }}</td><td>{{ r.active ? 'Actif' : 'Inactif' }}</td>{{ _self.actions('reason', r.id, r.active) }}</tr>{% else %}<tr><td colspan="4" class="text-muted">Aucun motif : les saisies restent libres.</td></tr>{% endfor %}</tbody></table></div></div>
+{% endif %}
+{% endblock %}

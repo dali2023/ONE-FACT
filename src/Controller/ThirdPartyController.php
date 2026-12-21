@@ -307,6 +307,7 @@ class ThirdPartyController extends BaseController
             'contactName' => $tp->contactName ?? '',
             'category' => $tp->category ?? '',
             'currency' => $tp->currency ?? '',
+            'language' => $tp->language ?? '',
             'segment' => $tp->segment ?? '',
             'paymentTerms' => $tp->paymentTerms,
             'creditLimit' => $tp->creditLimit,
@@ -320,7 +321,7 @@ class ThirdPartyController extends BaseController
 
     private function formFromRequest(Request $request): array
     {
-        $keys = ['name', 'type', 'status', 'legalForm', 'email', 'phone', 'address', 'postalCode', 'city', 'country', 'taxId', 'contactName', 'category', 'currency', 'segment', 'source', 'notes'];
+        $keys = ['name', 'type', 'status', 'legalForm', 'email', 'phone', 'address', 'postalCode', 'city', 'country', 'taxId', 'contactName', 'category', 'currency', 'language', 'segment', 'source', 'notes'];
         $data = [];
         foreach ($keys as $key) {
             $data[$key] = trim((string) $request->request->get($key, ''));
@@ -390,6 +391,7 @@ class ThirdPartyController extends BaseController
         $tp->taxId = $form['taxId'] ?: null;
         $tp->contactName = $form['contactName'] ?: null;
         $tp->category = $form['category'] ?: null;
+        $tp->language = preg_match('/^[a-z]{2}(-[a-z]{2})?$/', strtolower($form['language'] ?? '')) ? strtolower($form['language']) : null;
         $tp->currency = preg_match('/^[A-Za-z]{3}$/', $form['currency'] ?? '') ? strtoupper($form['currency']) : null;
         $tp->segment = $form['segment'] ?: null;
         $tp->paymentTerms = (int) $form['paymentTerms'];

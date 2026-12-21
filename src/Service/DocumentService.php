@@ -174,7 +174,7 @@ class DocumentService
             }
             $designation = trim((string) ($item['designation'] ?? ''));
             if ($designation === '' && $product) {
-                $designation = $product->name.($variant ? ' — '.$variant->getLabel() : '');
+                $designation = $product->nameIn($doc->thirdParty?->language).($variant ? ' — '.$variant->getLabel() : '');
             }
             if ($designation === '' && !$product) {
                 continue;

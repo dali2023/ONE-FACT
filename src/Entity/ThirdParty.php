@@ -96,6 +96,10 @@ class ThirdParty
     #[ORM\Column(type: Types::TEXT, nullable: true)]
     public ?string $notes = null;
 
+    /** Langue des documents (fr, en, ar) ; langue de la société si vide. */
+    #[ORM\Column(length: 5, nullable: true)]
+    public ?string $language = null;
+
     /** Devise de facturation par défaut (devise de la société si vide). */
     #[ORM\Column(length: 3, nullable: true)]
     public ?string $currency = null;
