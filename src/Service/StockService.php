@@ -130,7 +130,9 @@ class StockService
         if ($signedQuantity < 0) {
             $needed = abs($signedQuantity);
             $available = $level->getAvailable() + $releaseReserved;
-            if ($available + 0.0005 < $needed) {
+            // Stock négatif : possible uniquement si la société l'autorise et hors suivi par lot.
+            $negativeAllowed = $company?->allowNegativeStock === true && !$tracked;
+            if (!$negativeAllowed && $available + 0.0005 < $needed) {
                 throw new \DomainException(sprintf(
                     'Stock insuffisant pour « %s »%s dans « %s » : disponible %.2f, demandé %.2f.',
                     $product->name,

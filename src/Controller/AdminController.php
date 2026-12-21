@@ -446,6 +446,7 @@ class AdminController extends BaseController
             $company->autoInvoicingFrequency = $frequency;
         }
         $company->autoInvoicingDay = max(1, min(28, (int) $request->request->get('autoInvoicingDay', $company->autoInvoicingDay)));
+        $company->allowNegativeStock = $request->request->getBoolean('allowNegativeStock');
         $valuation = (string) $request->request->get('defaultValuationMethod', 'standard');
         if (isset(\App\Entity\Product::VALUATION_METHODS[$valuation])) {
             $company->defaultValuationMethod = $valuation;

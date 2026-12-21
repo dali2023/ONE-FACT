@@ -84,6 +84,10 @@ class Company
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
     public ?\DateTimeImmutable $autoInvoicingLastRunAt = null;
 
+    /** Autorise les sorties de stock au-delà du disponible (articles non suivis par lot). */
+    #[ORM\Column(options: ['default' => false])]
+    public bool $allowNegativeStock = false;
+
     /** Valorisation de stock par défaut : standard | fifo | cump. */
     #[ORM\Column(length: 20, options: ['default' => 'standard'])]
     public string $defaultValuationMethod = 'standard';

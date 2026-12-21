@@ -54,7 +54,7 @@ Légende : ✅ traité · 🟡 partiel · ❌ non traité
 19. **Numéros de série individuels** (§8.5) : le mode `serial` existe comme valeur de suivi mais sans gestion série par série (README le confirme).
 20. **Préparation / expédition (§8.6)** : liste de picking, colisage, scan, transporteur, suivi, preuve de livraison ; référentiel transporteurs.
 21. **Articles composés / kits / nomenclatures (§4.3)**.
-22. **Stock négatif : paramètre autorisé/interdit (§26.7)** et **politique de valorisation par société** pilotable.
+22. ~~**Stock négatif : paramètre autorisé/interdit (§26.7)**~~ — **traité le 21/12/2026** (`company.allow_negative_stock`, réglage dans Administration → Paramètres, hors articles suivis par lot ; migration `Version20261221100000`). Reste : politique de valorisation pilotable par société au-delà du défaut.
 
 ### Tarification / référentiels
 23. **Listes de prix** (client, groupe, canal, devise, tranche de quantité, dates, prix futurs, historique — §9.1). Existant : règles promotionnelles + remise client.
@@ -116,3 +116,9 @@ Multi-société avec isolation des données ; devis→commande→BL→facture→
 2. **Haute (lots 6-8)** : workflow d'approbation, GED, notifications, générateur d'états + XLSX, import intelligent, permissions granulaires, MFA/reset mot de passe.
 3. **Qualité transverse** : PHPUnit + CI, PostgreSQL, Messenger, sauvegardes/supervision.
 4. **Option (lots 9-10)** : caisse/fidélité, commissions, portails, SSO/OAuth2, comptabilité.
+
+## 6. Vérification du 21/12/2026 (exécutée sur PHP 8.6 / SQLite, base de démonstration)
+
+Les six points signalés comme manquants (sélecteur multi-société et rôles par société, annulation/remboursement/rapprochement des règlements, FIFO/CUMP/lots/variantes/péremption, API CRUD + webhooks + OpenAPI dynamique, facturation regroupée planifiée, e-mails de relance/facture) **sont déjà implémentés** : leur description était l'ancienne liste « Limites connues ». Contrôles passés : `/healthz` ok, `doctrine:schema:validate` ok, OpenAPI dynamique (40 chemins), `POST /api/v1/products` ok, webhooks listés, commandes `app:invoicing:auto` et `app:reminders:send` exécutées.
+
+Défaut trouvé et corrigé : la page de connexion était figée en français (pas d'EN/AR, pas de RTL) → traduite et sélecteur de langue ajouté.
