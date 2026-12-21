@@ -108,6 +108,27 @@ class StockAdvancedController extends BaseController
         return $this->redirectToRoute('app_stock_locations');
     }
 
+    // ───────── Numéros de série ─────────
+
+    #[Route('/stocks/series', name: 'app_stock_serials', methods: ['GET'])]
+    public function serials(Request $request): Response
+    {
+        $this->denyPerm('stock.view');
+        $q = trim((string) $request->query->get('q', ''));
+        $status = (string) $request->query->get('etat', '');
+        $qb = $this->em->createQueryBuilder()->select('s', 'p', 'w', 'c', 'd')->from(\App\Entity\StockSerial::class, 's')
+            ->join('s.product', 'p')->leftJoin('s.warehouse', 'w')->leftJoin('s.customer', 'c')->leftJoin('s.outDocument', 'd')
+            ->andWhere('s.company = :c')->setParameter('c', $this->company())->orderBy('s.id', 'DESC')->setMaxResults(300);
+        if ($q !== '') {
+            $qb->andWhere('s.serialNumber LIKE :q OR p.name LIKE :q OR c.name LIKE :q')->setParameter('q', '%'.$q.'%');
+        }
+        if (isset(\App\Entity\StockSerial::STATUSES[$status])) {
+            $qb->andWhere('s.status = :st')->setParameter('st', $status);
+        }
+
+        return $this->renderPage('stock/serials.html.twig', ['rows' => $qb->getQuery()->getResult(), 'q' => $q, 'status' => $status, 'statuses' => \App\Entity\StockSerial::STATUSES], 'stock_serials');
+    }
+
     // ───────── Blocages / quarantaine ─────────
 
     #[Route('/stocks/blocages', name: 'app_stock_holds', methods: ['GET'])]

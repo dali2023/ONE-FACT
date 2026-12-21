@@ -61,6 +61,7 @@ class DocumentController extends BaseController
         private readonly PdfService $pdf,
         private readonly ReminderService $reminders,
         private readonly \App\Service\WhatsAppService $whatsapp,
+        private readonly \App\Service\SerialService $serials,
     ) {
         parent::__construct($em, $permissions, $access, $audit);
     }
@@ -649,6 +650,7 @@ class DocumentController extends BaseController
             'schedule' => in_array($doc->type, ['invoice', 'purchase_order'], true) ? ($doc->type === 'invoice' ? $this->invoices->getSchedule($doc) : $doc->installments->toArray()) : [],
             'earlyDiscount' => $this->invoices->getEarlyDiscountAvailable($doc),
             'latePenalty' => $this->invoices->getLatePenalty($doc),
+            'serialsOut' => $doc->type === 'delivery' ? $this->serials->forDocument($doc) : [],
             'depositTotal' => $doc->type === 'order' ? $this->documents->getDepositTotal($doc) : 0.0,
             'paymentTerms' => in_array($doc->type, ['invoice', 'purchase_order'], true) && $doc->status === 'draft' ? $this->em->getRepository(\App\Entity\PaymentTerm::class)->findBy(['company' => $doc->company, 'active' => true], ['name' => 'ASC']) : [],
             'allocations' => $allocations,

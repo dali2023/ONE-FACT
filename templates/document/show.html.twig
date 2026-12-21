@@ -293,6 +293,11 @@
                 </div>
             {% endif %}
 
+            {% if serialsOut is not empty %}
+                <div class="card"><div class="card-head"><div><h3 class="card-title"><i data-lucide="scan-barcode"></i>Numéros de série livrés</h3></div></div>
+                    <div class="card-body">{% for sn in serialsOut %}<span class="badge badge-muted" style="margin:2px">{{ sn.product.name }} · {{ sn.serialNumber }}</span>{% endfor %}</div></div>
+            {% endif %}
+
             {% if isInvoice and imputedCredits is not empty %}
                 <div class="card">
                     <div class="card-head">

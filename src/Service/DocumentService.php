@@ -875,6 +875,18 @@ class DocumentService
         if (!$delivery->warehouse) {
             throw new \DomainException('Sélectionnez un dépôt de sortie avant de valider la livraison.');
         }
+        // Kits : la ligne du kit sort les composants du stock.
+        foreach ($delivery->lines as $line) {
+            if ($line->product && !$line->product->isStockable() && $line->product->isKit()) {
+                foreach ($line->product->components as $comp) {
+                    $need = (float) $comp->quantity * (float) $line->quantity;
+                    $av = $this->stock->getAvailable($comp->component, $delivery->warehouse);
+                    if ($av + 0.0001 < $need) {
+                        throw new \DomainException(sprintf('Stock insuffisant pour le composant « %s » du kit « %s » : %.2f disponible(s), %.2f nécessaire(s).', $comp->component->name, $line->product->name, max(0, $av), $need));
+                    }
+                }
+            }
+        }
         // Contrôle préalable de tous les stocks pour éviter une sortie partielle.
         foreach ($delivery->lines as $line) {
             if ($line->product && $line->product->isStockable()) {
@@ -886,6 +898,12 @@ class DocumentService
             }
         }
         foreach ($delivery->lines as $line) {
+            if ($line->product && !$line->product->isStockable() && $line->product->isKit()) {
+                foreach ($line->product->components as $comp) {
+                    $this->stock->move($comp->component, $delivery->warehouse, -(float) $comp->quantity * (float) $line->quantity, 'delivery', $delivery->number, sprintf('Livraison kit %s — %s', $line->product->name, $delivery->thirdParty?->name), $user, $delivery->company, (float) $comp->component->purchaseCost, 'delivery', $delivery->id, 0.0);
+                }
+                continue;
+            }
             if ($line->product && $line->product->isStockable()) {
                 $release = $this->releaseForDeliveryLine($delivery, $line);
                 $this->stock->move(

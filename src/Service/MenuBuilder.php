@@ -78,6 +78,7 @@ class MenuBuilder
                     ['key' => 'stock_transfers', 'label' => 'Transferts', 'icon' => 'truck', 'path' => '/stocks/transferts', 'permission' => 'stock.view'],
                     ['key' => 'stock_inventories', 'label' => 'Inventaires', 'icon' => 'clipboard-check', 'path' => '/stocks/inventaires', 'permission' => 'stock.view'],
                     ['key' => 'stock_returns', 'label' => 'Retours', 'icon' => 'undo-2', 'path' => '/retours', 'permission' => 'stock.view'],
+                    ['key' => 'stock_serials', 'label' => 'Numéros de série', 'icon' => 'scan-barcode', 'path' => '/stocks/series', 'permission' => 'stock.view'],
                     ['key' => 'stock_locations', 'label' => 'Emplacements', 'icon' => 'map-pin', 'path' => '/stocks/emplacements', 'permission' => 'stock.view'],
                     ['key' => 'stock_holds', 'label' => 'Quarantaine & blocages', 'icon' => 'shield-alert', 'path' => '/stocks/blocages', 'permission' => 'stock.view'],
                     ['key' => 'stock_lots', 'label' => 'Lots & péremption', 'icon' => 'badge-check', 'path' => '/stocks/lots', 'permission' => 'stock.view'],

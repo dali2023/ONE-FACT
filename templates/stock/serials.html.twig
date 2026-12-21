@@ -1,0 +1,16 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Numéros de série{% endblock %}
+{% block page_title %}Numéros de série{% endblock %}
+{% block page_subtitle %}Traçabilité individuelle : réception, emplacement, client et bon de livraison de chaque exemplaire.{% endblock %}
+{% block breadcrumb %}<ol class="breadcrumb"><li class="current">Numéros de série</li></ol>{% endblock %}
+
+{% block content %}
+<form method="get" class="mb-2" style="display:flex;gap:8px"><input name="q" value="{{ q }}" class="form-control" placeholder="N° de série, article ou client" style="max-width:22rem">
+<select name="etat" class="form-control" style="max-width:12rem"><option value="">Tous</option>{% for k, v in statuses %}<option value="{{ k }}" {{ status == k ? 'selected' }}>{{ v }}</option>{% endfor %}</select><button class="btn btn-secondary" type="submit">Filtrer</button></form>
+<div class="card"><div class="table-wrap"><table class="table"><thead><tr><th>N° de série</th><th>Article</th><th>État</th><th>Dépôt</th><th>Client</th><th>Document</th><th>Reçu le</th><th>Sorti le</th></tr></thead><tbody>
+{% for s in rows %}<tr><td><strong>{{ s.serialNumber }}</strong></td><td>{{ s.product.name }}</td><td>{{ statuses[s.status] }}</td><td>{{ s.warehouse ? s.warehouse.name : '—' }}</td><td>{{ s.customer ? s.customer.name : '—' }}</td>
+<td>{% if s.outDocument %}<a href="{{ path('app_document_show', {id: s.outDocument.id}) }}">{{ s.outDocument.number }}</a>{% else %}—{% endif %}</td><td>{{ s.receivedAt|date('d/m/Y') }}</td><td>{{ s.outAt ? s.outAt|date('d/m/Y') : '—' }}</td></tr>
+{% else %}<tr><td colspan="8" class="text-muted">Aucun numéro de série. Réceptionnez un article « suivi par numéro de série » en saisissant un numéro par unité.</td></tr>{% endfor %}
+</tbody></table></div></div>
+{% endblock %}

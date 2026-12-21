@@ -166,6 +166,54 @@ class ProductController extends BaseController
         ], 'products');
     }
 
+    #[Route('/produits/{id}/composants', name: 'app_product_components', methods: ['POST'], requirements: ['id' => '\d+'])]
+    public function components(Request $request, int $id): Response
+    {
+        $this->denyPerm('product.manage');
+        $this->checkCsrf($request);
+        $repo = $this->em->getRepository(Product::class);
+        $kit = $repo->find($id);
+        if (!$kit || $kit->company?->id !== $this->company()->id) {
+            throw new NotFoundHttpException('Article introuvable.');
+        }
+        $comp = $repo->find((int) $request->request->get('component_id', 0));
+        if ($request->request->get('op') === 'remove') {
+            foreach ($kit->components as $c) {
+                if ($c->component?->id === $comp?->id) {
+                    $kit->components->removeElement($c);
+                }
+            }
+            $this->em->flush();
+        } elseif ($kit->isStockable()) {
+            $this->addFlash('error', 'Un kit doit être un article non stockable (type « Service / prestation ») : seuls ses composants sont stockés.');
+        } elseif (!$comp || $comp->company?->id !== $kit->company?->id || !$comp->isStockable() || $comp->id === $kit->id) {
+            $this->addFlash('error', 'Le composant doit être un article stockable.');
+        } else {
+            $q = (float) str_replace(',', '.', (string) $request->request->get('quantity', '1'));
+            if ($q <= 0) {
+                $this->addFlash('error', 'Quantité invalide.');
+            } else {
+                $existing = null;
+                foreach ($kit->components as $c) {
+                    if ($c->component?->id === $comp->id) {
+                        $existing = $c;
+                    }
+                }
+                $existing ??= new \App\Entity\ProductComponent();
+                $existing->kit = $kit;
+                $existing->component = $comp;
+                $existing->quantity = number_format($q, 3, '.', '');
+                if (!$existing->id) {
+                    $kit->components->add($existing);
+                }
+                $this->em->flush();
+                $this->addFlash('success', 'Composant enregistré.');
+            }
+        }
+
+        return $this->redirectToRoute('app_product_show', ['id' => $id]);
+    }
+
     #[Route('/produits/{id}/equivalents', name: 'app_product_equivalents', methods: ['POST'], requirements: ['id' => '\d+'])]
     public function equivalents(Request $request, int $id): Response
     {
@@ -238,6 +286,7 @@ class ProductController extends BaseController
             'movements' => $movements,
             'rules' => $rules,
             'variants' => $variants,
+            'kitAvailable' => $product->isKit() ? $this->kitAvailable($product) : null,
             'otherProducts' => $this->em->getRepository(Product::class)->findBy(['company' => $company, 'active' => true], ['name' => 'ASC']),
             'lots' => $lots,
             'resolved' => $this->priceResolver->resolve($product),
@@ -534,5 +583,17 @@ class ProductController extends BaseController
         $product->tracking = $form['tracking'];
         $product->hasVariants = (bool) $form['hasVariants'];
         $product->variantAttributes = $form['variantAttributes'] !== '' ? $this->parseAttributes($form['variantAttributes']) : null;
+    }
+
+    /** Nombre de kits constituables avec le stock disponible (tous dépôts). */
+    private function kitAvailable(Product $kit): int
+    {
+        $min = null;
+        foreach ($kit->components as $c) {
+            $n = (int) floor($this->stock->getTotalAvailable($c->component) / max(0.001, (float) $c->quantity));
+            $min = $min === null ? $n : min($min, $n);
+        }
+
+        return max(0, (int) $min);
     }
 }

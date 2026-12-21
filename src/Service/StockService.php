@@ -19,6 +19,7 @@ class StockService
         private readonly AuditService $audit,
         private readonly NumberGenerator $numbers,
         private readonly LocationService $locations,
+        private readonly SerialService $serials,
     ) {
     }
 
@@ -199,6 +200,9 @@ class StockService
                     $lot = $consumption['lot'];
                     $take = $consumption['quantity'];
                     $lot->quantity = number_format(max(0, $lot->getQuantityFloat() - $take), 3, '.', '');
+                    if ($product->tracking === 'serial') {
+                        $this->serials->markOut($product, $lot, $type, $sourceType, $sourceId);
+                    }
                     $movement = $this->createMovement(
                         $company,
                         $product,
@@ -235,6 +239,33 @@ class StockService
                 $sourceType,
                 $sourceId
             );
+        }
+
+        // Numéros de série : une entrée de N unités = N numéros individuels (un lot d'une unité chacun).
+        if ($product->tracking === 'serial') {
+            $list = $this->serials->parse($lotNumber);
+            if ($list && (count($list) > 1 || abs($signedQuantity - round($signedQuantity)) > 0.0005 || $signedQuantity > 1.0005)) {
+                if (abs($signedQuantity - round($signedQuantity)) > 0.0005 || count($list) !== (int) round($signedQuantity)) {
+                    throw new \DomainException(sprintf('« %s » : saisissez exactement %s numéro(s) de série distincts (reçu : %d).', $product->name, rtrim(rtrim(number_format($signedQuantity, 3, '.', ''), '0'), '.'), count($list)));
+                }
+                $first = null;
+                foreach ($list as $sn) {
+                    $m = $this->move($product, $warehouse, 1.0, $type, $reference, $reason, $user, $company, $unitCost, $sourceType, $sourceId, 0.0, $variant, $sn, $expiryDate, null);
+                    $first ??= $m;
+                }
+
+                return $first;
+            }
+            if (!$list && ($signedQuantity > 1.0005 || abs($signedQuantity - round($signedQuantity)) > 0.0005)) {
+                // Sans numéros saisis (réception documentaire, retour…) : numéros générés automatiquement.
+                $first = null;
+                for ($i = 0, $n = (int) round($signedQuantity); $i < $n; ++$i) {
+                    $m = $this->move($product, $warehouse, 1.0, $type, $reference, $reason, $user, $company, $unitCost, $sourceType, $sourceId, 0.0, $variant, $this->generateLotNumber($company, $product), $expiryDate, null);
+                    $first ??= $m;
+                }
+
+                return $first;
+            }
         }
 
         // Entrée en stock : calcul du CUMP avant mutation.
@@ -289,6 +320,9 @@ class StockService
             $lot->initialQuantity = number_format($lot->initialQuantity !== null ? ((float) $lot->initialQuantity + $signedQuantity) : $lot->getQuantityFloat(), 3, '.', '');
             $movementLot = $lot;
             $baseCost = (float) $lot->unitCost;
+            if ($product->tracking === 'serial') {
+                $this->serials->markIn($product, $lot, $warehouse);
+            }
         }
 
         $isTransferIn = $type === 'transfer_in';

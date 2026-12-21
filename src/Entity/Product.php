@@ -115,6 +115,15 @@ class Product
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE)]
     public \DateTimeImmutable $createdAt;
 
+    /** Composants si l'article est un kit (article non stockable vendu en pack, composants sortis du stock). @var Collection<int, ProductComponent> */
+    #[ORM\OneToMany(targetEntity: ProductComponent::class, mappedBy: 'kit', cascade: ['persist', 'remove'], orphanRemoval: true)]
+    public Collection $components;
+
+    public function isKit(): bool
+    {
+        return !$this->components->isEmpty();
+    }
+
     /** Articles équivalents / de substitution (relation symétrique gérée par addEquivalent). @var Collection<int, Product> */
     #[ORM\ManyToMany(targetEntity: self::class)]
     #[ORM\JoinTable(name: 'product_equivalent')]
@@ -140,6 +149,7 @@ class Product
     public function __construct()
     {
         $this->equivalents = new ArrayCollection();
+        $this->components = new ArrayCollection();
         $this->variants = new ArrayCollection();
         $this->createdAt = new \DateTimeImmutable();
     }

@@ -59,7 +59,7 @@ class ShipmentService
         $s->createdBy = $user;
         $s->number = $this->numbers->generate($order->company, 'shipment');
         foreach ($order->lines as $line) {
-            if (!isset($avail[$line->id]) || !$line->product?->isStockable()) {
+            if (!isset($avail[$line->id]) || !($line->product?->isStockable() || $line->product?->isKit())) {
                 continue;
             }
             $q = array_key_exists($line->id, $quantities) ? (float) str_replace(',', '.', (string) $quantities[$line->id]) : $avail[$line->id];
@@ -159,7 +159,7 @@ class ShipmentService
         }
         // Les lignes stockables non concernées par cette expédition ne doivent pas être livrées (services : livrés avec le BL).
         foreach ($s->order->lines as $ol) {
-            if ($ol->product?->isStockable()) {
+            if ($ol->product?->isStockable() || $ol->product?->isKit()) {
                 $quantities[$ol->id] ??= 0.0;
             }
         }

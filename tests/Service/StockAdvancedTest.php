@@ -105,4 +105,72 @@ class StockAdvancedTest extends DatabaseTestCase
         $this->expectException(\DomainException::class);
         $loc->putAway($a, $p, null, 5);
     }
+
+    public function testSerialNumbersAreTrackedIndividually(): void
+    {
+        $c = $this->company();
+        $w = $this->warehouse($c);
+        $p = $this->product($c);
+        $p->tracking = 'serial';
+        $u = $this->user($c);
+        $this->em->flush();
+        $stock = self::getContainer()->get(StockService::class);
+        $stock->move($p, $w, 3, 'receipt', 'R', null, $u, $c, 10.0, null, null, 0.0, null, 'SN1, SN2 SN3');
+        $this->em->flush();
+        $repo = $this->em->getRepository(\App\Entity\StockSerial::class);
+        $this->assertCount(3, $repo->findBy(['status' => 'in_stock']));
+        $stock->move($p, $w, -2, 'delivery', 'BL', null, $u, $c);
+        $this->em->flush();
+        $this->assertCount(2, $repo->findBy(['status' => 'sold']));
+        $this->assertCount(1, $repo->findBy(['status' => 'in_stock']));
+        $this->assertEqualsWithDelta(1.0, $stock->getPhysical($p, $w), 0.001);
+
+        $this->expectException(\DomainException::class);
+        $stock->move($p, $w, 2, 'receipt', 'R2', null, $u, $c, 10.0, null, null, 0.0, null, 'SN9');
+    }
+
+    public function testKitDeliveryConsumesComponents(): void
+    {
+        $c = $this->company();
+        $w = $this->warehouse($c);
+        $u = $this->user($c);
+        $a = $this->product($c, 'A');
+        $b = $this->product($c, 'B');
+        $kit = $this->product($c, 'KIT');
+        $kit->type = 'service';
+        foreach ([[$a, '2.000'], [$b, '1.000']] as [$comp, $q]) {
+            $pc = new \App\Entity\ProductComponent();
+            $pc->kit = $kit;
+            $pc->component = $comp;
+            $pc->quantity = $q;
+            $kit->components->add($pc);
+        }
+        $cust = $this->customer($c);
+        $this->em->flush();
+        $stock = self::getContainer()->get(StockService::class);
+        $stock->move($a, $w, 10, 'entry', 'T', null, null, $c);
+        $stock->move($b, $w, 3, 'entry', 'T', null, null, $c);
+        $d = new \App\Entity\CommercialDocument();
+        $d->company = $c;
+        $d->type = 'delivery';
+        $d->number = 'BL-K';
+        $d->thirdParty = $cust;
+        $d->warehouse = $w;
+        $d->owner = $u;
+        $this->em->persist($d);
+        $l = new \App\Entity\DocumentLine();
+        $l->product = $kit;
+        $l->designation = 'Kit';
+        $l->quantity = '2.000';
+        $l->unitPrice = '50.000';
+        $l->taxRate = '20.00';
+        $l->calculate();
+        $d->addLine($l);
+        $this->em->persist($l);
+        $d->recalculate();
+        $this->em->flush();
+        self::getContainer()->get(\App\Service\DocumentService::class)->validateDelivery($d, $u);
+        $this->assertEqualsWithDelta(6.0, $stock->getPhysical($a, $w), 0.001);
+        $this->assertEqualsWithDelta(1.0, $stock->getPhysical($b, $w), 0.001);
+    }
 }

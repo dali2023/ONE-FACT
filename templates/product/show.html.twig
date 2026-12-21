@@ -110,6 +110,20 @@
                 </div>
             {% endif %}
 
+            {% if not product.isStockable() %}
+            <div class="card">
+                <div class="card-head"><div><h3 class="card-title"><i data-lucide="boxes"></i>Kit / nomenclature{% if kitAvailable is not null %} <span class="tab-count">{{ kitAvailable }} constituable(s)</span>{% endif %}</h3>
+                    <p class="card-subtitle">Si des composants sont définis, la livraison de cet article sort les composants du stock.</p></div></div>
+                <div class="card-body">
+                    {% for c in product.components %}
+                        <div style="display:flex;gap:8px;align-items:center;margin-bottom:6px">{{ qty(c.quantity) }} × <a href="{{ path('app_product_show', {id: c.component.id}) }}">{{ c.component.name }}</a>
+                        {% if canManage %}<form method="post" action="{{ path('app_product_components', {id: product.id}) }}">{{ ui.csrf() }}<input type="hidden" name="op" value="remove"><input type="hidden" name="component_id" value="{{ c.component.id }}"><button class="btn btn-ghost btn-sm" type="submit">Retirer</button></form>{% endif %}</div>
+                    {% else %}<div class="text-muted">Pas de composants : article simple.</div>{% endfor %}
+                    {% if canManage %}<form method="post" action="{{ path('app_product_components', {id: product.id}) }}" style="display:flex;gap:8px;margin-top:8px">{{ ui.csrf() }}<select name="component_id" class="form-control">{% for o in otherProducts|filter(x => x.type == 'stockable') %}<option value="{{ o.id }}">{{ o.name }} ({{ o.sku }})</option>{% endfor %}</select><input name="quantity" class="form-control" style="max-width:6rem" value="1"><button class="btn btn-secondary" type="submit">Ajouter / modifier</button></form>{% endif %}
+                </div>
+            </div>
+            {% endif %}
+
             <div class="card">
                 <div class="card-head"><div><h3 class="card-title"><i data-lucide="replace"></i>Équivalences / substitution</h3>
                     <p class="card-subtitle">Articles proposés en remplacement sur les devis et commandes en brouillon (la substitution est tracée sur la ligne).</p></div></div>
