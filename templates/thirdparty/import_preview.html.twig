@@ -1,0 +1,27 @@
+{% extends 'base.html.twig' %}
+{% import '_macros.html.twig' as ui %}
+
+{% block title %}Import de tiers{% endblock %}
+{% block page_title %}Import de tiers — aperçu{% endblock %}
+{% block page_subtitle %}{{ meta.name }} · {{ total }} ligne(s){% endblock %}
+{% block breadcrumb %}<ol class="breadcrumb"><li><a href="{{ path('app_thirdparties') }}">Tiers</a></li><li><a href="{{ path('app_thirdparty_import') }}">Import</a></li><li class="current">Aperçu</li></ol>{% endblock %}
+
+{% block content %}
+<form method="post" action="{{ path('app_thirdparty_import_preview', {token: token}) }}">{{ ui.csrf() }}
+<div class="card mb-2"><div class="card-head"><div><h3 class="card-title">Correspondance des colonnes</h3></div></div><div class="card-body" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(16rem,1fr));gap:10px">
+    {% for key, f in fields %}<div><label class="form-label">{{ f[0] }}</label><select name="map[{{ key }}]" class="form-control"><option value="">— ignorer —</option>{% for h in headers %}<option value="{{ loop.index0 }}" {{ mapping[key] is defined and mapping[key] == loop.index0 ? 'selected' }}>{{ h }}</option>{% endfor %}</select></div>{% endfor %}
+    <div><label class="form-label">Type par défaut</label><select name="default_type" class="form-control"><option value="customer" {{ defaultType == 'customer' ? 'selected' }}>Client</option><option value="prospect" {{ defaultType == 'prospect' ? 'selected' }}>Prospect</option><option value="supplier" {{ defaultType == 'supplier' ? 'selected' }}>Fournisseur</option></select></div>
+</div><div class="card-body"><button class="btn btn-secondary" type="submit">Analyser</button>{% if plan and plan.create is not empty %} <button class="btn btn-primary" type="submit" name="confirm" value="1"><i data-lucide="check"></i>Importer {{ plan.create|length }} tiers</button>{% endif %}</div></div>
+</form>
+{% if plan is null %}<div class="alert alert-warning">Associez au moins la colonne « Raison sociale ».</div>{% else %}
+<div class="card mb-2"><div class="card-head"><div><h3 class="card-title">{{ plan.create|length }} à créer · {{ plan.duplicates|length }} doublon(s) · {{ plan.errors|length }} erreur(s)</h3></div></div>
+<div class="table-wrap"><table class="table"><thead><tr><th>Raison sociale</th><th>Type</th><th>E-mail</th><th>Ville</th><th>N° TVA</th></tr></thead><tbody>
+{% for r in plan.create|slice(0, 50) %}<tr><td>{{ r.name }}</td><td>{{ {customer: 'Client', prospect: 'Prospect', supplier: 'Fournisseur'}[r.type] }}</td><td>{{ r.email ?: '—' }}</td><td>{{ r.city ?: '—' }}</td><td>{{ r.taxId ?: '—' }}</td></tr>{% endfor %}
+</tbody></table></div></div>
+{% if plan.duplicates is not empty or plan.errors is not empty %}
+<div class="card"><div class="card-head"><div><h3 class="card-title">Lignes ignorées</h3></div></div><div class="table-wrap"><table class="table"><tbody>
+{% for d in plan.duplicates %}<tr><td>Ligne {{ d.line }}</td><td>{{ d.name }}</td><td><span class="badge badge-warning">{{ d.reason }}</span></td></tr>{% endfor %}
+{% for e in plan.errors %}<tr><td>Ligne {{ e.line }}</td><td colspan="2"><span class="badge badge-danger">{{ e.message }}</span></td></tr>{% endfor %}
+</tbody></table></div></div>{% endif %}
+{% endif %}
+{% endblock %}

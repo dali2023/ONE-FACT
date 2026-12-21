@@ -190,6 +190,16 @@
                                 <span class="form-hint">Écart maximal entre le prix facturé et le prix commandé.</span>
                             </div>
                             <div class="form-group">
+                                <label class="form-label" for="purchaseAutoApproveBelow">Demandes d’achat — approbation automatique jusqu’à (montant)</label>
+                                <input type="text" inputmode="decimal" id="purchaseAutoApproveBelow" name="purchaseAutoApproveBelow" value="{{ company.purchaseAutoApproveBelow }}" class="form-control">
+                                <span class="form-hint">0 = désactivé. Une demande dont le montant estimé est inférieur ou égal est approuvée dès sa soumission.</span>
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label" for="purchaseBuyerLimit">Demandes d’achat — plafond d’approbation des acheteurs (montant)</label>
+                                <input type="text" inputmode="decimal" id="purchaseBuyerLimit" name="purchaseBuyerLimit" value="{{ company.purchaseBuyerLimit }}" class="form-control">
+                                <span class="form-hint">0 = seule la direction approuve. Au-delà du plafond, la décision revient à la direction.</span>
+                            </div>
+                            <div class="form-group">
                                 <label class="form-label" for="matchQtyTolerance">Rapprochement fournisseur — tolérance de quantité (%)</label>
                                 <input type="text" inputmode="decimal" id="matchQtyTolerance" name="matchQtyTolerance" value="{{ company.matchQtyTolerance }}" class="form-control">
                                 <span class="form-hint">Excédent toléré de quantité facturée par rapport au reçu non facturé.</span>

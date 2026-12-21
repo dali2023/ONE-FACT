@@ -193,8 +193,29 @@ class PurchaseRequestService
         return $req;
     }
 
+    /** La personne peut-elle décider de cette demande (selon son rôle et les seuils de montant) ? */
+    public function canDecide(PurchaseRequest $req, User $user): bool
+    {
+        if ($this->permissions->can($user, 'purchase.approve')) {
+            return true;
+        }
+        $limit = (float) ($req->company?->purchaseBuyerLimit ?? 0);
+
+        return $limit > 0 && $this->permissions->can($user, 'purchase.validate') && $req->getEstimatedTotal() <= $limit + 0.005;
+    }
+
     public function transition(PurchaseRequest $req, string $to, User $user, ?string $note = null): void
     {
+        if (in_array($to, ['approved', 'rejected'], true) && !$this->canDecide($req, $user)) {
+            throw new \DomainException(sprintf('Montant de %s : approbation réservée à la direction (plafond des acheteurs dépassé).', number_format($req->getEstimatedTotal(), 2, ',', ' ')));
+        }
+        $auto = false;
+        if ($to === 'submitted' && $req->status === 'draft') {
+            $below = (float) ($req->company?->purchaseAutoApproveBelow ?? 0);
+            if ($below > 0 && $req->getEstimatedTotal() <= $below + 0.005) {
+                $auto = true;
+            }
+        }
         if (!in_array($to, self::TRANSITIONS[$req->status] ?? [], true)) {
             throw new \DomainException(sprintf('Transition impossible : « %s » → « %s ».', $req->getStatusLabel(), PurchaseRequest::STATUS_LABELS[$to] ?? $to));
         }
@@ -210,8 +231,17 @@ class PurchaseRequestService
             $req->decisionNote = $note ? mb_substr($note, 0, 2000) : null;
         }
         $from = $req->status;
-        $req->status = $to;
+        $req->status = $auto ? 'approved' : $to;
+        if ($auto) {
+            $req->decidedAt = new \DateTimeImmutable();
+            $req->decisionNote = sprintf('Approbation automatique (montant ≤ %s)', number_format((float) $req->company->purchaseAutoApproveBelow, 2, ',', ' '));
+        }
         $this->em->flush();
+        if ($auto) {
+            $this->audit->log('update', 'purchase_request', $req->id, sprintf('Demande d’achat %s approuvée automatiquement (seuil)', $req->reference));
+
+            return;
+        }
         if ($req->company) {
             if ($to === 'submitted') {
                 $this->notifications->notify($req->company, $this->notifications->usersWithRoles($req->company, ['admin', 'direction']), 'task', sprintf('Demande d’achat %s à décider', $req->reference), null, '/achats/demandes/'.$req->id, 'warning', 'pr-pending:'.$req->id, $user);

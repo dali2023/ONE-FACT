@@ -1,0 +1,44 @@
+{% extends 'base.html.twig' %}
+{% import '_macros.html.twig' as ui %}
+
+{% block title %}Offres fournisseurs{% endblock %}
+{% block page_title %}Offres fournisseurs et comparatif{% endblock %}
+{% block page_subtitle %}Saisissez les offres reçues, comparez prix, paliers et délais, puis appliquez la meilleure offre à une demande d’achat.{% endblock %}
+{% block breadcrumb %}<ol class="breadcrumb"><li class="current">Offres fournisseurs</li></ol>{% endblock %}
+
+{% block content %}
+<form method="get" class="mb-2" style="display:flex;gap:8px;align-items:end">
+    <div><label class="form-label">Comparer pour l’article</label><select name="product" class="form-control"><option value="">— tous —</option>{% for p in products %}<option value="{{ p.id }}" {{ product and product.id == p.id ? 'selected' }}>{{ p.name }} ({{ p.sku }})</option>{% endfor %}</select></div>
+    <div><label class="form-label">Quantité</label><input name="qty" value="{{ qty }}" class="form-control" style="max-width:7rem"></div>
+    <button class="btn btn-secondary" type="submit">Comparer</button>
+</form>
+
+{% if product %}
+<div class="card mb-2"><div class="card-head"><div><h3 class="card-title">Comparatif — {{ product.name }} × {{ qty }}</h3></div></div>
+<div class="table-wrap"><table class="table"><thead><tr><th>Fournisseur</th><th class="text-right">Prix unitaire</th><th class="text-right">Total</th><th class="text-right">Écart / meilleure</th><th class="text-right">Délai</th><th>Valable jusqu’au</th></tr></thead><tbody>
+{% for o in ranked %}{% set best = ranked[0].unitPrice %}<tr{{ loop.first ? ' style="background:var(--success-soft, #ecfdf3)"' : '' }}>
+<td>{{ o.supplier.name }}{% if loop.first %} <span class="badge badge-success">Meilleure offre</span>{% endif %}</td><td class="text-right tabular">{{ money(o.unitPrice) }}</td><td class="text-right tabular">{{ money(o.unitPrice * qty) }}</td>
+<td class="text-right tabular">{{ loop.first ? '—' : '+' ~ (((o.unitPrice - best) / best * 100)|round(1)) ~ ' %' }}</td><td class="text-right">{{ o.leadTimeDays }} j</td><td>{{ o.validUntil ? date_fr(o.validUntil) : '—' }}</td></tr>
+{% else %}<tr><td colspan="6" class="text-muted">Aucune offre valide pour cette quantité.</td></tr>{% endfor %}
+</tbody></table></div></div>
+{% endif %}
+
+{% if canManage %}
+<div class="card mb-2"><div class="card-body"><form method="post" style="display:flex;gap:8px;flex-wrap:wrap;align-items:end">{{ ui.csrf() }}
+    <div><label class="form-label">Article</label><select name="product_id" class="form-control">{% for p in products %}<option value="{{ p.id }}" {{ product and product.id == p.id ? 'selected' }}>{{ p.name }} ({{ p.sku }})</option>{% endfor %}</select></div>
+    <div><label class="form-label">Fournisseur</label><select name="supplier_id" class="form-control">{% for s in suppliers %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}</select></div>
+    <div><label class="form-label">Prix unitaire HT</label><input name="unit_price" class="form-control" style="max-width:8rem" required></div>
+    <div><label class="form-label">Qté min.</label><input name="min_quantity" class="form-control" style="max-width:6rem" value="1"></div>
+    <div><label class="form-label">Délai (j)</label><input name="lead_time" class="form-control" style="max-width:5rem" value="0"></div>
+    <div><label class="form-label">Valable jusqu’au</label><input type="date" name="valid_until" class="form-control"></div>
+    <div><label class="form-label">Réf. offre</label><input name="reference" class="form-control" style="max-width:9rem"></div>
+    <button class="btn btn-primary" type="submit">Ajouter l’offre</button></form></div></div>
+{% endif %}
+
+<div class="card"><div class="table-wrap"><table class="table"><thead><tr><th>Article</th><th>Fournisseur</th><th class="text-right">Prix</th><th class="text-right">Qté min.</th><th class="text-right">Délai</th><th>Validité</th><th>Réf.</th>{% if canManage %}<th></th>{% endif %}</tr></thead><tbody>
+{% for o in offers %}<tr><td>{{ o.product.name }}</td><td>{{ o.supplier.name }}</td><td class="text-right tabular">{{ money(o.unitPrice) }}</td><td class="text-right tabular">{{ qty(o.minQuantity) }}</td><td class="text-right">{{ o.leadTimeDays }} j</td>
+<td>{% if o.isValid %}{{ o.validUntil ? date_fr(o.validUntil) : 'sans limite' }}{% else %}<span class="badge badge-muted">expirée</span>{% endif %}</td><td>{{ o.reference ?: '—' }}</td>
+{% if canManage %}<td><form method="post">{{ ui.csrf() }}<input type="hidden" name="delete" value="{{ o.id }}"><button class="btn btn-ghost btn-sm" type="submit">Supprimer</button></form></td>{% endif %}</tr>
+{% else %}<tr><td colspan="8" class="text-muted">Aucune offre.</td></tr>{% endfor %}
+</tbody></table></div></div>
+{% endblock %}

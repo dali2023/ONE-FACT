@@ -133,6 +133,13 @@ class Company
     #[ORM\Column(length: 255, nullable: true)]
     public ?string $smtpPassword = null;
 
+    /** Seuils d'approbation des demandes d'achat (montant estimé) : 0 = désactivé. */
+    #[ORM\Column(type: Types::DECIMAL, precision: 14, scale: 2, options: ['default' => '0.00'])]
+    public string $purchaseAutoApproveBelow = '0.00';
+
+    #[ORM\Column(type: Types::DECIMAL, precision: 14, scale: 2, options: ['default' => '0.00'])]
+    public string $purchaseBuyerLimit = '0.00';
+
     /** Tolérances du rapprochement 3 voies des factures fournisseurs (en %). */
     #[ORM\Column(type: Types::DECIMAL, precision: 5, scale: 2, options: ['default' => '2.00'])]
     public string $matchPriceTolerance = '2.00';

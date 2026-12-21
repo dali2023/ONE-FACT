@@ -57,6 +57,9 @@
                 <form method="post" action="{{ path('app_purchase_request_action', {id: req.id}) }}">{{ ui.csrf() }}<input type="hidden" name="action" value="convert"><button type="submit" class="btn btn-primary btn-block"><i data-lucide="shopping-bag"></i>Convertir en commande(s) fournisseur(s)</button></form>
             {% endif %}
             {% if req.status in ['draft', 'submitted', 'approved'] and canManage %}
+                <form method="post" action="{{ path('app_purchase_request_action', {id: req.id}) }}">{{ ui.csrf() }}<input type="hidden" name="action" value="apply_offers"><button type="submit" class="btn btn-secondary btn-block"><i data-lucide="scale"></i>Appliquer la meilleure offre</button></form>
+            {% endif %}
+            {% if req.status in ['draft', 'submitted', 'approved'] and canManage %}
                 <form method="post" action="{{ path('app_purchase_request_action', {id: req.id}) }}" onsubmit="return confirm('Annuler cette demande ?')">{{ ui.csrf() }}<input type="hidden" name="action" value="cancel"><button type="submit" class="btn btn-secondary btn-block">Annuler la demande</button></form>
             {% endif %}
         </div>

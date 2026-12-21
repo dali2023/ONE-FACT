@@ -32,6 +32,10 @@ class StockTransferLine
     #[ORM\Column(type: Types::DECIMAL, precision: 14, scale: 3, options: ['default' => '0.000'])]
     public string $quantityReceived = '0.000';
 
+    /** Stock source réservé dès la validation du transfert. */
+    #[ORM\Column(type: Types::DECIMAL, precision: 14, scale: 3, options: ['default' => '0.000'])]
+    public string $reservedQuantity = '0.000';
+
     /** Écart constaté à la clôture (expédié − reçu). */
     #[ORM\Column(type: Types::DECIMAL, precision: 14, scale: 3, options: ['default' => '0.000'])]
     public string $quantityLost = '0.000';

@@ -6,6 +6,7 @@
 {% block page_subtitle %}Pilotez votre portefeuille : coordonnées, encours, chiffre d’affaires et historique commercial de chaque tiers.{% endblock %}
 
 {% block page_actions %}
+    {% if can('thirdparty.manage') %}<a href="{{ path('app_thirdparty_import') }}" class="btn btn-secondary"><i data-lucide="upload"></i>Importer</a>{% endif %}
     {% if can('thirdparty.manage') %}
         <div class="dropdown" data-dropdown>
             <button type="button" class="btn btn-primary dropdown-toggle" data-dropdown-toggle><i data-lucide="plus"></i>Nouveau tiers <i data-lucide="chevron-down"></i></button>

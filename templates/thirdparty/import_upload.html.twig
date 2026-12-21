@@ -1,0 +1,19 @@
+{% extends 'base.html.twig' %}
+{% import '_macros.html.twig' as ui %}
+
+{% block title %}Import de tiers{% endblock %}
+{% block page_title %}Importer des tiers{% endblock %}
+{% block page_subtitle %}Clients, prospects et fournisseurs depuis Excel ou CSV ; les doublons (N° TVA, e-mail ou raison sociale) sont détectés.{% endblock %}
+{% block breadcrumb %}<ol class="breadcrumb"><li><a href="{{ path('app_thirdparties') }}">Tiers</a></li><li class="current">Import</li></ol>{% endblock %}
+{% block page_actions %}<a href="{{ path('app_thirdparty_import_template') }}" class="btn btn-secondary"><i data-lucide="download"></i>Modèle CSV</a>{% endblock %}
+
+{% block content %}
+    {% if error %}<div class="alert alert-danger"><i data-lucide="alert-circle"></i><div>{{ error }}</div></div>{% endif %}
+    <div class="card"><div class="card-body">
+        <form method="post" enctype="multipart/form-data" style="display:flex;gap:8px;align-items:end">{{ ui.csrf() }}
+            <div><label class="form-label">Fichier (.xlsx, .csv)</label><input type="file" name="file" class="form-control" required></div>
+            <button class="btn btn-primary" type="submit"><i data-lucide="upload"></i>Charger</button>
+        </form>
+        <p class="text-muted" style="margin-top:12px">Colonnes reconnues : {% for k, f in fields %}{{ f[0] }}{% if not loop.last %}, {% endif %}{% endfor %}.</p>
+    </div></div>
+{% endblock %}

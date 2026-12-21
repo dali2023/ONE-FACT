@@ -92,9 +92,48 @@ class StockTransferService
             $transfer->validatedBy = $user;
         }
         $from = $transfer->status;
+        if ($to === 'validated') {
+            $this->reserveSource($transfer);
+        } elseif ($to === 'cancelled' || $to === 'draft') {
+            $this->releaseSource($transfer);
+        }
         $transfer->status = $to;
         $this->em->flush();
         $this->audit->log('update', 'stock_transfer', $transfer->id, sprintf('Transfert %s : %s → %s', $transfer->reference, StockTransfer::STATUS_LABELS[$from], $transfer->getStatusLabel()));
+    }
+
+    /** Réserve le stock du dépôt source à la validation : tout ou rien. */
+    private function reserveSource(StockTransfer $transfer): void
+    {
+        $done = [];
+        foreach ($transfer->lines as $line) {
+            if (!$line->product->isStockable()) {
+                continue;
+            }
+            $q = (float) $line->quantity;
+            $got = $this->stock->reserve($line->product, $transfer->fromWarehouse, $q, $line->variant);
+            if ($got > 0.0005) {
+                $line->reservedQuantity = number_format($got, 3, '.', '');
+                $done[] = $line;
+            }
+            if ($got + 0.0005 < $q) {
+                foreach ($done as $l) {
+                    $this->stock->releaseReservation($l->product, $transfer->fromWarehouse, (float) $l->reservedQuantity, $l->variant);
+                    $l->reservedQuantity = '0.000';
+                }
+                throw new \DomainException(sprintf('Stock source insuffisant pour « %s » : %.2f réservable(s), %.2f demandé(s).', $line->getLabel(), $got, $q));
+            }
+        }
+    }
+
+    private function releaseSource(StockTransfer $transfer): void
+    {
+        foreach ($transfer->lines as $line) {
+            if ((float) $line->reservedQuantity > 0.0005) {
+                $this->stock->releaseReservation($line->product, $transfer->fromWarehouse, (float) $line->reservedQuantity, $line->variant);
+                $line->reservedQuantity = '0.000';
+            }
+        }
     }
 
     /**
@@ -115,6 +154,10 @@ class StockTransferService
                     throw new \DomainException(sprintf('Quantité expédiée invalide pour « %s » (maximum %s).', $line->getLabel(), $line->quantity));
                 }
                 if ($qty <= 0.0005) {
+                    if ((float) $line->reservedQuantity > 0.0005) {
+                        $this->stock->releaseReservation($line->product, $transfer->fromWarehouse, (float) $line->reservedQuantity, $line->variant);
+                        $line->reservedQuantity = '0.000';
+                    }
                     continue;
                 }
                 $product = $line->product;
@@ -136,7 +179,8 @@ class StockTransferService
                         throw new \DomainException(sprintf('Lots insuffisants pour expédier « %s ».', $line->getLabel()));
                     }
                 }
-                $this->stock->move($product, $transfer->fromWarehouse, -$qty, 'transfer_out', $transfer->reference, 'Expédition vers '.$transfer->toWarehouse->name, $user, $transfer->company, $product->getValuationCost(), 'stock_transfer', $transfer->id, 0.0, $line->variant);
+                $this->stock->move($product, $transfer->fromWarehouse, -$qty, 'transfer_out', $transfer->reference, 'Expédition vers '.$transfer->toWarehouse->name, $user, $transfer->company, $product->getValuationCost(), 'stock_transfer', $transfer->id, (float) $line->reservedQuantity, $line->variant);
+                $line->reservedQuantity = '0.000';
                 $line->quantityShipped = number_format($qty, 3, '.', '');
                 $line->shippedLots = $lots;
                 $total += $qty;

@@ -25,6 +25,7 @@ class PurchaseRequestController extends BaseController
         AccessService $access,
         AuditService $audit,
         private readonly PurchaseRequestService $requests,
+        private readonly \App\Service\SupplierOfferService $offers,
     ) {
         parent::__construct($em, $permissions, $access, $audit);
     }
@@ -172,7 +173,7 @@ class PurchaseRequestController extends BaseController
             'req' => $this->find($id),
             'suppliers' => $this->suppliers(),
             'canManage' => $this->permissions->can($user, 'purchase.manage'),
-            'canDecide' => $this->permissions->can($user, 'purchase.approve'),
+            'canDecide' => $this->requests->canDecide($req = $this->find($id), $user),
             'canOverride' => $this->permissions->canOverrideControls($user),
             'userId' => $user->id,
         ], 'purchase_requests');
@@ -187,7 +188,7 @@ class PurchaseRequestController extends BaseController
         $action = (string) $request->request->get('action', '');
         try {
             if (in_array($action, ['approve', 'reject'], true)) {
-                $this->denyPerm('purchase.approve');
+                $this->denyPerm('purchase.view');
             } else {
                 $this->denyPerm('purchase.manage');
             }
@@ -229,6 +230,10 @@ class PurchaseRequestController extends BaseController
                     $this->em->flush();
                     $this->audit->log('update', 'purchase_request', $req->id, sprintf('Fournisseurs mis à jour sur %s', $req->reference));
                     $this->addFlash('success', 'Fournisseurs enregistrés.');
+                    break;
+                case 'apply_offers':
+                    $n = $this->offers->applyBest($req);
+                    $this->addFlash($n ? 'success' : 'warning', $n ? sprintf('Meilleure offre appliquée sur %d ligne(s).', $n) : 'Aucune offre valide pour ces articles.');
                     break;
                 case 'convert':
                     $orders = $this->requests->convert($req, $user);
