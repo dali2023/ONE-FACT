@@ -1,0 +1,40 @@
+{% extends 'base.html.twig' %}
+{% import '_macros.html.twig' as ui %}
+
+{% block title %}Nouvelle demande d’achat{% endblock %}
+{% block page_title %}Nouvelle demande d’achat{% endblock %}
+{% block page_subtitle %}Exprimez un besoin : il sera soumis à approbation puis converti en commande fournisseur.{% endblock %}
+
+{% block breadcrumb %}
+    <ol class="breadcrumb"><li><a href="{{ path('app_purchase_requests') }}">Demandes d’achat</a></li><li class="current">Nouvelle</li></ol>
+{% endblock %}
+
+{% block content %}
+    <form method="post" action="{{ path('app_purchase_request_new') }}" class="card" novalidate>
+        {{ ui.csrf() }}
+        <div class="card-body">
+            {% if error %}<div class="alert alert-danger"><i data-lucide="alert-circle"></i><div>{{ error }}</div></div>{% endif %}
+            <div class="form-grid">
+                <div class="form-group"><label class="form-label" for="warehouse_id">Dépôt de livraison</label>
+                    <select id="warehouse_id" name="warehouse_id" class="form-select">{% for w in warehouses %}<option value="{{ w.id }}">{{ w.name }}</option>{% endfor %}</select></div>
+                <div class="form-group"><label class="form-label" for="needed_by">Besoin pour le</label><input type="date" id="needed_by" name="needed_by" class="form-control"></div>
+                <div class="form-group span-2"><label class="form-label" for="reason">Motif / justification</label><input type="text" id="reason" name="reason" class="form-control" maxlength="255"></div>
+            </div>
+            <h4 class="section-title mt-2">Articles demandés</h4>
+            <div id="lines">
+                {% for i in 1..3 %}
+                <div class="form-grid line-row" style="grid-template-columns:3fr 1fr 2fr">
+                    <select name="product[]" class="form-select"><option value="">Sélectionnez un article…</option>{% for p in products %}<option value="{{ p.id }}">{{ p.sku }} — {{ p.name }}</option>{% endfor %}</select>
+                    <input type="text" inputmode="decimal" name="qty[]" class="form-control" placeholder="Quantité">
+                    <select name="supplier[]" class="form-select"><option value="">Fournisseur (par défaut de l’article)</option>{% for s in suppliers %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}</select>
+                </div>
+                {% endfor %}
+            </div>
+            <button type="button" class="btn btn-secondary btn-sm mt-2" onclick="var r=document.querySelector('#lines .line-row').cloneNode(true);r.querySelectorAll('select,input').forEach(function(e){e.value=''});document.getElementById('lines').appendChild(r);"><i data-lucide="plus"></i>Ajouter une ligne</button>
+        </div>
+        <div class="card-foot">
+            <button type="submit" name="submit" value="draft" class="btn btn-secondary"><i data-lucide="save"></i>Enregistrer en brouillon</button>
+            <button type="submit" name="submit" value="submit" class="btn btn-primary"><i data-lucide="send"></i>Enregistrer et soumettre</button>
+        </div>
+    </form>
+{% endblock %}

@@ -1,0 +1,56 @@
+{% extends 'base.html.twig' %}
+{% import '_macros.html.twig' as ui %}
+
+{% block title %}Réapprovisionnement{% endblock %}
+{% block page_title %}Réapprovisionnement{% endblock %}
+{% block page_subtitle %}Articles dont la position (disponible + commandes fournisseurs ouvertes + demandes en cours) est sous le stock minimum. Quantité suggérée = stock cible − position, arrondie au multiple de commande.{% endblock %}
+
+{% block breadcrumb %}
+    <ol class="breadcrumb"><li><a href="{{ path('app_purchase_requests') }}">Achats</a></li><li class="current">Réapprovisionnement</li></ol>
+{% endblock %}
+
+{% block content %}
+    {% if rows is empty %}
+        <div class="card"><div class="card-body">{{ ui.empty('check-circle-2', 'Aucun besoin de réapprovisionnement', 'Tous les articles dotés d’un stock minimum sont au-dessus de leur seuil (en tenant compte des commandes en cours).') }}</div></div>
+    {% else %}
+    <form method="post" action="{{ path('app_replenishment') }}" class="card" novalidate>
+        {{ ui.csrf() }}
+        <div class="card-head"><h3 class="card-title"><i data-lucide="refresh-cw"></i>{{ rows|length }} article(s) à réapprovisionner</h3></div>
+        <div class="table-wrap"><table class="table">
+            <thead><tr><th></th><th>Article</th><th>Fournisseur</th><th class="text-right">Disponible</th><th class="text-right">En commande</th><th class="text-right">Min.</th><th class="text-right">Cible</th><th class="text-right">À commander</th><th class="text-right">Coût est.</th><th class="text-right">Délai</th></tr></thead>
+            <tbody>
+            {% set current = '__' %}
+            {% for r in rows %}
+                {% set sname = r.supplier ? r.supplier.name : 'Fournisseur non défini' %}
+                {% if sname != current %}
+                    {% set current = sname %}
+                    <tr class="table-group"><td colspan="10"><strong>{{ sname }}</strong></td></tr>
+                {% endif %}
+                <tr>
+                    <td><input type="checkbox" name="p[{{ r.product.id }}][pick]" value="1"{{ r.supplier and canManage ? ' checked' }}{{ canManage ? '' : ' disabled' }}></td>
+                    <td><strong>{{ r.product.name }}</strong><br><small class="text-muted">{{ r.product.sku }}</small></td>
+                    <td><select name="p[{{ r.product.id }}][supplier]" class="form-select form-select-sm"><option value="">—</option>{% for s in suppliers %}<option value="{{ s.id }}"{{ r.supplier and r.supplier.id == s.id ? ' selected' }}>{{ s.name }}</option>{% endfor %}</select></td>
+                    <td class="text-right tabular{{ r.available <= 0 ? ' text-danger' }}">{{ qty(r.available) }}</td>
+                    <td class="text-right tabular">{{ qty(r.incoming) }}</td>
+                    <td class="text-right tabular">{{ qty(r.min) }}</td>
+                    <td class="text-right tabular">{{ qty(r.target) }}</td>
+                    <td style="width:7rem"><input type="text" inputmode="decimal" name="p[{{ r.product.id }}][qty]" value="{{ r.suggested }}" class="form-control form-control-sm text-right"></td>
+                    <td class="text-right tabular">{{ money(r.suggested * r.cost) }}</td>
+                    <td class="text-right">{{ r.leadTime > 0 ? r.leadTime ~ ' j' : '—' }}</td>
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table></div>
+        {% if canManage %}
+        <div class="card-foot">
+            <div class="form-grid" style="width:100%">
+                <div class="form-group"><label class="form-label" for="warehouse_id">Dépôt de livraison</label>
+                    <select id="warehouse_id" name="warehouse_id" class="form-select">{% for w in warehouses %}<option value="{{ w.id }}">{{ w.name }}</option>{% endfor %}</select></div>
+                <div class="form-group"><label class="form-label" for="lead_days">Besoin sous (jours)</label><input type="number" id="lead_days" name="lead_days" min="0" max="365" class="form-control" value="{{ max(rows|map(r => r.leadTime)|merge([0])) }}"></div>
+                <div class="form-group" style="align-self:end"><button type="submit" class="btn btn-primary"><i data-lucide="clipboard-pen"></i>Créer la demande d’achat avec la sélection</button></div>
+            </div>
+        </div>
+        {% endif %}
+    </form>
+    {% endif %}
+{% endblock %}

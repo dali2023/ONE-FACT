@@ -1,0 +1,64 @@
+{% extends 'base.html.twig' %}
+{% import '_macros.html.twig' as ui %}
+
+{% block title %}{{ req.reference }}{% endblock %}
+{% block page_title %}{{ req.reference }} <small class="text-muted">· {{ constant('App\\Entity\\PurchaseRequest::SOURCES')[req.source] ?? req.source }}</small>{% endblock %}
+{% block page_subtitle %}{{ req.reason ?: 'Demande d’achat' }}{% if req.neededBy %} · besoin pour le {{ date_fr(req.neededBy) }}{% endif %}{% endblock %}
+
+{% block breadcrumb %}
+    <ol class="breadcrumb"><li><a href="{{ path('app_purchase_requests') }}">Demandes d’achat</a></li><li class="current">{{ req.reference }}</li></ol>
+{% endblock %}
+
+{% block page_actions %}<span class="badge badge-{{ req.getStatusBadge() }} badge-lg">{{ req.getStatusLabel() }}</span>{% endblock %}
+
+{% block content %}
+    {% set editable = req.status in ['draft', 'submitted', 'approved'] and canManage %}
+    <div class="grid grid-2-1">
+        <form method="post" action="{{ path('app_purchase_request_action', {id: req.id}) }}" class="card">
+            {{ ui.csrf() }}<input type="hidden" name="action" value="suppliers">
+            <div class="card-head"><h3 class="card-title"><i data-lucide="list"></i>Lignes</h3></div>
+            <div class="table-wrap"><table class="table">
+                <thead><tr><th>Article</th><th>Fournisseur</th><th class="text-right">Quantité</th><th class="text-right">Coût unit.</th><th class="text-right">Total</th><th>Commande</th></tr></thead>
+                <tbody>
+                {% for l in req.lines %}
+                    <tr>
+                        <td><strong>{{ l.label }}</strong><br><small class="text-muted">{{ l.product.sku }}</small></td>
+                        <td>{% if editable and not l.purchaseOrder %}<select name="sup[{{ l.id }}]" class="form-select form-select-sm"><option value="">— à définir —</option>{% for s in suppliers %}<option value="{{ s.id }}"{{ l.supplier and l.supplier.id == s.id ? ' selected' }}>{{ s.name }}</option>{% endfor %}</select>{% else %}{{ l.supplier ? l.supplier.name : '—' }}{% endif %}</td>
+                        <td class="text-right tabular">{{ qty(l.quantity) }}</td>
+                        <td class="text-right tabular">{{ money(l.estimatedCost) }}</td>
+                        <td class="text-right tabular">{{ money(l.quantity * l.estimatedCost) }}</td>
+                        <td>{% if l.purchaseOrder %}<a href="{{ path('app_document_show', {id: l.purchaseOrder.id}) }}">{{ l.purchaseOrder.number }}</a>{% else %}—{% endif %}</td>
+                    </tr>
+                {% endfor %}
+                </tbody>
+                <tfoot><tr><td colspan="4" class="text-right"><strong>Total estimé</strong></td><td class="text-right tabular"><strong>{{ money(req.getEstimatedTotal()) }}</strong></td><td></td></tr></tfoot>
+            </table></div>
+            {% if editable %}<div class="card-foot"><button type="submit" class="btn btn-secondary btn-sm"><i data-lucide="save"></i>Enregistrer les fournisseurs</button></div>{% endif %}
+        </form>
+        <div class="stack">
+            <div class="card"><div class="card-body"><dl class="meta-list">
+                <dt>Demandeur</dt><dd>{{ req.requestedBy ? req.requestedBy.name : '—' }} · {{ date_fr(req.createdAt) }}</dd>
+                <dt>Dépôt</dt><dd>{{ req.warehouse ? req.warehouse.name : '—' }}</dd>
+                {% if req.decidedBy %}<dt>Décision</dt><dd>{{ req.decidedBy.name }} · {{ date_fr(req.decidedAt) }}{% if req.decisionNote %}<br><em>{{ req.decisionNote }}</em>{% endif %}</dd>{% endif %}
+                {% if req.getOrders() %}<dt>Commandes</dt><dd>{% for o in req.getOrders() %}<a href="{{ path('app_document_show', {id: o.id}) }}">{{ o.number }}</a>{{ not loop.last ? ', ' }}{% endfor %}</dd>{% endif %}
+            </dl></div></div>
+            {% set self = req.requestedBy and req.requestedBy.id == userId and not canOverride %}
+            {% if req.status == 'draft' and canManage %}
+                <form method="post" action="{{ path('app_purchase_request_action', {id: req.id}) }}">{{ ui.csrf() }}<input type="hidden" name="action" value="submit"><button type="submit" class="btn btn-primary btn-block"><i data-lucide="send"></i>Soumettre pour approbation</button></form>
+            {% elseif req.status == 'submitted' and canDecide %}
+                <form method="post" action="{{ path('app_purchase_request_action', {id: req.id}) }}" class="card"><div class="card-body">
+                    {{ ui.csrf() }}
+                    <div class="form-group"><label class="form-label" for="note">Commentaire (obligatoire pour un refus)</label><input type="text" id="note" name="note" class="form-control" maxlength="500"></div>
+                    {% if self %}<div class="note-box mb-1">Séparation des tâches : un autre utilisateur doit décider.</div>{% endif %}
+                    <button type="submit" name="action" value="approve" class="btn btn-primary"><i data-lucide="check"></i>Approuver</button>
+                    <button type="submit" name="action" value="reject" class="btn btn-danger"><i data-lucide="x"></i>Refuser</button>
+                </div></form>
+            {% elseif req.status == 'approved' and canManage %}
+                <form method="post" action="{{ path('app_purchase_request_action', {id: req.id}) }}">{{ ui.csrf() }}<input type="hidden" name="action" value="convert"><button type="submit" class="btn btn-primary btn-block"><i data-lucide="shopping-bag"></i>Convertir en commande(s) fournisseur(s)</button></form>
+            {% endif %}
+            {% if req.status in ['draft', 'submitted', 'approved'] and canManage %}
+                <form method="post" action="{{ path('app_purchase_request_action', {id: req.id}) }}" onsubmit="return confirm('Annuler cette demande ?')">{{ ui.csrf() }}<input type="hidden" name="action" value="cancel"><button type="submit" class="btn btn-secondary btn-block">Annuler la demande</button></form>
+            {% endif %}
+        </div>
+    </div>
+{% endblock %}

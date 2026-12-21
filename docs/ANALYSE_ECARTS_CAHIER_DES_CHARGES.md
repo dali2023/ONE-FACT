@@ -41,8 +41,8 @@ Légende : ✅ traité · 🟡 partiel · ❌ non traité
 ### Ventes / achats
 9. **Pro forma**, **facture d'acompte**, **facture périodique par contrat**, **bon de préparation** et **reçu/quittance** (§6.1). ~~Bon de retour~~ — **traité le 21/12/2026** (voir 10).
 10. ~~**Retours détaillés (§6.5)**~~ — **traité le 21/12/2026** : bon de retour client (livraison / facture d’origine, quantités plafonnées au reliquat) et fournisseur (réception d’origine), motif, état du produit, destination (remise en stock, quarantaine, rebut), lot, validation avec séparation des tâches, avoir brouillon généré, mouvements de stock tracés (`/retours`, migration `Version20261221150000`). Reste : retour sans document d’origine, avoir fournisseur automatique, motifs paramétrables, échange standard, frais de reprise/remise en état.
-11. **Demande d'achat, consultation / comparaison d'offres (§7.1-7.2)**.
-12. **Moteur de réapprovisionnement (§7.5)** : propositions par article/dépôt, stock max/sécurité, délais, MOQ, colisage, regroupement fournisseur.
+11. **Demande d'achat** — ~~traitée le 21/12/2026~~ (brouillon → soumise → approuvée / refusée → convertie en commandes fournisseurs, une par fournisseur, séparation des tâches, permission `purchase.approve`, `/achats/demandes`). Reste : consultation / comparaison d’offres fournisseurs (§7.2), seuils d’approbation par montant.
+12. ~~**Moteur de réapprovisionnement (§7.5)**~~ — **traité le 21/12/2026** (`/achats/reapprovisionnement`) : position = disponible + commandes fournisseurs ouvertes + demandes en cours, stock cible, multiple/MOQ, délai fournisseur, regroupement par fournisseur, création de la demande d’achat en un clic ; migration `Version20261221160000`. Reste : seuils par dépôt, stock de sécurité dynamique (consommation moyenne), colisage multi-niveaux, prévisions, MOQ par fournisseur.
 13. **Facture fournisseur et rapprochement 3 voies commande/réception/facture (§7.4)**.
 14. **Multi-fournisseurs par article** (réf. fournisseur, prix d'achat, délai, MOQ, fournisseur privilégié — §4.2).
 15. **Lignes de substitution/équivalence, articles gratuits tracés, frais de transport/annexes dédiés (§6.3)**.

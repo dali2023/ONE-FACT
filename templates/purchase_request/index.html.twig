@@ -1,0 +1,46 @@
+{% extends 'base.html.twig' %}
+{% import '_macros.html.twig' as ui %}
+
+{% block title %}Demandes d’achat{% endblock %}
+{% block page_title %}Demandes d’achat{% endblock %}
+{% block page_subtitle %}Besoin interne ou réapprovisionnement : soumission, approbation puis conversion en commandes fournisseurs (une par fournisseur).{% endblock %}
+
+{% block breadcrumb %}
+    <ol class="breadcrumb"><li><a href="{{ path('app_purchase_requests') }}">Achats</a></li><li class="current">Demandes d’achat</li></ol>
+{% endblock %}
+
+{% block page_actions %}
+    {% if canManage %}
+        <a href="{{ path('app_replenishment') }}" class="btn btn-secondary"><i data-lucide="refresh-cw"></i>Réapprovisionnement</a>
+        <a href="{{ path('app_purchase_request_new') }}" class="btn btn-primary"><i data-lucide="plus"></i>Nouvelle demande</a>
+    {% endif %}
+{% endblock %}
+
+{% block content %}
+    <div class="tabs mb-2">
+        <a href="{{ path('app_purchase_requests') }}" class="btn btn-sm {{ status == '' ? 'btn-primary' : 'btn-secondary' }}">Toutes</a>
+        {% for key, label in statuses %}<a href="{{ path('app_purchase_requests', {status: key}) }}" class="btn btn-sm {{ status == key ? 'btn-primary' : 'btn-secondary' }}">{{ label }}</a>{% endfor %}
+    </div>
+    <div class="card">
+        {% if rows is empty %}
+            <div class="card-body"><div class="note-box">Aucune demande d’achat.</div></div>
+        {% else %}
+            <div class="table-wrap"><table class="table">
+                <thead><tr><th>Référence</th><th>Origine</th><th>Demandeur</th><th class="text-right">Lignes</th><th class="text-right">Montant estimé</th><th>Besoin</th><th>Statut</th></tr></thead>
+                <tbody>
+                {% for r in rows %}
+                    <tr>
+                        <td><a href="{{ path('app_purchase_request_show', {id: r.id}) }}" class="text-primary font-semibold">{{ r.reference }}</a></td>
+                        <td>{{ constant('App\\Entity\\PurchaseRequest::SOURCES')[r.source] ?? r.source }}</td>
+                        <td>{{ r.requestedBy ? r.requestedBy.name : '—' }}</td>
+                        <td class="text-right">{{ r.lines|length }}</td>
+                        <td class="text-right tabular">{{ money(r.getEstimatedTotal()) }}</td>
+                        <td>{{ r.neededBy ? date_fr(r.neededBy) : '—' }}</td>
+                        <td><span class="badge badge-{{ r.getStatusBadge() }}">{{ r.getStatusLabel() }}</span></td>
+                    </tr>
+                {% endfor %}
+                </tbody>
+            </table></div>
+        {% endif %}
+    </div>
+{% endblock %}

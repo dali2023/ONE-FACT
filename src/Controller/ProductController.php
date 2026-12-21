@@ -381,6 +381,9 @@ class ProductController extends BaseController
             'salePrice' => $p->salePrice,
             'taxRate' => $p->taxRate,
             'minStock' => $p->minStock,
+            'maxStock' => $p->maxStock,
+            'orderMultiple' => $p->orderMultiple,
+            'leadTimeDays' => (string) $p->leadTimeDays,
             'supplierId' => $p->supplierId,
             'active' => $p->active,
             'description' => $p->description ?? '',
@@ -408,6 +411,9 @@ class ProductController extends BaseController
             'salePrice' => trim((string) $request->request->get('salePrice', '0')),
             'taxRate' => trim((string) $request->request->get('taxRate', '20')),
             'minStock' => trim((string) $request->request->get('minStock', '0')),
+            'maxStock' => trim((string) $request->request->get('maxStock', '0')) ?: '0',
+            'orderMultiple' => trim((string) $request->request->get('orderMultiple', '0')) ?: '0',
+            'leadTimeDays' => trim((string) $request->request->get('leadTimeDays', '0')) ?: '0',
             'supplierId' => $request->request->get('supplierId') ?: null,
             'active' => $request->request->getBoolean('active'),
             'description' => trim((string) $request->request->get('description', '')),
@@ -452,6 +458,17 @@ class ProductController extends BaseController
         if (!is_numeric($form['minStock']) || (float) $form['minStock'] < 0) {
             $errors['minStock'] = 'Le seuil minimum doit être un nombre positif.';
         }
+        foreach (['maxStock' => 'Le stock cible', 'orderMultiple' => 'Le multiple de commande'] as $k => $label) {
+            if (!is_numeric($form[$k]) || (float) $form[$k] < 0) {
+                $errors[$k] = $label.' doit être un nombre positif.';
+            }
+        }
+        if (!ctype_digit((string) $form['leadTimeDays']) || (int) $form['leadTimeDays'] > 365) {
+            $errors['leadTimeDays'] = 'Le délai doit être un nombre de jours entre 0 et 365.';
+        }
+        if (!isset($errors['maxStock']) && (float) $form['maxStock'] > 0 && (float) $form['maxStock'] < (float) $form['minStock']) {
+            $errors['maxStock'] = 'Le stock cible doit être supérieur ou égal au stock minimum.';
+        }
         if ($form['supplierId']) {
             $supplier = $this->em->getRepository(ThirdParty::class)->find((int) $form['supplierId']);
             if (!$supplier || $supplier->company?->id !== $company->id || $supplier->type !== 'supplier') {
@@ -480,6 +497,9 @@ class ProductController extends BaseController
         $product->salePrice = number_format((float) $form['salePrice'], 3, '.', '');
         $product->taxRate = number_format((float) $form['taxRate'], 2, '.', '');
         $product->minStock = number_format((float) $form['minStock'], 3, '.', '');
+        $product->maxStock = number_format((float) $form['maxStock'], 3, '.', '');
+        $product->orderMultiple = number_format((float) $form['orderMultiple'], 3, '.', '');
+        $product->leadTimeDays = (int) $form['leadTimeDays'];
         $product->supplierId = $form['supplierId'] ? (int) $form['supplierId'] : null;
         $product->active = (bool) $form['active'];
         $product->description = $form['description'] ?: null;

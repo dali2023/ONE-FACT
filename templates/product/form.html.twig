@@ -175,6 +175,24 @@
                             <span class="form-hint">Une alerte est levée dès que le disponible (tous dépôts) est inférieur ou égal à ce seuil. Sans effet sur les services.</span>
                             {{ ui.error('minStock', errors) }}
                         </div>
+                        <div class="form-group">
+                            <label class="form-label" for="maxStock">Stock cible (réapprovisionnement)</label>
+                            <input type="text" inputmode="decimal" id="maxStock" name="maxStock" value="{{ form.maxStock }}" class="form-control{{ errors.maxStock is defined ? ' is-invalid' }}" placeholder="0">
+                            <span class="form-hint">Niveau à atteindre lors d’un réapprovisionnement. 0 = deux fois le stock minimum.</span>
+                            {{ ui.error('maxStock', errors) }}
+                        </div>
+                        <div class="form-grid">
+                            <div class="form-group">
+                                <label class="form-label" for="orderMultiple">Multiple / quantité min. de commande</label>
+                                <input type="text" inputmode="decimal" id="orderMultiple" name="orderMultiple" value="{{ form.orderMultiple }}" class="form-control{{ errors.orderMultiple is defined ? ' is-invalid' }}" placeholder="0">
+                                {{ ui.error('orderMultiple', errors) }}
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label" for="leadTimeDays">Délai fournisseur (jours)</label>
+                                <input type="text" inputmode="numeric" id="leadTimeDays" name="leadTimeDays" value="{{ form.leadTimeDays }}" class="form-control{{ errors.leadTimeDays is defined ? ' is-invalid' }}" placeholder="0">
+                                {{ ui.error('leadTimeDays', errors) }}
+                            </div>
+                        </div>
                         {% if not isNew %}
                             <div class="note-box mt-2">La quantité en stock ne se modifie pas ici : utilisez les <strong>transferts</strong> ou l’<strong>ajustement d’inventaire</strong> pour garantir la traçabilité des mouvements.</div>
                         {% endif %}

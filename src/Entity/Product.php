@@ -67,6 +67,18 @@ class Product
     #[ORM\Column(type: Types::DECIMAL, precision: 14, scale: 3)]
     public string $minStock = '0.000';
 
+    /** Niveau cible de réapprovisionnement (0 = non défini : 2 × seuil minimum). */
+    #[ORM\Column(type: Types::DECIMAL, precision: 14, scale: 3, options: ['default' => '0.000'])]
+    public string $maxStock = '0.000';
+
+    /** Quantité minimale / multiple de commande fournisseur (0 = aucun). */
+    #[ORM\Column(type: Types::DECIMAL, precision: 14, scale: 3, options: ['default' => '0.000'])]
+    public string $orderMultiple = '0.000';
+
+    /** Délai d'approvisionnement fournisseur en jours. */
+    #[ORM\Column(options: ['default' => 0])]
+    public int $leadTimeDays = 0;
+
     #[ORM\Column(length: 80, nullable: true)]
     public ?string $barcode = null;
 
