@@ -54,8 +54,11 @@
         {% if 'mtype' in def.filters %}<label class="form-group" style="margin:0"><span class="form-label">Type de mouvement</span>
             <select name="mtype" class="form-select"><option value="">Tous</option>{% for k, v in moveTypes %}<option value="{{ k }}"{{ f.mtype == k ? ' selected' }}>{{ v }}</option>{% endfor %}</select></label>{% endif %}
         <button class="btn btn-primary" type="submit"><i data-lucide="filter"></i>Appliquer</button>
-        {% if canExport %}<a class="btn btn-secondary" href="{{ path('app_report_center_export', app.request.query.all|merge({key: key})) }}"><i data-lucide="download"></i>Export CSV</a>{% endif %}
+        {% if canExport %}<a class="btn btn-secondary" href="{{ path('app_report_center_export', app.request.query.all|merge({key: key})) }}"><i data-lucide="download"></i>Export CSV</a>
+            <a class="btn btn-secondary" target="_blank" href="{{ path('app_report_center_pdf', app.request.query.all|merge({key: key})) }}"><i data-lucide="file-text"></i>Export PDF</a>{% endif %}
     </div></form>
+
+    {% if chart %}<div class="card chart-card mb-2"><div class="card-header"><h3 class="card-title">{{ chart.title }} — {{ def.groups[f.group] }}</h3></div><div class="card-body"><div class="chart-box"><canvas id="chartCenter"></canvas></div></div></div>{% endif %}
 
     <div class="card"><div class="table-wrap"><table class="table">
         <thead><tr>{% for c in result.columns %}<th{{ c[1] != 'text' ? ' class="num"' }}>{{ c[0] }}</th>{% endfor %}</tr></thead>
@@ -66,4 +69,8 @@
         {% if result.totals and result.rows %}<tfoot><tr style="font-weight:700">{% for v in result.totals %}{% set t = result.columns[loop.index0][1] %}<td{{ t != 'text' ? ' class="num"' }}>{{ _self.cell(v, t) }}</td>{% endfor %}</tr></tfoot>{% endif %}
     </table></div></div>
     {% if result.note %}<p class="text-sm text-muted" style="margin-top:8px">{{ result.note }}</p>{% endif %}
+{% endblock %}
+
+{% block scripts %}
+    {% if chart %}<script type="application/json" id="centerChartData">{{ chart|json_encode|raw }}</script>{% endif %}
 {% endblock %}

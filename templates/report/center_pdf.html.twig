@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8">
+<style>
+ body{font-family:'DejaVu Sans',sans-serif;font-size:9px;color:#1a2233}
+ h1{font-size:15px;margin:0 0 2px} .meta{color:#667;margin-bottom:10px}
+ table{width:100%;border-collapse:collapse} th{background:#e8eeff;text-align:left;padding:4px 5px;border-bottom:1px solid #b9c6ee}
+ td{padding:3px 5px;border-bottom:1px solid #e3e7f0} .r{text-align:right} tfoot td{font-weight:bold;border-top:2px solid #b9c6ee}
+</style></head><body>
+{% macro cell(v, type) %}{% if v is null or v is same as('') %}—{% elseif type == 'money' %}{{ v|number_format(2, ',', ' ') }}{% elseif type == 'pct' %}{{ v|number_format(1, ',', ' ') }} %{% elseif type == 'int' %}{{ v|number_format(0, ',', ' ') }}{% elseif type == 'qty' %}{{ v|number_format(v == v|round ? 0 : 3, ',', ' ') }}{% else %}{{ v }}{% endif %}{% endmacro %}
+<h1>{{ def.label }}</h1>
+<div class="meta">{{ company.name }} · regroupé par {{ def.groups[f.group]|lower }}{% if def.period %} · du {{ f.from|date('d/m/Y') }} au {{ f.to|date('d/m/Y') }}{% endif %} · généré le {{ generatedAt|date('d/m/Y H:i') }}</div>
+<table>
+<thead><tr>{% for c in result.columns %}<th{{ c[1] != 'text' ? ' class="r"' }}>{{ c[0] }}</th>{% endfor %}</tr></thead>
+<tbody>{% for row in result.rows %}<tr>{% for v in row %}{% set t = result.columns[loop.index0][1] %}<td{{ t != 'text' ? ' class="r"' }}>{{ _self.cell(v, t) }}</td>{% endfor %}</tr>{% endfor %}</tbody>
+{% if result.totals and result.rows %}<tfoot><tr>{% for v in result.totals %}{% set t = result.columns[loop.index0][1] %}<td{{ t != 'text' ? ' class="r"' }}>{{ _self.cell(v, t) }}</td>{% endfor %}</tr></tfoot>{% endif %}
+</table>
+{% if result.note %}<p class="meta">{{ result.note }}</p>{% endif %}
+</body></html>

@@ -11,6 +11,7 @@ use App\Entity\Brand;
 use App\Entity\Warehouse;
 use App\Service\AccessService;
 use App\Service\AuditService;
+use App\Service\PdfService;
 use App\Service\PermissionService;
 use App\Service\ReportCenterService;
 use Doctrine\ORM\EntityManagerInterface;
@@ -22,7 +23,7 @@ use Symfony\Component\Routing\Attribute\Route;
 /** Centre de rapports par blocs : vente, achat, transfert, stock. */
 class ReportCenterController extends BaseController
 {
-    public function __construct(EntityManagerInterface $em, PermissionService $permissions, AccessService $access, AuditService $audit, private readonly ReportCenterService $center)
+    public function __construct(EntityManagerInterface $em, PermissionService $permissions, AccessService $access, AuditService $audit, private readonly ReportCenterService $center, private readonly PdfService $pdf)
     {
         parent::__construct($em, $permissions, $access, $audit);
     }
@@ -37,7 +38,7 @@ class ReportCenterController extends BaseController
 
         return $this->renderPage('report/center.html.twig', [
             'key' => $key, 'def' => $def, 'reports' => ReportCenterService::reports(), 'blocks' => ReportCenterService::BLOCKS,
-            'f' => $filters, 'result' => $result, 'canExport' => $this->permissions->can($this->currentUser(), 'report.export'),
+            'f' => $filters, 'result' => $result, 'chart' => $this->chart($result, $filters['group']), 'canExport' => $this->permissions->can($this->currentUser(), 'report.export'),
             'parties' => $this->em->getRepository(ThirdParty::class)->findBy(['company' => $company], ['name' => 'ASC']),
             'categories' => $cat(''), 'products' => $this->em->getRepository(Product::class)->findBy(['company' => $company, 'active' => true], ['name' => 'ASC'], 500),
             'brands' => $this->em->getRepository(Brand::class)->findBy(['company' => $company], ['name' => 'ASC']),
@@ -76,6 +77,50 @@ class ReportCenterController extends BaseController
         $resp->headers->set('Content-Disposition', 'attachment; filename="rapport-'.$key.'-'.date('Ymd').'.csv"');
 
         return $resp;
+    }
+
+    #[Route('/rapports/centre/{key}/export.pdf', name: 'app_report_center_pdf', methods: ['GET'])]
+    public function pdf(Request $request, string $key): Response
+    {
+        $this->denyPerm('report.export');
+        [$def, $filters, $result] = $this->prepare($request, $key);
+        $this->audit->log('export', 'report', null, 'Export PDF du rapport « '.$def['label'].' »');
+
+        return new Response($this->pdf->renderTemplate('report/center_pdf.html.twig', ['def' => $def, 'f' => $filters, 'result' => $result, 'company' => $this->company(), 'generatedAt' => new \DateTimeImmutable()]), 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => sprintf('inline; filename="rapport-%s-%s.pdf"', $key, date('Ymd')),
+        ]);
+    }
+
+    /** Série du graphique : première colonne monétaire (sinon quantité), 15 lignes max ; pas de graphique pour un détail. @return ?array{labels: list<string>, values: list<float>, title: string, money: bool} */
+    private function chart(array $result, string $group): ?array
+    {
+        if ($group === 'detail' || $group === 'document' || $group === 'transfer' || count($result['rows']) < 2) {
+            return null;
+        }
+        $idx = null;
+        $money = true;
+        foreach ($result['columns'] as $i => $c) {
+            if ($c[1] === 'money') {
+                $idx = $i;
+                break;
+            }
+        }
+        if ($idx === null) {
+            foreach ($result['columns'] as $i => $c) {
+                if ($c[1] === 'qty') {
+                    $idx = $i;
+                    $money = false;
+                    break;
+                }
+            }
+        }
+        if ($idx === null) {
+            return null;
+        }
+        $rows = array_slice($result['rows'], 0, 15);
+
+        return ['labels' => array_map(static fn ($r) => (string) $r[0], $rows), 'values' => array_map(static fn ($r) => round((float) $r[$idx], 2), $rows), 'title' => $result['columns'][$idx][0], 'money' => $money];
     }
 
     /** @return array{0: array<string, mixed>, 1: array<string, mixed>, 2: array<string, mixed>} */

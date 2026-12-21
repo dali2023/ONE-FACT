@@ -441,6 +441,14 @@
         const tooltipMoney = (ctx) => `${ctx.dataset.label || ctx.label || ''} : ${toNumber(ctx.parsed.y ?? ctx.parsed.x ?? ctx.parsed).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${cur}`;
         const baseTooltip = { backgroundColor: '#0f172a', padding: 10, cornerRadius: 8, titleFont: { weight: '700' }, bodyFont: { weight: '500' }, displayColors: true, boxPadding: 4 };
 
+        const rc = readJson('centerChartData');
+        const rcEl = document.getElementById('chartCenter');
+        if (rc && rcEl) {
+            const horizontal = rc.labels.length > 8;
+            new Chart(rcEl, { type: 'bar', data: { labels: rc.labels, datasets: [{ label: rc.title, data: rc.values, backgroundColor: '#3b5bfd', borderRadius: 6, maxBarThickness: 34 }] },
+                options: { indexAxis: horizontal ? 'y' : 'x', responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false }, tooltip: { ...baseTooltip, callbacks: { label: (c) => rc.money ? tooltipMoney(c) : `${rc.title} : ${toNumber(c.parsed.x ?? c.parsed.y).toLocaleString('fr-FR')}` } } },
+                    scales: horizontal ? { x: { grid, ticks: { ...ticks, callback: rc.money ? moneyTick : undefined } }, y: { grid: { display: false }, ticks } } : { x: { grid: { display: false }, ticks }, y: { grid, ticks: { ...ticks, callback: rc.money ? moneyTick : undefined } } } } });
+        }
         const an = readJson('analyticsData');
         if (an) {
             const palette = ['#3b5bfd', '#14b8a6', '#f59e0b', '#ef4444', '#8b5cf6', '#06b6d4', '#84cc16', '#ec4899'];
