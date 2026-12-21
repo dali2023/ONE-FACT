@@ -89,6 +89,13 @@ class PaymentTermController extends BaseController
                     $t->code = $code;
                     $t->name = mb_substr($name, 0, 120);
                     $t->installments = $installments;
+                    $disc = (float) str_replace(',', '.', (string) $request->request->get('early_percent', '0'));
+                    $discDays = (int) $request->request->get('early_days', 0);
+                    if ($disc < 0 || $disc > 30 || $discDays < 0 || $discDays > 365) {
+                        throw new \DomainException('Escompte : taux entre 0 et 30 %, délai entre 0 et 365 jours.');
+                    }
+                    $t->earlyDiscountPercent = number_format($disc, 2, '.', '');
+                    $t->earlyDiscountDays = $disc > 0 ? $discDays : 0;
                     $this->em->persist($t);
                     $this->em->flush();
                     $this->audit->log('create', 'payment_term', $t->id, sprintf('Condition de règlement %s créée : %s', $t->name, $t->getSummary()));

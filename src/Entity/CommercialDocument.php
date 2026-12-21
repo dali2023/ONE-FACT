@@ -175,6 +175,16 @@ class CommercialDocument
     #[ORM\JoinColumn(nullable: true, onDelete: 'SET NULL')]
     public ?PaymentTerm $paymentTermTemplate = null;
 
+    /** Escompte pour paiement anticipé (figé à la validation) : %, date limite, montant accordé. */
+    #[ORM\Column(type: Types::DECIMAL, precision: 5, scale: 2, options: ['default' => '0.00'])]
+    public string $earlyDiscountPercent = '0.00';
+
+    #[ORM\Column(type: Types::DATE_IMMUTABLE, nullable: true)]
+    public ?\DateTimeImmutable $earlyDiscountUntil = null;
+
+    #[ORM\Column(type: Types::DECIMAL, precision: 14, scale: 3, options: ['default' => '0.000'])]
+    public string $earlyDiscountAmount = '0.000';
+
     /** @var Collection<int, InvoiceInstallment> */
     #[ORM\OneToMany(mappedBy: 'invoice', targetEntity: InvoiceInstallment::class, cascade: ['persist', 'remove'], orphanRemoval: true)]
     #[ORM\OrderBy(['position' => 'ASC'])]

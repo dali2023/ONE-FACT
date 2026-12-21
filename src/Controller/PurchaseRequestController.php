@@ -80,6 +80,27 @@ class PurchaseRequestController extends BaseController
         ], 'replenishment');
     }
 
+    /** Échéancier des dettes fournisseurs : échéances non soldées des commandes confirmées. */
+    #[Route('/achats/echeances', name: 'app_payables', methods: ['GET'])]
+    public function payables(): Response
+    {
+        $this->denyPerm('purchase.view');
+        $rows = $this->em->createQueryBuilder()->select('i', 'd')->from(\App\Entity\InvoiceInstallment::class, 'i')
+            ->join('i.invoice', 'd')->andWhere('d.company = :c')->andWhere('d.type = :t')->andWhere('d.status NOT IN (:bad)')
+            ->andWhere('i.amount - i.paidAmount > 0.0005')
+            ->setParameter('c', $this->company())->setParameter('t', 'purchase_order')->setParameter('bad', ['draft', 'cancelled'])
+            ->orderBy('i.dueDate', 'ASC')->getQuery()->getResult();
+        $today = new \DateTimeImmutable('today');
+        $totals = ['overdue' => 0.0, 'week' => 0.0, 'month' => 0.0, 'later' => 0.0];
+        foreach ($rows as $i) {
+            $rest = (float) $i->amount - (float) $i->paidAmount;
+            $days = (int) $today->diff($i->dueDate)->format('%r%a');
+            $totals[$days < 0 ? 'overdue' : ($days <= 7 ? 'week' : ($days <= 30 ? 'month' : 'later'))] += $rest;
+        }
+
+        return $this->renderPage('purchase_request/payables.html.twig', ['rows' => $rows, 'totals' => $totals, 'today' => $today], 'payables');
+    }
+
     #[Route('/achats/demandes', name: 'app_purchase_requests', methods: ['GET'])]
     public function index(Request $request): Response
     {

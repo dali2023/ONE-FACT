@@ -645,8 +645,10 @@ class DocumentController extends BaseController
             'transformHint' => $transformHint,
             'alerts' => $alerts,
             'settlement' => $settlement,
-            'schedule' => $doc->type === 'invoice' ? $this->invoices->getSchedule($doc) : [],
-            'paymentTerms' => $doc->type === 'invoice' && $doc->status === 'draft' ? $this->em->getRepository(\App\Entity\PaymentTerm::class)->findBy(['company' => $doc->company, 'active' => true], ['name' => 'ASC']) : [],
+            'schedule' => in_array($doc->type, ['invoice', 'purchase_order'], true) ? ($doc->type === 'invoice' ? $this->invoices->getSchedule($doc) : $doc->installments->toArray()) : [],
+            'earlyDiscount' => $this->invoices->getEarlyDiscountAvailable($doc),
+            'latePenalty' => $this->invoices->getLatePenalty($doc),
+            'paymentTerms' => in_array($doc->type, ['invoice', 'purchase_order'], true) && $doc->status === 'draft' ? $this->em->getRepository(\App\Entity\PaymentTerm::class)->findBy(['company' => $doc->company, 'active' => true], ['name' => 'ASC']) : [],
             'allocations' => $allocations,
             'sourceDeliveries' => array_values($sourceDeliveries),
             'imputedCredits' => $imputedCredits,
@@ -783,8 +785,8 @@ class DocumentController extends BaseController
                     break;
                 case 'set_payment_term':
                     $this->requirePerm('sales.manage');
-                    if ($doc->type !== 'invoice' || $doc->status !== 'draft') {
-                        throw new \DomainException('Seule une facture brouillon peut changer d’échéancier.');
+                    if (!in_array($doc->type, ['invoice', 'purchase_order'], true) || $doc->status !== 'draft') {
+                        throw new \DomainException('Seule une facture ou commande fournisseur brouillon peut changer d’échéancier.');
                     }
                     $term = (int) $request->request->get('payment_term_id', 0) ? $this->em->getRepository(\App\Entity\PaymentTerm::class)->find((int) $request->request->get('payment_term_id')) : null;
                     if ($term && $term->company?->id !== $doc->company?->id) {
@@ -793,6 +795,40 @@ class DocumentController extends BaseController
                     $doc->paymentTermTemplate = $term;
                     $this->em->flush();
                     $this->addFlash('success', $term ? 'Échéancier appliqué : '.$term->name.'.' : 'Échéancier retiré (délai simple).');
+                    break;
+                case 'pay_installment':
+                    $this->requirePerm('purchase.validate');
+                    if ($doc->type !== 'purchase_order') {
+                        throw new \DomainException('Réservé aux commandes fournisseurs.');
+                    }
+                    $inst = null;
+                    foreach ($doc->installments as $i) {
+                        if ($i->id === (int) $request->request->get('installment_id', 0)) {
+                            $inst = $i;
+                        }
+                    }
+                    if (!$inst) {
+                        throw new \DomainException('Échéance introuvable.');
+                    }
+                    $amount = (float) str_replace(',', '.', (string) $request->request->get('amount', '0'));
+                    $rest = (float) $inst->amount - (float) $inst->paidAmount;
+                    if ($amount <= 0 || $amount > $rest + 0.0005) {
+                        throw new \DomainException(sprintf('Montant invalide (reste à payer : %s).', number_format($rest, 2, ',', ' ')));
+                    }
+                    $inst->paidAmount = number_format((float) $inst->paidAmount + $amount, 3, '.', '');
+                    $inst->paidAt = new \DateTimeImmutable('today');
+                    $inst->paymentReference = mb_substr(trim((string) $request->request->get('reference', '')), 0, 80) ?: null;
+                    $this->em->flush();
+                    $this->audit->log('payment', 'document', $doc->id, sprintf('Paiement fournisseur de %s sur l’échéance du %s de %s', number_format($amount, 2, ',', ' '), $inst->dueDate->format('d/m/Y'), $doc->number), ['reference' => $inst->paymentReference]);
+                    $this->addFlash('success', 'Paiement fournisseur enregistré.');
+                    break;
+                case 'grant_early_discount':
+                    $this->requirePerm('finance.manage');
+                    $dateRaw = trim((string) $request->request->get('payment_date', ''));
+                    $date = $dateRaw !== '' ? (\DateTimeImmutable::createFromFormat('!Y-m-d', $dateRaw) ?: throw new \DomainException('Date invalide.')) : new \DateTimeImmutable('today');
+                    $amount = $this->invoices->grantEarlyDiscount($doc, $date);
+                    $this->audit->log('update', 'document', $doc->id, sprintf('Escompte de %s accordé sur la facture %s', number_format($amount, 2, ',', ' '), $doc->number), ['amount' => $amount, 'payment_date' => $date->format('Y-m-d')]);
+                    $this->addFlash('success', sprintf('Escompte de %s accordé : le solde est réduit d’autant.', number_format($amount, 2, ',', ' ')));
                     break;
                 case 'validate_invoice':
                     $this->requirePerm('sales.validate');

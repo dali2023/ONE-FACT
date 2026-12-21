@@ -40,6 +40,11 @@ class ReminderService
         if ($invoice->dueDate) {
             $body .= '<p>Échéance : '.$this->date($invoice->dueDate).'.</p>';
         }
+        $penalty = $this->invoices->getLatePenalty($invoice, $today);
+        if ($penalty['total'] > 0) {
+            $body .= '<p>Conformément à nos conditions, des pénalités de retard sont exigibles : intérêts '.$this->money($company, $penalty['interest']).' '.$this->e($invoice->currency)
+                .($penalty['fee'] > 0 ? ' et indemnité forfaitaire de recouvrement '.$this->money($company, $penalty['fee']).' '.$this->e($invoice->currency) : '').'.</p>';
+        }
         if ($customMessage) {
             $body .= '<p>'.nl2br($this->e($customMessage)).'</p>';
         }

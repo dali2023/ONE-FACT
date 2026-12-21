@@ -47,7 +47,7 @@ class InvoiceService
             ->getQuery()
             ->getSingleScalarResult();
 
-        return AmountService::roundForCompany($invoice->company, (float) $sum);
+        return AmountService::roundForCompany($invoice->company, (float) $sum + (float) $invoice->earlyDiscountAmount);
     }
 
     public function getBalance(CommercialDocument $invoice): float
@@ -105,6 +105,12 @@ class InvoiceService
     {
         $term = $invoice->paymentTermTemplate ?? $invoice->thirdParty?->paymentTermTemplate;
         $invoice->installments->clear();
+        $invoice->earlyDiscountPercent = '0.00';
+        $invoice->earlyDiscountUntil = null;
+        if ($term && $term->active && (float) $term->earlyDiscountPercent > 0 && $term->earlyDiscountDays >= 0) {
+            $invoice->earlyDiscountPercent = $term->earlyDiscountPercent;
+            $invoice->earlyDiscountUntil = $invoice->issueDate->modify('+'.$term->earlyDiscountDays.' days');
+        }
         if (!$term || !$term->active || !$term->installments) {
             return 0;
         }
@@ -152,6 +158,79 @@ class InvoiceService
         }
 
         return $rows;
+    }
+
+    /** Escompte encore accordable à la date donnée (0 si hors délai, déjà accordé ou facture soldée). */
+    public function getEarlyDiscountAvailable(CommercialDocument $invoice, ?\DateTimeImmutable $on = null): float
+    {
+        $on ??= new \DateTimeImmutable('today');
+        if ($invoice->type !== 'invoice' || !in_array($invoice->status, ['validated', 'partially_paid'], true)
+            || (float) $invoice->earlyDiscountPercent <= 0 || !$invoice->earlyDiscountUntil
+            || $on > $invoice->earlyDiscountUntil || (float) $invoice->earlyDiscountAmount > 0) {
+            return 0.0;
+        }
+        $balance = $this->getBalance($invoice);
+        if ($balance <= AmountService::tolerance($invoice->company)) {
+            return 0.0;
+        }
+
+        return min($balance, AmountService::roundForCompany($invoice->company, (float) $invoice->total * (float) $invoice->earlyDiscountPercent / 100));
+    }
+
+    /** Accorde l'escompte : il vient en déduction du solde (comme un avoir financier) ; le client règle le net. */
+    public function grantEarlyDiscount(CommercialDocument $invoice, \DateTimeImmutable $paymentDate): float
+    {
+        $amount = $this->getEarlyDiscountAvailable($invoice, $paymentDate);
+        if ($amount <= 0) {
+            throw new \DomainException('Aucun escompte applicable : délai dépassé, déjà accordé, non prévu ou facture soldée.');
+        }
+        $invoice->earlyDiscountAmount = number_format($amount, 3, '.', '');
+        $this->refreshInvoiceStatus($invoice);
+        $this->em->flush();
+
+        return $amount;
+    }
+
+    /**
+     * Pénalités de retard à la date donnée : intérêts = solde échu × taux annuel × jours / 365, plus l'indemnité
+     * forfaitaire de recouvrement dès qu'une échéance est échue. Avec échéancier, chaque échéance échue porte ses propres jours.
+     *
+     * @return array{interest: float, fee: float, total: float, days: int, base: float}
+     */
+    public function getLatePenalty(CommercialDocument $invoice, ?\DateTimeImmutable $on = null): array
+    {
+        $on ??= new \DateTimeImmutable('today');
+        $company = $invoice->company;
+        $rate = (float) ($company->latePenaltyRate ?? 0);
+        $feeAmount = (float) ($company->recoveryFee ?? 0);
+        $zero = ['interest' => 0.0, 'fee' => 0.0, 'total' => 0.0, 'days' => 0, 'base' => 0.0];
+        if ($invoice->type !== 'invoice' || !in_array($invoice->status, ['validated', 'partially_paid'], true) || ($rate <= 0 && $feeAmount <= 0)) {
+            return $zero;
+        }
+        $tol = AmountService::tolerance($company);
+        $interest = 0.0;
+        $maxDays = 0;
+        $base = 0.0;
+        if (!$invoice->installments->isEmpty()) {
+            foreach ($this->getSchedule($invoice) as $row) {
+                $days = (int) max(0, (int) $row['installment']->dueDate->diff($on)->format('%r%a'));
+                if ($days > 0 && $row['remaining'] > $tol) {
+                    $interest += $row['remaining'] * $rate / 100 * $days / 365;
+                    $base += $row['remaining'];
+                    $maxDays = max($maxDays, $days);
+                }
+            }
+        } elseif ($invoice->dueDate && $this->getBalance($invoice) > $tol) {
+            $maxDays = (int) max(0, (int) $invoice->dueDate->diff($on)->format('%r%a'));
+            $base = $maxDays > 0 ? $this->getBalance($invoice) : 0.0;
+            $interest = $base * $rate / 100 * $maxDays / 365;
+        }
+        if ($maxDays <= 0) {
+            return $zero;
+        }
+        $interest = AmountService::roundForCompany($company, $interest);
+
+        return ['interest' => $interest, 'fee' => $feeAmount, 'total' => AmountService::roundForCompany($company, $interest + $feeAmount), 'days' => $maxDays, 'base' => AmountService::roundForCompany($company, $base)];
     }
 
     public function getDaysOverdue(CommercialDocument $invoice): int

@@ -923,7 +923,9 @@ class DocumentService
         $order->validatedAt = new \DateTimeImmutable();
         $order->updatedAt = new \DateTimeImmutable();
         $this->em->flush();
-        $this->audit->log('validate', 'document', $order->id, sprintf('Commande fournisseur %s confirmée', $order->number));
+        $planned = $this->invoices->generateInstallments($order);
+        $this->em->flush();
+        $this->audit->log('validate', 'document', $order->id, sprintf('Commande fournisseur %s confirmée', $order->number), ['installments' => $planned]);
         $this->webhooks->dispatchEvent($order->company, 'document.validated', $this->documentPayload($order));
     }
 

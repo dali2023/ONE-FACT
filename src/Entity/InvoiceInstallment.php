@@ -30,4 +30,14 @@ class InvoiceInstallment
 
     #[ORM\Column(length: 80, nullable: true)]
     public ?string $label = null;
+
+    /** Réglé (échéanciers fournisseurs : saisi manuellement ; les factures clients utilisent les affectations de règlements). */
+    #[ORM\Column(type: Types::DECIMAL, precision: 14, scale: 3, options: ['default' => '0.000'])]
+    public string $paidAmount = '0.000';
+
+    #[ORM\Column(type: Types::DATE_IMMUTABLE, nullable: true)]
+    public ?\DateTimeImmutable $paidAt = null;
+
+    #[ORM\Column(length: 80, nullable: true)]
+    public ?string $paymentReference = null;
 }

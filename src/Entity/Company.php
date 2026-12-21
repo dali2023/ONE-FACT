@@ -92,6 +92,13 @@ class Company
     #[ORM\Column(options: ['default' => false])]
     public bool $allowNegativeStock = false;
 
+    /** Pénalités de retard : taux annuel (%) et indemnité forfaitaire de recouvrement par facture en retard. */
+    #[ORM\Column(type: Types::DECIMAL, precision: 5, scale: 2, options: ['default' => '0.00'])]
+    public string $latePenaltyRate = '0.00';
+
+    #[ORM\Column(type: Types::DECIMAL, precision: 10, scale: 2, options: ['default' => '0.00'])]
+    public string $recoveryFee = '0.00';
+
     /** Valorisation de stock par défaut : standard | fifo | cump. */
     #[ORM\Column(length: 20, options: ['default' => 'standard'])]
     public string $defaultValuationMethod = 'standard';

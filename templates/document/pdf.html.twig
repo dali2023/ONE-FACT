@@ -246,7 +246,7 @@
                                 {% else %}
                                     La commande est ferme. La livraison interviendra à la date prévue, dans la limite des stocks disponibles. Les marchandises voyagent aux risques et périls du destinataire.
                                 {% endif %}
-                                {% if doc.paymentTerms is not null %} Conditions de règlement : {{ doc.paymentTerms }} jours.{% endif %}
+                                {% if doc.paymentTerms is not null %} Conditions de règlement : {{ doc.paymentTerms }} jours.{% endif %}{% if doc.type == 'invoice' and doc.earlyDiscountPercent > 0 and doc.earlyDiscountUntil %} Escompte de {{ doc.earlyDiscountPercent|number_format(2, ',', ' ') }} % pour règlement avant le {{ doc.earlyDiscountUntil|date('d/m/Y') }}.{% endif %}{% if doc.type == 'invoice' and (doc.company.latePenaltyRate > 0 or doc.company.recoveryFee > 0) %} Pénalités de retard : {{ doc.company.latePenaltyRate|number_format(2, ',', ' ') }} % annuel{% if doc.company.recoveryFee > 0 %}, indemnité forfaitaire de recouvrement {{ doc.company.recoveryFee|number_format(2, ',', ' ') }} {{ doc.currency }}{% endif %}.{% endif %}
                             </div>
                         {% elseif doc.type == 'delivery' %}
                             <div class="block-title">Réserve de propriété</div>

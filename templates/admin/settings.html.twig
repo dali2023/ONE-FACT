@@ -179,6 +179,16 @@
                                 </label>
                                 <span class="form-hint">Commande planifiée : <code>php bin/console app:invoicing:auto</code> (cron quotidien conseillé).</span>
                             </div>
+                            <div class="form-group">
+                                <label class="form-label" for="latePenaltyRate">Pénalités de retard — taux annuel (%)</label>
+                                <input type="text" inputmode="decimal" id="latePenaltyRate" name="latePenaltyRate" value="{{ company.latePenaltyRate }}" class="form-control">
+                                <span class="form-hint">0 = désactivées. Calcul : solde échu × taux × jours / 365.</span>
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label" for="recoveryFee">Indemnité forfaitaire de recouvrement</label>
+                                <input type="text" inputmode="decimal" id="recoveryFee" name="recoveryFee" value="{{ company.recoveryFee }}" class="form-control">
+                                <span class="form-hint">Montant fixe dû dès qu’une échéance est échue (ex. 40 € en France).</span>
+                            </div>
                             <div class="form-group span-full">
                                 <label class="form-label" for="priceStrategy">Stratégie de prix de vente</label>
                                 <select id="priceStrategy" name="priceStrategy" class="form-select">

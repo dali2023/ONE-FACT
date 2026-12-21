@@ -342,6 +342,71 @@
                 </div>
             {% endif %}
 
+            {# ---------- Escompte et pénalités (facture) ---------- #}
+            {% if isInvoice and (earlyDiscount > 0 or doc.earlyDiscountAmount > 0 or latePenalty.total > 0) %}
+                <div class="card">
+                    <div class="card-head"><h3 class="card-title"><i data-lucide="percent"></i>Escompte et pénalités</h3></div>
+                    <div class="card-body">
+                        {% if doc.earlyDiscountAmount > 0 %}
+                            <div class="note-box">Escompte accordé : <strong>{{ money(doc.earlyDiscountAmount, doc.currency) }}</strong> (déduit du solde).</div>
+                        {% elseif earlyDiscount > 0 %}
+                            <p>Escompte de <strong>{{ doc.earlyDiscountPercent|number_format(2, ',', ' ') }} %</strong> si réglé avant le <strong>{{ date_fr(doc.earlyDiscountUntil) }}</strong> : <strong>{{ money(earlyDiscount, doc.currency) }}</strong> à déduire.</p>
+                            {% if can('finance.manage') %}
+                            <form method="post" action="{{ path('app_document_action', {id: doc.id}) }}" class="form-grid" style="grid-template-columns:1fr auto">
+                                {{ ui.csrf() }}<input type="hidden" name="action" value="grant_early_discount">
+                                <div class="form-group"><label class="form-label" for="payment_date">Date du règlement</label><input type="date" id="payment_date" name="payment_date" class="form-control" value="{{ 'now'|date('Y-m-d') }}"></div>
+                                <div class="form-group" style="align-self:end"><button type="submit" class="btn btn-secondary">Accorder l’escompte</button></div>
+                            </form>
+                            {% endif %}
+                        {% endif %}
+                        {% if latePenalty.total > 0 %}
+                            <p class="mt-1"><span class="badge badge-danger">Retard {{ latePenalty.days }} j</span>
+                                Pénalités à ce jour : intérêts <strong>{{ money(latePenalty.interest, doc.currency) }}</strong>{% if latePenalty.fee > 0 %} + indemnité de recouvrement <strong>{{ money(latePenalty.fee, doc.currency) }}</strong>{% endif %} = <strong>{{ money(latePenalty.total, doc.currency) }}</strong>
+                                <small class="text-muted">(base {{ money(latePenalty.base, doc.currency) }} au taux annuel de {{ doc.company.latePenaltyRate|number_format(2, ',', ' ') }} %)</small></p>
+                        {% endif %}
+                    </div>
+                </div>
+            {% endif %}
+
+            {# ---------- Échéancier fournisseur ---------- #}
+            {% if doc.type == 'purchase_order' and (schedule is not empty or paymentTerms is not empty) %}
+                <div class="card">
+                    <div class="card-head"><h3 class="card-title"><i data-lucide="calendar-range"></i>Échéancier de paiement fournisseur</h3></div>
+                    {% if schedule is not empty %}
+                    <div class="table-wrap"><table class="table">
+                        <thead><tr><th>#</th><th>Échéance</th><th class="text-right">Montant</th><th class="text-right">Payé</th><th>Statut</th>{% if can('purchase.validate') %}<th>Règlement</th>{% endif %}</tr></thead>
+                        <tbody>
+                        {% for i in schedule %}
+                            {% set rest = i.amount - i.paidAmount %}
+                            <tr>
+                                <td>{{ loop.index }}{{ i.label ? ' · ' ~ i.label }}</td>
+                                <td>{{ date_fr(i.dueDate) }}</td>
+                                <td class="text-right tabular">{{ money(i.amount, doc.currency) }}</td>
+                                <td class="text-right tabular">{{ money(i.paidAmount, doc.currency) }}{{ i.paidAt ? ' · ' ~ date_fr(i.paidAt) }}</td>
+                                <td>{% if rest <= 0.0005 %}<span class="badge badge-success">Payée</span>{% elseif i.dueDate < date('today') %}<span class="badge badge-danger">En retard</span>{% elseif i.paidAmount > 0 %}<span class="badge badge-warning">Partielle</span>{% else %}<span class="badge badge-muted">À payer</span>{% endif %}</td>
+                                {% if can('purchase.validate') %}<td>{% if rest > 0.0005 %}
+                                    <form method="post" action="{{ path('app_document_action', {id: doc.id}) }}" style="display:flex;gap:4px">
+                                        {{ ui.csrf() }}<input type="hidden" name="action" value="pay_installment"><input type="hidden" name="installment_id" value="{{ i.id }}">
+                                        <input type="text" name="amount" class="form-control form-control-sm" style="width:6rem" value="{{ rest|round(2) }}">
+                                        <input type="text" name="reference" class="form-control form-control-sm" style="width:7rem" placeholder="Référence">
+                                        <button type="submit" class="btn btn-secondary btn-sm">Enregistrer</button>
+                                    </form>{% endif %}</td>{% endif %}
+                            </tr>
+                        {% endfor %}
+                        </tbody>
+                    </table></div>
+                    {% endif %}
+                    {% if paymentTerms is not empty and permissions.manage %}
+                        <form method="post" action="{{ path('app_document_action', {id: doc.id}) }}" class="card-body">
+                            {{ ui.csrf() }}<input type="hidden" name="action" value="set_payment_term">
+                            <div class="form-group"><label class="form-label" for="payment_term_id">Échéancier à appliquer à la confirmation</label>
+                                <select id="payment_term_id" name="payment_term_id" class="form-select"><option value="">— Aucun —</option>{% for t in paymentTerms %}<option value="{{ t.id }}"{{ doc.paymentTermTemplate and doc.paymentTermTemplate.id == t.id ? ' selected' }}>{{ t.name }} ({{ t.getSummary() }})</option>{% endfor %}</select></div>
+                            <button type="submit" class="btn btn-secondary btn-sm">Appliquer</button>
+                        </form>
+                    {% endif %}
+                </div>
+            {% endif %}
+
             {# ---------- Règlements affectés (facture ou BL) ---------- #}
             {% if (isInvoice or (doc.type == 'delivery' and doc.status == 'validated')) and allocations is not empty %}
                 <div class="card">

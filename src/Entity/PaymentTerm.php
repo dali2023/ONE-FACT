@@ -30,10 +30,24 @@ class PaymentTerm
     #[ORM\Column(type: Types::JSON)]
     public array $installments = [];
 
+    /** Escompte pour paiement anticipé : % du total TTC si réglé dans les N jours suivant la date de facture. */
+    #[ORM\Column(type: Types::DECIMAL, precision: 5, scale: 2, options: ['default' => '0.00'])]
+    public string $earlyDiscountPercent = '0.00';
+
+    #[ORM\Column(options: ['default' => 0])]
+    public int $earlyDiscountDays = 0;
+
     #[ORM\Column(options: ['default' => true])]
     public bool $active = true;
 
     public function getSummary(): string
+    {
+        $discount = (float) $this->earlyDiscountPercent > 0 ? sprintf(' · escompte %s %% sous %d j', rtrim(rtrim(number_format((float) $this->earlyDiscountPercent, 2, ',', ''), '0'), ','), $this->earlyDiscountDays) : '';
+
+        return $discount === '' ? $this->summaryInstallments() : $this->summaryInstallments().$discount;
+    }
+
+    private function summaryInstallments(): string
     {
         return implode(' + ', array_map(
             fn (array $i) => rtrim(rtrim(number_format((float) $i['percent'], 2, ',', ''), '0'), ',').' % à '.(int) $i['days'].' j'.(!empty($i['endOfMonth']) ? ' fin de mois' : ''),

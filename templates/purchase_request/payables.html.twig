@@ -1,0 +1,40 @@
+{% extends 'base.html.twig' %}
+{% import '_macros.html.twig' as ui %}
+
+{% block title %}Échéances fournisseurs{% endblock %}
+{% block page_title %}Échéances fournisseurs{% endblock %}
+{% block page_subtitle %}Montants restant à payer sur les commandes fournisseurs confirmées, par date d’échéance.{% endblock %}
+
+{% block breadcrumb %}
+    <ol class="breadcrumb"><li><a href="{{ path('app_purchase_requests') }}">Achats</a></li><li class="current">Échéances</li></ol>
+{% endblock %}
+
+{% block content %}
+    <div class="kpi-grid">
+        <div class="kpi-card"><span class="kpi-label">En retard</span><div class="kpi-value text-danger">{{ money(totals.overdue) }}</div></div>
+        <div class="kpi-card"><span class="kpi-label">Sous 7 jours</span><div class="kpi-value text-warning">{{ money(totals.week) }}</div></div>
+        <div class="kpi-card"><span class="kpi-label">Sous 30 jours</span><div class="kpi-value">{{ money(totals.month) }}</div></div>
+        <div class="kpi-card"><span class="kpi-label">Plus tard</span><div class="kpi-value">{{ money(totals.later) }}</div></div>
+    </div>
+    <div class="card">
+        {% if rows is empty %}
+            <div class="card-body"><div class="note-box">Aucune échéance fournisseur en attente. Elles sont créées à la confirmation d’une commande dotée d’un échéancier.</div></div>
+        {% else %}
+            <div class="table-wrap"><table class="table">
+                <thead><tr><th>Échéance</th><th>Fournisseur</th><th>Commande</th><th class="text-right">Montant</th><th class="text-right">Reste à payer</th><th>Statut</th></tr></thead>
+                <tbody>
+                {% for i in rows %}
+                    <tr>
+                        <td>{{ date_fr(i.dueDate) }}{{ i.label ? ' · ' ~ i.label }}</td>
+                        <td>{{ i.invoice.thirdParty ? i.invoice.thirdParty.name : '—' }}</td>
+                        <td><a href="{{ path('app_document_show', {id: i.invoice.id}) }}">{{ i.invoice.number }}</a></td>
+                        <td class="text-right tabular">{{ money(i.amount) }}</td>
+                        <td class="text-right tabular">{{ money(i.amount - i.paidAmount) }}</td>
+                        <td>{% if i.dueDate < today %}<span class="badge badge-danger">En retard</span>{% else %}<span class="badge badge-muted">À venir</span>{% endif %}</td>
+                    </tr>
+                {% endfor %}
+                </tbody>
+            </table></div>
+        {% endif %}
+    </div>
+{% endblock %}

@@ -447,6 +447,8 @@ class AdminController extends BaseController
         }
         $company->autoInvoicingDay = max(1, min(28, (int) $request->request->get('autoInvoicingDay', $company->autoInvoicingDay)));
         $company->allowNegativeStock = $request->request->getBoolean('allowNegativeStock');
+        $company->latePenaltyRate = number_format(max(0, min(100, (float) str_replace(',', '.', (string) $request->request->get('latePenaltyRate', '0')))), 2, '.', '');
+        $company->recoveryFee = number_format(max(0, min(100000, (float) str_replace(',', '.', (string) $request->request->get('recoveryFee', '0')))), 2, '.', '');
             $strategy = (string) $request->request->get('priceStrategy', 'best_price');
             $company->priceStrategy = isset(\App\Service\PriceResolver::STRATEGIES[$strategy]) ? $strategy : 'best_price';
         $valuation = (string) $request->request->get('defaultValuationMethod', 'standard');
