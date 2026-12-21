@@ -175,6 +175,10 @@ class CommercialDocument
     #[ORM\Column(length: 255, nullable: true)]
     public ?string $cancelReason = null;
 
+    /** Niveau de relance atteint (0 = aucune relance par niveau). */
+    #[ORM\Column(options: ['default' => 0])]
+    public int $reminderLevel = 0;
+
     /** Dernière relance e-mail envoyée pour cette facture. */
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
     public ?\DateTimeImmutable $lastReminderAt = null;

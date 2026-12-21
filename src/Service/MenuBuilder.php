@@ -91,6 +91,7 @@ class MenuBuilder
                 'key' => 'finance', 'label' => 'Finance', 'icon' => 'wallet', 'permission' => 'finance.view', 'children' => [
                     ['key' => 'finance_payments', 'label' => 'Règlements', 'icon' => 'banknote', 'path' => '/finance/reglements', 'permission' => 'finance.view'],
                     ['key' => 'finance_receivables', 'label' => 'Échéances & relances', 'icon' => 'alarm-clock', 'path' => '/finance/echeances', 'permission' => 'finance.view'],
+                    ['key' => 'finance_dunning', 'label' => 'Relances, litiges & promesses', 'icon' => 'siren', 'path' => '/finance/relances', 'permission' => 'finance.view'],
                     ['key' => 'finance_bank', 'label' => 'Rapprochement bancaire', 'icon' => 'landmark', 'path' => '/finance/rapprochement', 'permission' => 'finance.view'],
                 ],
             ],

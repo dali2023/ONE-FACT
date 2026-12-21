@@ -19,6 +19,7 @@ class ReminderService
         private readonly PdfService $pdf,
         private readonly MailService $mail,
         private readonly AuditService $audit,
+        private readonly DunningService $dunning,
     ) {
     }
 
@@ -64,7 +65,7 @@ class ReminderService
         );
     }
 
-    public function sendReminder(Company $company, CommercialDocument $invoice, ?User $user = null, ?string $customMessage = null, ?\DateTimeImmutable $today = null): EmailLog
+    public function sendReminder(Company $company, CommercialDocument $invoice, ?User $user = null, ?string $customMessage = null, ?\DateTimeImmutable $today = null, ?\App\Entity\DunningLevel $level = null): EmailLog
     {
         $this->assertInvoice($company, $invoice);
         if (!in_array($invoice->status, ['validated', 'partially_paid'], true)) {
@@ -81,10 +82,20 @@ class ReminderService
         $today ??= new \DateTimeImmutable('today');
         $overdue = $invoice->dueDate ? max(0, (int) $invoice->dueDate->diff($today)->format('%r%a')) : 0;
         $subject = sprintf('Relance facture %s — %s', $invoice->number, $company->name);
+        $custom = null;
+        if ($level) {
+            $vars = ['{numero}' => $invoice->number, '{client}' => (string) $invoice->thirdParty?->name, '{solde}' => $this->money($company, $balance), '{devise}' => $invoice->currency,
+                '{echeance}' => $invoice->dueDate ? $this->date($invoice->dueDate) : '', '{retard}' => (string) $overdue, '{societe}' => $company->name];
+            $subject = strtr($level->subject, $vars);
+            $custom = strtr($level->body, $vars);
+        }
         $body = '<p>Bonjour'.($invoice->thirdParty?->contactName ? ' '.$this->e($invoice->thirdParty->contactName) : '').',</p>'
             .'<p>Notre facture <strong>'.$this->e($invoice->number).'</strong>'.($invoice->dueDate ? ' du '.$this->date($invoice->issueDate).', échue le '.$this->date($invoice->dueDate) : '').', présente à ce jour un solde restant dû de <strong>'.$this->money($company, $balance).' '.$this->e($invoice->currency).'</strong>.</p>';
         if ($overdue > 0) {
             $body .= '<p>Elle est en retard de '.$overdue.' jour'.($overdue > 1 ? 's' : '').'.</p>';
+        }
+        if ($custom) {
+            $body .= '<p>'.nl2br($this->e($custom)).'</p>';
         }
         if ($customMessage) {
             $body .= '<p>'.nl2br($this->e($customMessage)).'</p>';
@@ -105,6 +116,9 @@ class ReminderService
             $company->email
         );
         $invoice->lastReminderAt = new \DateTimeImmutable();
+        if ($level) {
+            $invoice->reminderLevel = max($invoice->reminderLevel, $level->level);
+        }
         $this->em->flush();
 
         $this->audit->log('reminder', 'invoice', $invoice->id, sprintf('Relance e-mail %s pour la facture %s — solde %s %s', $log->status === 'failed' ? 'en échec' : 'envoyée', $invoice->number, $this->money($company, $balance), $invoice->currency), [
@@ -135,7 +149,8 @@ class ReminderService
             }
             $result['companies']++;
             $delay = max(0, (int) $current->reminderDelayDays);
-            $cutoff = $today->modify('-'.$delay.' days');
+            $levels = $this->em->getRepository(\App\Entity\DunningLevel::class)->findBy(['company' => $current, 'active' => true], ['daysAfterDue' => 'ASC']);
+            $cutoff = $levels ? $today : $today->modify('-'.$delay.' days');
             $logs = $this->em->createQueryBuilder()
                 ->select('d')
                 ->from(CommercialDocument::class, 'd')
@@ -152,7 +167,23 @@ class ReminderService
                 ->getQuery()
                 ->getResult();
             foreach ($logs as $invoice) {
-                if ($invoice->lastReminderAt !== null && $invoice->lastReminderAt >= $today->modify('-'.$delay.' days')) {
+                if ($this->dunning->isSuspended($invoice, $today)) {
+                    $result['skipped']++;
+                    continue;
+                }
+                $level = null;
+                if ($levels) {
+                    $late = $invoice->dueDate ? (int) $invoice->dueDate->diff($today)->format('%r%a') : 0;
+                    foreach ($levels as $cand) {
+                        if ($cand->daysAfterDue <= $late && $cand->level > $invoice->reminderLevel) {
+                            $level = $cand;
+                        }
+                    }
+                    if (!$level) {
+                        $result['skipped']++;
+                        continue;
+                    }
+                } elseif ($invoice->lastReminderAt !== null && $invoice->lastReminderAt >= $today->modify('-'.$delay.' days')) {
                     $result['skipped']++;
                     continue;
                 }
@@ -165,7 +196,7 @@ class ReminderService
                     continue;
                 }
                 try {
-                    $log = $this->sendReminder($current, $invoice, null, null, $today);
+                    $log = $this->sendReminder($current, $invoice, null, null, $today, $level);
                     $result['logs'][] = $log;
                     if ($log->status === 'failed') {
                         $result['errors'][] = $invoice->number.' : '.($log->error ?? 'échec SMTP');

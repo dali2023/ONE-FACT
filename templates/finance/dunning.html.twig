@@ -1,0 +1,41 @@
+{% extends 'base.html.twig' %}
+{% import '_macros.html.twig' as ui %}
+
+{% block title %}Relances, litiges & promesses{% endblock %}
+{% block page_title %}Relances, litiges &amp; promesses{% endblock %}
+{% block page_subtitle %}Niveaux de relance paramétrables, litiges clients, promesses de paiement et trop-perçus.{% endblock %}
+{% block breadcrumb %}<ol class="breadcrumb"><li>Finance</li><li class="current">Relances</li></ol>{% endblock %}
+
+{% block content %}
+<div class="mb-2" style="display:flex;gap:8px;flex-wrap:wrap">{% for k, l in {levels: 'Niveaux de relance', disputes: 'Litiges', promises: 'Promesses de paiement', over: 'Trop-perçus'} %}<a href="{{ path('app_finance_dunning', {tab: k}) }}" class="btn {{ tab == k ? 'btn-primary' : 'btn-secondary' }}">{{ l }}</a>{% endfor %}</div>
+
+{% if tab == 'disputes' %}
+{% if canManage %}<div class="card mb-2"><div class="card-body"><form method="post" style="display:flex;gap:8px;flex-wrap:wrap;align-items:end">{{ ui.csrf() }}<input type="hidden" name="op" value="dispute_add"><input type="hidden" name="tab" value="disputes">
+<div><label class="form-label">N° facture</label><input name="invoice" class="form-control" required></div><div><label class="form-label">Montant contesté</label><input name="amount" class="form-control" style="max-width:8rem" placeholder="Total"></div><div style="flex:1;min-width:14rem"><label class="form-label">Motif</label><input name="reason" class="form-control" required></div><button class="btn btn-primary" type="submit">Ouvrir un litige</button></form></div></div>{% endif %}
+<div class="card"><div class="table-wrap"><table class="table"><thead><tr><th>Facture</th><th>Client</th><th>Motif</th><th>Montant</th><th>État</th><th>Ouvert le</th><th></th></tr></thead><tbody>
+{% for d in disputes %}<tr><td><a href="{{ path('app_document_show', {id: d.invoice.id}) }}">{{ d.invoice.number }}</a></td><td>{{ d.invoice.thirdParty.name }}</td><td>{{ d.reason }}{% if d.resolution %}<br><small class="text-muted">{{ d.resolution }}</small>{% endif %}</td><td>{{ money(d.amount) }}</td><td>{{ dStatuses[d.status] }}</td><td>{{ date_fr(d.openedAt) }}</td>
+<td>{% if canManage and d.status == 'open' %}<form method="post" style="display:flex;gap:4px">{{ ui.csrf() }}<input type="hidden" name="op" value="dispute_close"><input type="hidden" name="tab" value="disputes"><input type="hidden" name="id" value="{{ d.id }}"><input name="resolution" class="form-control" placeholder="Résolution"><button class="btn btn-secondary btn-sm" name="status" value="resolved" type="submit">Résolu</button><button class="btn btn-ghost btn-sm" name="status" value="rejected" type="submit">Rejeté</button></form>{% endif %}</td></tr>
+{% else %}<tr><td colspan="7" class="text-muted">Aucun litige.</td></tr>{% endfor %}</tbody></table></div></div>
+{% elseif tab == 'promises' %}
+{% if canManage %}<div class="card mb-2"><div class="card-body"><form method="post" style="display:flex;gap:8px;flex-wrap:wrap;align-items:end">{{ ui.csrf() }}<input type="hidden" name="op" value="promise_add"><input type="hidden" name="tab" value="promises">
+<div><label class="form-label">N° facture</label><input name="invoice" class="form-control" required></div><div><label class="form-label">Date promise</label><input type="date" name="date" class="form-control" required></div><div><label class="form-label">Montant</label><input name="amount" class="form-control" style="max-width:8rem" placeholder="Total"></div><div style="flex:1;min-width:12rem"><label class="form-label">Note</label><input name="note" class="form-control"></div><button class="btn btn-primary" type="submit">Enregistrer</button></form>
+<p class="text-muted" style="margin-top:8px">Une promesse en attente suspend les relances automatiques jusqu’à sa date ; échue et facture non soldée, elle passe « Non tenue ».</p></div></div>{% endif %}
+<div class="card"><div class="table-wrap"><table class="table"><thead><tr><th>Facture</th><th>Client</th><th>Date promise</th><th>Montant</th><th>État</th><th>Note</th></tr></thead><tbody>
+{% for p in promises %}<tr><td><a href="{{ path('app_document_show', {id: p.invoice.id}) }}">{{ p.invoice.number }}</a></td><td>{{ p.invoice.thirdParty.name }}</td><td>{{ date_fr(p.promisedDate) }}</td><td>{{ money(p.amount) }}</td><td>{{ pStatuses[p.status] }}</td><td>{{ p.note ?: '—' }}</td></tr>
+{% else %}<tr><td colspan="6" class="text-muted">Aucune promesse.</td></tr>{% endfor %}</tbody></table></div></div>
+{% elseif tab == 'over' %}
+<div class="card"><div class="card-body text-muted">Règlements dont une partie n’est affectée à aucune facture : à affecter à une facture ouverte ou à rembourser depuis la fiche du règlement.</div>
+<div class="table-wrap"><table class="table"><thead><tr><th>Règlement</th><th>Client</th><th>Date</th><th>Non affecté</th></tr></thead><tbody>
+{% for r in overpayments %}<tr><td><a href="{{ path('app_finance_payment_show', {id: r.payment.id}) }}">{{ r.payment.number }}</a></td><td>{{ r.payment.thirdParty.name }}</td><td>{{ date_fr(r.payment.date) }}</td><td>{{ money(r.amount) }}</td></tr>
+{% else %}<tr><td colspan="4" class="text-muted">Aucun trop-perçu.</td></tr>{% endfor %}</tbody></table></div></div>
+{% else %}
+{% if canManage %}<div class="card mb-2"><div class="card-body"><form method="post" style="display:flex;gap:8px;flex-wrap:wrap;align-items:end">{{ ui.csrf() }}<input type="hidden" name="op" value="level_add"><input type="hidden" name="tab" value="levels">
+<div><label class="form-label">Niveau</label><input name="level" type="number" min="1" class="form-control" style="max-width:5rem" value="{{ levels|length + 1 }}" required></div><div><label class="form-label">Libellé</label><input name="label" class="form-control" required></div><div><label class="form-label">Jours de retard</label><input name="days" type="number" min="0" class="form-control" style="max-width:6rem" value="7"></div><div><label class="form-label">Objet</label><input name="subject" class="form-control" value="Relance {numero}"></div>
+<div style="flex:1;min-width:20rem"><label class="form-label">Modèle de courrier</label><textarea name="body" class="form-control" rows="3" required></textarea></div><button class="btn btn-primary" type="submit">Enregistrer</button></form>
+<p class="text-muted" style="margin-top:8px">Variables : {{ placeholders }}. Un niveau existant est remplacé. Dès qu’un niveau existe, les relances automatiques le suivent (une relance par niveau atteint) ; litiges et promesses en cours les suspendent.</p>
+{% if not levels|length %}<form method="post" style="margin-top:8px">{{ ui.csrf() }}<input type="hidden" name="op" value="level_defaults"><input type="hidden" name="tab" value="levels"><button class="btn btn-secondary" type="submit">Créer 3 niveaux par défaut</button></form>{% endif %}</div></div>{% endif %}
+<div class="card"><div class="table-wrap"><table class="table"><thead><tr><th>Niveau</th><th>Libellé</th><th>Après (jours)</th><th>Objet</th><th>Modèle</th><th></th></tr></thead><tbody>
+{% for l in levels %}<tr><td>{{ l.level }}</td><td>{{ l.label }}</td><td>{{ l.daysAfterDue }}</td><td>{{ l.subject }}</td><td style="white-space:pre-line">{{ l.body }}</td><td>{% if canManage %}<form method="post" onsubmit="return confirm('Supprimer ?')">{{ ui.csrf() }}<input type="hidden" name="op" value="level_delete"><input type="hidden" name="tab" value="levels"><input type="hidden" name="id" value="{{ l.id }}"><button class="btn btn-ghost btn-sm" type="submit">Supprimer</button></form>{% endif %}</td></tr>
+{% else %}<tr><td colspan="6" class="text-muted">Aucun niveau : relance unique après le délai global des paramètres société.</td></tr>{% endfor %}</tbody></table></div></div>
+{% endif %}
+{% endblock %}
