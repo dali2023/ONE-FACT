@@ -175,6 +175,7 @@ class CrmController extends BaseController
         return $this->renderPage('crm/opportunity_show.html.twig', [
             'opp' => $opp,
             'activities' => $activities,
+            'competitors' => $this->em->getRepository(\App\Entity\Competitor::class)->findBy(['company' => $company], ['name' => 'ASC']),
         ], 'crm_pipeline');
     }
 

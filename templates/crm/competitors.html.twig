@@ -1,0 +1,22 @@
+{% extends 'base.html.twig' %}
+{% import '_macros.html.twig' as ui %}
+
+{% block title %}Concurrents{% endblock %}
+{% block page_title %}Concurrents{% endblock %}
+{% block page_subtitle %}Référentiel des concurrents et bilan des affaires où ils étaient en lice.{% endblock %}
+{% block breadcrumb %}<ol class="breadcrumb"><li>CRM</li><li class="current">Concurrents</li></ol>{% endblock %}
+
+{% block content %}
+{% if can('crm.manage') %}
+<div class="card mb-2"><div class="card-body"><form method="post" style="display:flex;gap:8px;flex-wrap:wrap;align-items:end">{{ ui.csrf() }}
+<div><label class="form-label">Nom</label><input name="name" class="form-control" required></div>
+<div><label class="form-label">Points forts</label><input name="strengths" class="form-control"></div>
+<div><label class="form-label">Points faibles</label><input name="weaknesses" class="form-control"></div>
+<button class="btn btn-primary" type="submit">Ajouter</button></form></div></div>
+{% endif %}
+<div class="card"><div class="table-wrap"><table class="table"><thead><tr><th>Concurrent</th><th>Points forts</th><th>Points faibles</th><th>Affaires</th><th>Gagnées</th><th>Perdues</th><th></th></tr></thead><tbody>
+{% for x in competitors %}{% set s = stats[x.id] ?? {total: 0, won: 0, lost: 0} %}<tr><td>{{ x.name }}</td><td>{{ x.strengths ?: '—' }}</td><td>{{ x.weaknesses ?: '—' }}</td><td>{{ s.total }}</td><td>{{ s.won }}</td><td>{{ s.lost }}</td>
+<td>{% if can('crm.manage') %}<form method="post" onsubmit="return confirm('Supprimer ?')">{{ ui.csrf() }}<input type="hidden" name="delete" value="{{ x.id }}"><button class="btn btn-ghost btn-sm" type="submit">Supprimer</button></form>{% endif %}</td></tr>
+{% else %}<tr><td colspan="7" class="text-muted">Aucun concurrent.</td></tr>{% endfor %}
+</tbody></table></div></div>
+{% endblock %}

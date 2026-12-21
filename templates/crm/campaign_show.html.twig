@@ -1,0 +1,33 @@
+{% extends 'base.html.twig' %}
+{% import '_macros.html.twig' as ui %}
+
+{% block title %}{{ c.name }}{% endblock %}
+{% block page_title %}{{ c.name }}{% endblock %}
+{% block page_subtitle %}{{ channels[c.channel] }} · {{ statuses[c.status] }}{% if c.startDate %} · du {{ date_fr(c.startDate) }}{% endif %}{% if c.endDate %} au {{ date_fr(c.endDate) }}{% endif %}{% endblock %}
+{% block breadcrumb %}<ol class="breadcrumb"><li><a href="{{ path('app_campaigns') }}">Campagnes</a></li><li class="current">{{ c.name }}</li></ol>{% endblock %}
+
+{% block content %}
+{% set act = path('app_campaign_action', {id: c.id}) %}
+<div class="card mb-2"><div class="card-body" style="display:flex;gap:24px;flex-wrap:wrap">
+    <div><strong>{{ stats.targets }}</strong><br><span class="text-muted">cibles</span></div>
+    <div><strong>{{ stats.contacted }}</strong><br><span class="text-muted">contactées</span></div>
+    <div><strong>{{ stats.responded }}</strong><br><span class="text-muted">réponses</span></div>
+    <div><strong>{{ stats.converted }}</strong><br><span class="text-muted">converties</span></div>
+    <div><strong>{{ money(stats.amount) }}</strong><br><span class="text-muted">pipeline ({{ stats.opps }})</span></div>
+    <div><strong>{{ money(stats.won) }}</strong><br><span class="text-muted">gagné</span></div>
+    <div><strong>{{ stats.won > 0 and c.budget > 0 ? (stats.won / c.budget)|round(1) ~ '×' : '—' }}</strong><br><span class="text-muted">retour / budget</span></div>
+    {% if can('crm.manage') %}<form method="post" action="{{ act }}" style="margin-left:auto">{{ ui.csrf() }}<input type="hidden" name="op" value="status"><select name="status" class="form-control" onchange="this.form.submit()">{% for k, l in statuses %}<option value="{{ k }}"{{ c.status == k ? ' selected' }}>{{ l }}</option>{% endfor %}</select></form>{% endif %}
+</div></div>
+{% if c.objective %}<p class="text-muted">{{ c.objective }}</p>{% endif %}
+{% if can('crm.manage') %}
+<div class="card mb-2"><div class="card-body"><form method="post" action="{{ act }}" style="display:flex;gap:8px;flex-wrap:wrap;align-items:end">{{ ui.csrf() }}<input type="hidden" name="op" value="add">
+<div><label class="form-label">Tiers à cibler</label><select name="third_party_ids[]" multiple size="4" class="form-control">{% for t in candidates %}<option value="{{ t.id }}">{{ t.name }}</option>{% endfor %}</select></div>
+<div><label class="form-label">ou tout un segment</label><input name="segment" class="form-control" placeholder="Segment exact"></div>
+<button class="btn btn-secondary" type="submit">Ajouter à la cible</button></form></div></div>
+{% endif %}
+<div class="card"><div class="table-wrap"><table class="table"><thead><tr><th>Tiers</th><th>Statut</th><th>Contacté le</th><th>Note</th><th></th></tr></thead><tbody>
+{% for t in c.targets %}<tr><td><a href="{{ path('app_thirdparty_show', {id: t.thirdParty.id}) }}">{{ t.thirdParty.name }}</a></td><td>{{ targetStatuses[t.status] }}</td><td>{{ t.contactedAt ? date_fr(t.contactedAt) : '—' }}</td><td>{{ t.note ?: '—' }}</td>
+<td>{% if can('crm.manage') %}<form method="post" action="{{ act }}" style="display:flex;gap:4px">{{ ui.csrf() }}<input type="hidden" name="target_id" value="{{ t.id }}"><select name="status" class="form-control">{% for k, l in targetStatuses %}<option value="{{ k }}"{{ t.status == k ? ' selected' }}>{{ l }}</option>{% endfor %}</select><input name="note" class="form-control" placeholder="Note"><button class="btn btn-secondary btn-sm" name="op" value="target_status" type="submit">OK</button>{% if t.status != 'converted' %}<button class="btn btn-primary btn-sm" name="op" value="convert" type="submit">→ Opportunité</button>{% endif %}<button class="btn btn-ghost btn-sm" name="op" value="remove" type="submit">Retirer</button></form>{% endif %}</td></tr>
+{% else %}<tr><td colspan="5" class="text-muted">Aucune cible.</td></tr>{% endfor %}
+</tbody></table></div></div>
+{% endblock %}

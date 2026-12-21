@@ -67,6 +67,14 @@ class Opportunity
     #[ORM\JoinColumn(nullable: true, onDelete: 'SET NULL')]
     public ?User $owner = null;
 
+    #[ORM\ManyToOne]
+    #[ORM\JoinColumn(nullable: true, onDelete: 'SET NULL')]
+    public ?Campaign $campaign = null;
+
+    /** @var \Doctrine\Common\Collections\Collection<int, OpportunityCompetitor> */
+    #[ORM\OneToMany(targetEntity: OpportunityCompetitor::class, mappedBy: 'opportunity', cascade: ['persist', 'remove'], orphanRemoval: true)]
+    public \Doctrine\Common\Collections\Collection $competitors;
+
     #[ORM\Column(length: 255, nullable: true)]
     public ?string $lostReason = null;
 
@@ -81,6 +89,7 @@ class Opportunity
 
     public function __construct()
     {
+        $this->competitors = new \Doctrine\Common\Collections\ArrayCollection();
         $this->createdAt = new \DateTimeImmutable();
         $this->updatedAt = new \DateTimeImmutable();
     }

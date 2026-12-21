@@ -46,6 +46,8 @@ class MenuBuilder
             [
                 'key' => 'crm', 'label' => 'CRM', 'icon' => 'target', 'permission' => 'crm.view', 'children' => [
                     ['key' => 'crm_pipeline', 'label' => 'Pipeline commercial', 'icon' => 'kanban', 'path' => '/crm/opportunites', 'permission' => 'crm.view'],
+                    ['key' => 'crm_campaigns', 'label' => 'Campagnes', 'icon' => 'megaphone', 'path' => '/crm/campagnes', 'permission' => 'crm.view'],
+                    ['key' => 'crm_competitors', 'label' => 'Concurrents', 'icon' => 'swords', 'path' => '/crm/concurrents', 'permission' => 'crm.view'],
                     ['key' => 'crm_activities', 'label' => 'Activités & tâches', 'icon' => 'calendar-check', 'path' => '/crm/activites', 'permission' => 'crm.view'],
                 ],
             ],

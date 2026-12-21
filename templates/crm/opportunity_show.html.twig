@@ -148,6 +148,17 @@
             </div>
 
             <div class="card">
+                <div class="card-head"><h3 class="card-title"><i data-lucide="swords"></i>Concurrents</h3></div>
+                <div class="card-body">
+                    {% for oc in opp.competitors %}<div style="display:flex;gap:8px;align-items:center;margin-bottom:4px"><span><strong>{{ oc.competitor.name }}</strong>{% if oc.price %} · {{ money(oc.price) }}{% endif %}{% if oc.note %} · {{ oc.note }}{% endif %}</span>
+                        {% if can('crm.manage') %}<form method="post" action="{{ path('app_opportunity_competitor', {id: opp.id}) }}">{{ ui.csrf() }}<input type="hidden" name="op" value="remove"><input type="hidden" name="competitor_id" value="{{ oc.competitor.id }}"><button class="btn btn-ghost btn-sm" type="submit">Retirer</button></form>{% endif %}</div>
+                    {% else %}<div class="text-muted">Aucun concurrent déclaré.</div>{% endfor %}
+                    {% if can('crm.manage') and competitors|length %}<form method="post" action="{{ path('app_opportunity_competitor', {id: opp.id}) }}" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">{{ ui.csrf() }}<select name="competitor_id" class="form-control" style="max-width:10rem">{% for c in competitors %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}</select><input name="price" class="form-control" style="max-width:7rem" placeholder="Prix"><input name="note" class="form-control" style="max-width:10rem" placeholder="Note"><button class="btn btn-secondary btn-sm" type="submit">Ajouter</button></form>{% endif %}
+                    {% if opp.campaign %}<p class="text-sm" style="margin-top:8px">Campagne : <a href="{{ path('app_campaign_show', {id: opp.campaign.id}) }}">{{ opp.campaign.name }}</a></p>{% endif %}
+                </div>
+            </div>
+
+            <div class="card">
                 <div class="card-head"><h3 class="card-title"><i data-lucide="info"></i>Détails</h3></div>
                 <div class="card-body">
                     <dl class="detail-list">

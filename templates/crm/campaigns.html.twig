@@ -1,0 +1,24 @@
+{% extends 'base.html.twig' %}
+{% import '_macros.html.twig' as ui %}
+
+{% block title %}Campagnes{% endblock %}
+{% block page_title %}Campagnes de prospection{% endblock %}
+{% block page_subtitle %}Cibler des tiers, suivre les réponses et convertir en opportunités.{% endblock %}
+{% block breadcrumb %}<ol class="breadcrumb"><li>CRM</li><li class="current">Campagnes</li></ol>{% endblock %}
+
+{% block content %}
+{% if can('crm.manage') %}
+<div class="card mb-2"><div class="card-body"><form method="post" style="display:flex;gap:8px;flex-wrap:wrap;align-items:end">{{ ui.csrf() }}
+<div><label class="form-label">Nom</label><input name="name" class="form-control" required></div>
+<div><label class="form-label">Canal</label><select name="channel" class="form-control">{% for k, l in channels %}<option value="{{ k }}">{{ l }}</option>{% endfor %}</select></div>
+<div><label class="form-label">Début</label><input type="date" name="start" class="form-control"></div>
+<div><label class="form-label">Fin</label><input type="date" name="end" class="form-control"></div>
+<div><label class="form-label">Budget</label><input name="budget" class="form-control" style="max-width:7rem" value="0"></div>
+<div style="flex:1;min-width:12rem"><label class="form-label">Objectif</label><input name="objective" class="form-control"></div>
+<button class="btn btn-primary" type="submit">Créer</button></form></div></div>
+{% endif %}
+<div class="card"><div class="table-wrap"><table class="table"><thead><tr><th>Campagne</th><th>Canal</th><th>État</th><th>Cibles</th><th>Réponses</th><th>Convertis</th><th>Opportunités</th><th>Gagné</th><th>Budget</th></tr></thead><tbody>
+{% for r in rows %}<tr><td><a href="{{ path('app_campaign_show', {id: r.c.id}) }}">{{ r.c.name }}</a></td><td>{{ channels[r.c.channel] }}</td><td>{{ statuses[r.c.status] }}</td><td>{{ r.stats.targets }}</td><td>{{ r.stats.responded }}</td><td>{{ r.stats.converted }}</td><td>{{ r.stats.opps }} ({{ money(r.stats.amount) }})</td><td>{{ money(r.stats.won) }}</td><td>{{ money(r.c.budget) }}</td></tr>
+{% else %}<tr><td colspan="9" class="text-muted">Aucune campagne.</td></tr>{% endfor %}
+</tbody></table></div></div>
+{% endblock %}
