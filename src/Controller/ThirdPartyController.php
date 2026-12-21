@@ -272,7 +272,7 @@ class ThirdPartyController extends BaseController
             }
             $stats['overdue'] = AmountService::roundForCompany($company, $stats['overdue']);
         } elseif ($tp->type === 'supplier') {
-            $stats['purchases'] = AmountService::roundForCompany($company, (float) $this->em->createQueryBuilder()->select('COALESCE(SUM(d.total), 0)')
+            $stats['purchases'] = AmountService::roundForCompany($company, (float) $this->em->createQueryBuilder()->select('COALESCE(SUM(d.totalBase), 0)')
                 ->from(CommercialDocument::class, 'd')
                 ->andWhere('d.company = :company')->andWhere('d.thirdParty = :tp')
                 ->andWhere('d.type = :type')->andWhere('d.status IN (:statuses)')
@@ -306,6 +306,7 @@ class ThirdPartyController extends BaseController
             'taxId' => $tp->taxId ?? '',
             'contactName' => $tp->contactName ?? '',
             'category' => $tp->category ?? '',
+            'currency' => $tp->currency ?? '',
             'segment' => $tp->segment ?? '',
             'paymentTerms' => $tp->paymentTerms,
             'creditLimit' => $tp->creditLimit,
@@ -319,7 +320,7 @@ class ThirdPartyController extends BaseController
 
     private function formFromRequest(Request $request): array
     {
-        $keys = ['name', 'type', 'status', 'legalForm', 'email', 'phone', 'address', 'postalCode', 'city', 'country', 'taxId', 'contactName', 'category', 'segment', 'source', 'notes'];
+        $keys = ['name', 'type', 'status', 'legalForm', 'email', 'phone', 'address', 'postalCode', 'city', 'country', 'taxId', 'contactName', 'category', 'currency', 'segment', 'source', 'notes'];
         $data = [];
         foreach ($keys as $key) {
             $data[$key] = trim((string) $request->request->get($key, ''));
@@ -389,6 +390,7 @@ class ThirdPartyController extends BaseController
         $tp->taxId = $form['taxId'] ?: null;
         $tp->contactName = $form['contactName'] ?: null;
         $tp->category = $form['category'] ?: null;
+        $tp->currency = preg_match('/^[A-Za-z]{3}$/', $form['currency'] ?? '') ? strtoupper($form['currency']) : null;
         $tp->segment = $form['segment'] ?: null;
         $tp->paymentTerms = (int) $form['paymentTerms'];
         $term = $form['payment_term_id'] ? $this->em->getRepository(\App\Entity\PaymentTerm::class)->find((int) $form['payment_term_id']) : null;

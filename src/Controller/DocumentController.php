@@ -62,6 +62,7 @@ class DocumentController extends BaseController
         private readonly ReminderService $reminders,
         private readonly \App\Service\WhatsAppService $whatsapp,
         private readonly \App\Service\SerialService $serials,
+        private readonly \App\Service\CurrencyService $currencies,
     ) {
         parent::__construct($em, $permissions, $access, $audit);
     }
@@ -524,6 +525,7 @@ class DocumentController extends BaseController
             'errors' => $errors,
             'thirdParties' => $thirdParties,
             'warehouses' => $warehouses,
+            'currencies' => $this->currencies->codes($this->company()),
             'owners' => $owners,
             'productData' => $productData,
             'canChooseOwner' => $this->companyContext->getRole($user) !== 'commercial',
@@ -1254,6 +1256,8 @@ class DocumentController extends BaseController
             'reference' => $doc->reference ?? '',
             'notes' => $doc->notes ?? '',
             'payment_terms' => $doc->paymentTerms,
+            'currency' => $doc->currency,
+            'exchange_rate' => (float) $doc->exchangeRate !== 1.0 ? rtrim(rtrim($doc->exchangeRate, '0'), '.') : '',
             'items' => $items,
         ];
     }
@@ -1270,6 +1274,8 @@ class DocumentController extends BaseController
             'reference' => trim((string) $request->request->get('reference', '')),
             'notes' => trim((string) $request->request->get('notes', '')),
             'payment_terms' => $request->request->get('payment_terms') !== null && $request->request->get('payment_terms') !== '' ? (int) $request->request->get('payment_terms') : null,
+            'currency' => strtoupper(trim((string) $request->request->get('currency', ''))),
+            'exchange_rate' => trim((string) $request->request->get('exchange_rate', '')),
             'items' => [],
         ];
         if ($editableLines) {

@@ -138,12 +138,13 @@ class ReportController extends BaseController
                 continue;
             }
             $sign = $doc->type === 'invoice' ? 1 : -1;
-            $docTtc = (float) $doc->total * $sign;
-            $docHt = (float) $doc->subtotal * $sign;
-            $docTax = (float) $doc->taxTotal * $sign;
+            $rate = $doc->getRate();
+            $docTtc = (float) $doc->total * $sign * $rate;
+            $docHt = (float) $doc->subtotal * $sign * $rate;
+            $docTax = (float) $doc->taxTotal * $sign * $rate;
             $docMargin = 0.0;
             foreach ($doc->lines as $line) {
-                $lineMargin = ((float) $line->unitPrice * (1 - (float) $line->discountPercent / 100) - (float) ($line->product?->purchaseCost ?? 0)) * (float) $line->quantity;
+                $lineMargin = ((float) $line->unitPrice * (1 - (float) $line->discountPercent / 100) * $rate - (float) ($line->product?->purchaseCost ?? 0)) * (float) $line->quantity;
                 $docMargin += $lineMargin;
                 $productKey = $line->product?->id ? 'p'.$line->product->id : 'd'.mb_strtolower($line->designation);
                 if (!isset($products[$productKey])) {
@@ -158,7 +159,7 @@ class ReportController extends BaseController
                     ];
                 }
                 $products[$productKey]['quantity'] += (float) $line->quantity * $sign;
-                $products[$productKey]['net_ht'] += (float) $line->totalHt * $sign;
+                $products[$productKey]['net_ht'] += (float) $line->totalHt * $sign * $rate;
                 $products[$productKey]['margin'] += $lineMargin * $sign;
             }
             $caHt += $docHt;
@@ -216,11 +217,11 @@ class ReportController extends BaseController
             /** @var list<CommercialDocument> $purchaseRows */
             $purchaseRows = $poQb->getQuery()->getResult();
             foreach ($purchaseRows as $po) {
-                $purchasesTotal += (float) $po->total;
+                $purchasesTotal += (float) $po->totalBase;
                 $purchaseCount++;
                 $key = $po->issueDate->format('Y-m');
                 if (isset($months[$key])) {
-                    $months[$key]['purchases'] += (float) $po->total;
+                    $months[$key]['purchases'] += (float) $po->totalBase;
                 }
             }
         }
@@ -280,7 +281,7 @@ class ReportController extends BaseController
                 continue;
             }
             $key = $ensureOwner($doc->owner);
-            $owners[$key]['revenue'] += ((float) $doc->total) * ($doc->type === 'invoice' ? 1 : -1);
+            $owners[$key]['revenue'] += ((float) $doc->totalBase) * ($doc->type === 'invoice' ? 1 : -1);
         }
         foreach ($owners as &$ownerRow) {
             $ownerRow['conversion'] = $ownerRow['quotes'] > 0 ? round($ownerRow['quotes_won'] / $ownerRow['quotes'] * 100, 1) : 0.0;

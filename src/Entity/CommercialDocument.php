@@ -252,6 +252,18 @@ class CommercialDocument
         return $this;
     }
 
+    /** Taux de change figé sur la pièce (devise société pour 1 unité de la devise de la pièce) et total converti. */
+    #[ORM\Column(type: Types::DECIMAL, precision: 16, scale: 8, options: ['default' => '1.00000000'])]
+    public string $exchangeRate = '1.00000000';
+
+    #[ORM\Column(type: Types::DECIMAL, precision: 14, scale: 2, options: ['default' => '0.00'])]
+    public string $totalBase = '0.00';
+
+    public function getRate(): float
+    {
+        return (float) $this->exchangeRate > 0 ? (float) $this->exchangeRate : 1.0;
+    }
+
     /** Remise panier appliquée aux lignes (% et libellé de la règle). */
     #[ORM\Column(type: Types::DECIMAL, precision: 5, scale: 2, options: ['default' => '0.00'])]
     public string $basketDiscount = '0.00';
@@ -279,6 +291,7 @@ class CommercialDocument
         $this->discountTotal = number_format(AmountService::round($discount, $decimals, $mode), $decimals, '.', '');
         $this->taxTotal = number_format(AmountService::round($tax, $decimals, $mode), $decimals, '.', '');
         $this->total = number_format(AmountService::round($total, $decimals, $mode), $decimals, '.', '');
+        $this->totalBase = number_format(AmountService::round((float) $this->total * $this->getRate(), $decimals, $mode), 2, '.', '');
         $this->updatedAt = new \DateTimeImmutable();
 
         return $this;

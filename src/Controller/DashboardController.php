@@ -58,7 +58,7 @@ class DashboardController extends BaseController
         }
 
         // Commandes en cours
-        $qb = $this->em->createQueryBuilder()->select('COUNT(d.id)', 'COALESCE(SUM(d.total), 0)')
+        $qb = $this->em->createQueryBuilder()->select('COUNT(d.id)', 'COALESCE(SUM(d.totalBase), 0)')
             ->from(CommercialDocument::class, 'd')
             ->andWhere('d.company = :company')->andWhere('d.type = :type')
             ->andWhere('d.status IN (:statuses)')
@@ -263,7 +263,7 @@ class DashboardController extends BaseController
 
     private function sumByType(\App\Entity\Company $company, ?User $ownerScope, array $types, array $statuses, \DateTimeImmutable $start, \DateTimeImmutable $end): float
     {
-        $qb = $this->em->createQueryBuilder()->select('COALESCE(SUM(d.total), 0)')
+        $qb = $this->em->createQueryBuilder()->select('COALESCE(SUM(d.totalBase), 0)')
             ->from(CommercialDocument::class, 'd')
             ->andWhere('d.company = :company')->andWhere('d.type IN (:types)')->andWhere('d.status IN (:statuses)')
             ->andWhere('d.issueDate >= :start')->andWhere('d.issueDate < :end')->andWhere("d.invoiceKind = 'standard'")

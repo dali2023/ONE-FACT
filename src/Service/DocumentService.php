@@ -42,6 +42,7 @@ class DocumentService
         private readonly CompanyContext $companyContext,
         private readonly WebhookService $webhooks,
         private readonly PriceResolver $priceResolver,
+        private readonly CurrencyService $currencies,
     ) {
     }
 
@@ -68,7 +69,7 @@ class DocumentService
         $doc->createdBy = $user;
         $doc->owner = $this->companyContext->getRole($user) === 'commercial' ? $user : ($this->findCompanyUser($company, $data['owner_id'] ?? null) ?? $user);
         $doc->warehouse = $this->findWarehouse($company, $data['warehouse_id'] ?? null);
-        $doc->currency = $company->currency;
+        $this->applyCurrency($doc, $company, (string) ($data['currency'] ?? '') ?: ($thirdParty->currency ?: $company->currency), $data['exchange_rate'] ?? null);
         $doc->reference = $this->cleanString($data['reference'] ?? null);
         $doc->notes = $this->cleanString($data['notes'] ?? null);
         $doc->deliveryDate = $this->parseDate($data['delivery_date'] ?? null);
@@ -110,6 +111,9 @@ class DocumentService
         if (array_key_exists('warehouse_id', $data)) {
             $doc->warehouse = $this->findWarehouse($company, $data['warehouse_id']);
         }
+        if ($doc->parent === null && isset($data['currency']) && $data['currency'] !== '') {
+            $this->applyCurrency($doc, $company, (string) $data['currency'], $data['exchange_rate'] ?? null);
+        }
         $doc->issueDate = $this->parseDate($data['issue_date'] ?? null) ?? $doc->issueDate;
         $doc->dueDate = $this->parseDate($data['due_date'] ?? null);
         $doc->deliveryDate = $this->parseDate($data['delivery_date'] ?? null);
@@ -124,6 +128,22 @@ class DocumentService
         if ($company) {
             $this->webhooks->dispatchEvent($company, 'document.updated', $this->documentPayload($doc));
         }
+    }
+
+    /** Fixe la devise et le taux de la pièce (taux saisi, sinon dernier taux connu). */
+    private function applyCurrency(CommercialDocument $doc, Company $company, string $code, mixed $manualRate): void
+    {
+        $code = strtoupper(trim($code)) ?: $company->currency;
+        if (!in_array($code, $this->currencies->codes($company), true)) {
+            throw new \DomainException(sprintf('Devise « %s » non activée (Administration › Devises).', $code));
+        }
+        $rate = 1.0;
+        if ($code !== $company->currency) {
+            $manual = $manualRate !== null && $manualRate !== '' ? (float) str_replace(',', '.', (string) $manualRate) : 0.0;
+            $rate = $manual > 0 ? $manual : $this->currencies->rateFor($company, $code, $doc->issueDate ?? null);
+        }
+        $doc->currency = $code;
+        $doc->exchangeRate = number_format($rate, 8, '.', '');
     }
 
     private function applyLines(CommercialDocument $doc, array $items, bool $replace): void
@@ -351,6 +371,7 @@ class DocumentService
         $child->parent = $source;
         $child->issueDate = $date;
         $child->currency = $source->currency ?: $company->currency;
+        $child->exchangeRate = $source->exchangeRate;
         $child->paymentTerms = $source->paymentTerms ?? $source->thirdParty?->paymentTerms;
         $child->reference = $source->number;
         $child->notes = $source->notes;
@@ -575,6 +596,7 @@ class DocumentService
         $invoice->parent = $order;
         $invoice->issueDate = $date;
         $invoice->currency = $order->currency ?: $company->currency;
+        $invoice->exchangeRate = $order->exchangeRate;
         $invoice->paymentTerms = 0;
         $invoice->dueDate = $date;
         $invoice->reference = $order->number;
@@ -725,6 +747,7 @@ class DocumentService
             $invoice->paymentTerms = $terms;
             $invoice->dueDate = $date->modify('+'.$terms.' days');
             $invoice->currency = $deliveries[0]->currency ?: $company->currency;
+            $invoice->exchangeRate = $deliveries[0]->exchangeRate;
             $invoice->notes = $this->cleanString($options['notes'] ?? null);
 
             $position = 0;

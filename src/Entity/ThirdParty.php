@@ -96,6 +96,10 @@ class ThirdParty
     #[ORM\Column(type: Types::TEXT, nullable: true)]
     public ?string $notes = null;
 
+    /** Devise de facturation par défaut (devise de la société si vide). */
+    #[ORM\Column(length: 3, nullable: true)]
+    public ?string $currency = null;
+
     #[ORM\Column(length: 30, nullable: true)]
     public ?string $source = null;
 

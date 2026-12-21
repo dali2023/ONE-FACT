@@ -212,6 +212,7 @@
                         {% endif %}
                         <div class="row muted"><span>TVA</span><span>{{ money(doc.taxTotal, doc.currency) }}</span></div>
                         <div class="row total"><span>Total TTC</span><span>{{ money(doc.total, doc.currency) }}</span></div>
+                        {% if doc.currency != doc.company.currency %}<div class="row"><span class="text-muted">Équivalent {{ doc.company.currency }} (taux {{ doc.exchangeRate|number_format(6, ',', ' ') }})</span><span class="text-muted">{{ money(doc.totalBase, doc.company.currency) }}</span></div>{% endif %}
                         {% if doc.type == 'invoice' and doc.depositsApplied > 0 %}<div class="row muted"><span>Acomptes déduits</span><span>−{{ money(doc.depositsApplied, doc.currency) }}</span></div>{% endif %}
                     </div>
                 </div>

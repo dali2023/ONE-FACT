@@ -1,0 +1,24 @@
+{% extends 'base.html.twig' %}
+{% import '_macros.html.twig' as ui %}
+
+{% block title %}Devises{% endblock %}
+{% block page_title %}Devises et taux de change{% endblock %}
+{% block page_subtitle %}Devise de la société : {{ base }}. Le taux indique combien de {{ base }} valent 1 unité de la devise ; il est figé sur chaque pièce à sa création.{% endblock %}
+{% block breadcrumb %}<ol class="breadcrumb"><li class="current">Devises</li></ol>{% endblock %}
+
+{% block content %}
+<div class="card mb-2"><div class="card-body"><form method="post" style="display:flex;gap:8px;flex-wrap:wrap;align-items:end">{{ ui.csrf() }}
+    <div><label class="form-label">Code ISO</label><input name="code" class="form-control" style="max-width:6rem" maxlength="3" placeholder="USD" required></div>
+    <div><label class="form-label">Libellé</label><input name="name" class="form-control" placeholder="Dollar US"></div>
+    <div><label class="form-label">Taux ({{ base }} pour 1)</label><input name="rate" class="form-control" style="max-width:9rem" required></div>
+    <div><label class="form-label">Date d’effet</label><input type="date" name="date" class="form-control"></div>
+    <button class="btn btn-primary" type="submit">Enregistrer le taux</button></form></div></div>
+<div class="card mb-2"><div class="table-wrap"><table class="table"><thead><tr><th>Devise</th><th>Libellé</th><th class="text-right">Taux actuel</th><th>Au</th><th>État</th><th></th></tr></thead><tbody>
+{% for c in rows %}<tr><td><strong>{{ c.code }}</strong></td><td>{{ c.name }}</td><td class="text-right tabular">{{ c.rate|number_format(6, ',', ' ') }}</td><td>{{ c.rateDate ? date_fr(c.rateDate) : '—' }}</td><td>{{ c.active ? 'Active' : 'Inactive' }}</td>
+<td><form method="post">{{ ui.csrf() }}<input type="hidden" name="toggle" value="{{ c.id }}"><button class="btn btn-ghost btn-sm" type="submit">{{ c.active ? 'Désactiver' : 'Activer' }}</button></form></td></tr>
+{% else %}<tr><td colspan="6" class="text-muted">Aucune devise étrangère. Ajoutez-en une ci-dessus pour facturer dans cette devise.</td></tr>{% endfor %}
+</tbody></table></div></div>
+<div class="card"><div class="card-head"><div><h3 class="card-title">Historique des taux</h3></div></div><div class="table-wrap"><table class="table"><tbody>
+{% for h in history %}<tr><td>{{ date_fr(h.effectiveDate) }}</td><td>{{ h.code }}</td><td class="text-right tabular">{{ h.rate|number_format(6, ',', ' ') }}</td></tr>{% endfor %}
+</tbody></table></div></div>
+{% endblock %}
