@@ -1,0 +1,118 @@
+# ONE FACT — Analyse d'écarts vs Cahier des charges v1.0 (15/12/2026)
+
+Méthode : lecture du code (`src/`, `templates/`, `config/`, `migrations/`), du README (§ Limites connues) et de `docs/RECETTE.md`, recoupée par recherche ciblée de chaque exigence. Pile réelle : Symfony 7.4 / Twig / SQLite (pas de SPA, pas de Redis/S3). Les tests n'ont pas pu être exécutés (pas de `vendor/` dans le conteneur) : statut = **présence dans le code**, pas résultat de recette.
+
+Légende : ✅ traité · 🟡 partiel · ❌ non traité
+
+## 1. Synthèse par section
+
+| § | Domaine | Statut | Commentaire |
+|---|---|---|---|
+| 2 | Rôles / habilitations / multi-société | 🟡 | 6 rôles fixes, permissions par module ; adhésions multi-société OK |
+| 4 | Référentiels (tiers, articles) | 🟡 | Fiches de base + variantes + lots ; nombreux champs absents |
+| 5 | CRM | 🟡 | Pipeline + activités OK ; pas de campagnes, e-mails liés |
+| 6 | Ventes | 🟡 | Devis→commande→BL→facture→avoir OK ; pro forma, retour, acompte absents |
+| 7 | Achats | 🟡 | Commande + réception OK ; reste du cycle absent |
+| 8 | Stocks | 🟡 | Mouvements, lots, FIFO/CUMP OK ; inventaire/transfert simplifiés |
+| 9 | Tarifs / remises | 🟡 | Promotions + remise client ; pas de listes de prix |
+| 10 | Facturation / règlements / recouvrement | 🟡 | Solide (règlements, balance âgée, relances) ; échéances multiples absentes |
+| 11 | Caisse / POS | ❌ | Hors périmètre déclaré |
+| 12 | Commissions | ❌ | Aucune trace |
+| 13 | Dashboards / états | 🟡 | Dashboard + exports CSV ; pas de générateur d'états, pas de XLSX |
+| 14 | Workflows / notifications | ❌/🟡 | Pas de moteur ; alertes et e-mails seulement |
+| 15 | GED | ❌ | Pas de pièces jointes (hors logo société) |
+| 16 | Architecture / API / import | 🟡 | API REST + OpenAPI + webhooks OK ; OAuth2, imports absents |
+| 19 | Sécurité | 🟡 | CSRF, rate limit, audit OK ; MFA, reset mot de passe, SSO absents |
+| 20-21 | Performance / sauvegarde / supervision | 🟡 | Documenté (EXPLOITATION.md), non outillé ni testé |
+| 23 | Tests | ❌ | Pas de PHPUnit ; scripts E2E hors dépôt ; pas de test de charge/restauration |
+
+## 2. Points NON TRAITÉS (❌)
+
+### Modules entiers
+1. **Caisse / point de vente (§11, Lot 9)** : ouverture/clôture, tiroir, multi-règlement ticket, coffre, périphériques.
+2. **Fidélité (§11.3)** : cartes, points, chèques cadeaux.
+3. **Commissions commerciaux (§12)** : calcul, taux progressifs, état validable.
+4. **Portails client / fournisseur (§1.4, Lot 10)**.
+5. **Moteur de workflow et d'approbation (§14.1-14.2)** : circuits par montant/remise/marge, états *soumis/approuvé/rejeté*, délégations. Seule la dérogation « direction » sur encours/blocage existe.
+6. **Gestion documentaire (§15)** : pièces jointes sur fiches/documents, versionnement, antivirus, rétention, métadonnées.
+7. **Notifications internes (§14.3)** : centre de notifications, tâches/alertes consultables, SMS/messagerie, dédoublonnage (seuls e-mails et alertes du dashboard).
+8. **Intégrations comptables, facturation électronique, connecteurs externes (§10.1, 16, 26)**.
+
+### Ventes / achats
+9. **Pro forma**, **facture d'acompte**, **facture périodique par contrat**, **bon de préparation**, **bon de retour** et **reçu/quittance** (§6.1). Les retours ne passent que par l'avoir.
+10. **Retours détaillés (§6.5)** : motif, état produit, destination (quarantaine, rebut, retour fournisseur).
+11. **Demande d'achat, consultation / comparaison d'offres (§7.1-7.2)**.
+12. **Moteur de réapprovisionnement (§7.5)** : propositions par article/dépôt, stock max/sécurité, délais, MOQ, colisage, regroupement fournisseur.
+13. **Facture fournisseur et rapprochement 3 voies commande/réception/facture (§7.4)**.
+14. **Multi-fournisseurs par article** (réf. fournisseur, prix d'achat, délai, MOQ, fournisseur privilégié — §4.2).
+15. **Lignes de substitution/équivalence, articles gratuits tracés, frais de transport/annexes dédiés (§6.3)**.
+
+### Stocks / logistique
+16. **Emplacements** (multi-emplacements, §8.1) et **stock en transit / en commande / bloqué-quarantaine** (§8.1).
+17. **Transferts avec statuts** (demandé→expédié→reçu partiel…, écarts, confirmation de réception — §8.3) : le transfert actuel est un double mouvement immédiat.
+18. **Inventaire structuré (§8.4)** : tournant/ciblé, gel, comptage en aveugle, double comptage, validation responsable, scan code-barres. Existant : simple ajustement quantité par article.
+19. **Numéros de série individuels** (§8.5) : le mode `serial` existe comme valeur de suivi mais sans gestion série par série (README le confirme).
+20. **Préparation / expédition (§8.6)** : liste de picking, colisage, scan, transporteur, suivi, preuve de livraison ; référentiel transporteurs.
+21. **Articles composés / kits / nomenclatures (§4.3)**.
+22. **Stock négatif : paramètre autorisé/interdit (§26.7)** et **politique de valorisation par société** pilotable.
+
+### Tarification / référentiels
+23. **Listes de prix** (client, groupe, canal, devise, tranche de quantité, dates, prix futurs, historique — §9.1). Existant : règles promotionnelles + remise client.
+24. **Ordre de priorité du moteur de prix configurable et restitution de la provenance (§9.2)**.
+25. **Promotions avancées** : remise panier/volume, cumul/non-cumul, plafonds par rôle (§9.3). Le plafond de remise (25 %) est codé en dur dans `ControlService`.
+26. **Multi-devises et taux de change (§4.4, §10)** : une devise par société, aucun taux de change.
+27. **Référentiels manquants** : motifs paramétrables (remise, annulation, retour, ajustement), banques/caisses/journaux, sources/campagnes, marques, conditionnements/colisage, conversions d'unités, multilingue des désignations, codes-barres multiples, historique tarifaire.
+
+### Tiers / CRM
+28. **Détection de doublons et fusion contrôlée (§4.1)**.
+29. **Adresses multiples (facturation/livraison) et contacts multiples** (un seul contact et une adresse par tiers).
+30. **Documents contractuels, historique e-mails/appels** rattachés au dossier.
+31. **Campagnes et listes de prospection (§5.2)**, **concurrents** sur l'opportunité.
+
+### Facturation / finance
+32. **Échéanciers multiples** (plusieurs échéances, fin de mois, acompte + solde — §10.2) : un seul délai de paiement par tiers.
+33. **Litiges, promesses de paiement, niveaux de relance paramétrables, modèles de courriers (§10.4)**.
+34. **Trop-perçus / avances non affectées (§10.3)** : à confirmer, non repéré.
+
+### Reporting / ergonomie
+35. **Générateur d'états paramétrables** (champs, regroupements, vues sauvegardées, PDF — §13.2) ; **export XLSX/XML/JSON** (CSV seul).
+36. **Dashboards personnalisables** par rôle/utilisateur ; indicateurs absents : N/N-1, rotation de stock, panier moyen, ruptures/surstocks, écarts de caisse.
+37. **Recherche globale** limitée (pas de n° de série, pas de pièces jointes) ; **colonnes personnalisables**, **menus configurables par rôle**, **brouillons automatiques**, **accessibilité clavier/contrastes** non vérifiés.
+
+### Sécurité / plateforme
+38. **MFA** ; **réinitialisation de mot de passe** ; **politique de robustesse / expiration de session / révocation** ; **SSO OIDC/LDAP**.
+39. **OAuth2/OIDC pour l'API** (jetons Bearer personnels seulement) ; **webhooks entrants / file de messages**.
+40. **Permissions granulaires (§2.2)** : seuils de montant/remise/marge par rôle, restrictions par dépôt/site, séparation créateur/validateur, rôles personnalisables. Actuellement : 6 rôles figés dans `PermissionService::ROLE_PERMISSIONS`.
+41. **Hiérarchie société > établissement > agence > magasin**, **numérotation par établissement/exercice**, **transferts inter-sociétés** (§2.3).
+42. **Imports CSV/XLSX avec assistant de mapping, prévisualisation, rapport d'erreurs, reprise, tâche de fond** (§16.5) et le « **modèle d'import intelligent** » demandé en §4.3. Seul l'import de relevé bancaire existe.
+43. **Files de tâches asynchrones** (Messenger/Redis) : e-mails, webhooks, imports, relances synchrones.
+44. **Masquage des données sensibles dans les journaux, antivirus des fichiers, chiffrement des sauvegardes** : non implémentés / non vérifiés.
+
+### Exploitation et qualité
+45. **Suite de tests automatisés (§23)** : aucun PHPUnit ; scripts E2E hors dépôt ; pas de tests de charge, de concurrence, de sauvegarde/restauration, multi-navigateurs.
+46. **Observabilité (§21.3)**, **sauvegardes automatisées et vérifiées**, **HA/RPO/RTO** : décrits en doc, pas d'outillage.
+47. **PostgreSQL** (recommandé §16.3) : migrations générées pour SQLite uniquement ; non validé.
+48. **Architecture Full Web « moderne »** : rendu Twig côté serveur ; pas de front TypeScript (acceptable si le cadrage l'autorise — à arbitrer).
+
+## 3. Points PARTIELS à compléter (🟡)
+
+| Exigence | Existant | Manque |
+|---|---|---|
+| Contrôles commerciaux §6.4 | Tiers bloqué, encours, stock, remise, marge (`ControlService`) | Tarif expiré, prix nul/seuil, taxe/devise incohérente ; seuils paramétrables ; mode avertir/bloquer/dérogation par contrôle |
+| Statuts documents | draft→sent/confirmed→delivered→validated→paid | Pas de *soumis/approuvé/rejeté/à corriger* |
+| Lots / péremption | Lots, FIFO/CUMP, alertes péremption | FEFO paramétrable, quarantaine, réservation par lot |
+| Réception §7.3 | Partielle, lots, coût | Contrôle qualité, écarts, quarantaine |
+| Audit §19.4 | Journal filtrable | Non-modifiabilité garantie, couverture exhaustive (export, droits, clôtures) non démontrée |
+| Documents commerciaux historisés §17 | Valeurs conservées en ligne | À valider par recette (immuabilité après validation) |
+| i18n | FR/EN/AR | Désignations articles non multilingues |
+
+## 4. Points couverts (✅)
+
+Multi-société avec isolation des données ; devis→commande→BL→facture→avoir avec transformation partielle et anti-double facturation ; réservation de stock ; facturation regroupée manuelle et planifiée ; règlements multi-modes, annulation, remboursement, rapprochement bancaire CSV ; balance âgée et relances e-mail avec PDF ; variantes, lots, valorisation standard/FIFO/CUMP ; CRM Kanban ; PDF personnalisés (logo) ; API REST v1 + OpenAPI + idempotence + rate limiting + webhooks HMAC ; CSRF, hachage, limitation des tentatives de connexion ; journal d'audit ; exports CSV ; documentation (architecture, exploitation, guides, recette).
+
+## 5. Priorisation suggérée
+
+1. **Critique (lots 3-5 du cahier)** : transferts à statuts, inventaire structuré, stock négatif/paramétrage, listes de prix, retours/bons de retour, demande d'achat + réappro + facture fournisseur, échéanciers multiples.
+2. **Haute (lots 6-8)** : workflow d'approbation, GED, notifications, générateur d'états + XLSX, import intelligent, permissions granulaires, MFA/reset mot de passe.
+3. **Qualité transverse** : PHPUnit + CI, PostgreSQL, Messenger, sauvegardes/supervision.
+4. **Option (lots 9-10)** : caisse/fidélité, commissions, portails, SSO/OAuth2, comptabilité.
