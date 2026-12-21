@@ -23,6 +23,7 @@ class NumberGenerator
         'inventory' => 'INV',
         'return_note' => 'RET',
         'purchase_request' => 'DA',
+        'supplier_invoice' => 'FF',
         'thirdparty' => 'TRS',
         'customer' => 'CL',
         'prospect' => 'PR',

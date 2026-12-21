@@ -1,0 +1,63 @@
+{% extends 'base.html.twig' %}
+{% import '_macros.html.twig' as ui %}
+
+{% block title %}{{ invoice ? 'Modifier ' ~ invoice.number : 'Nouvelle facture fournisseur' }}{% endblock %}
+{% block page_title %}{{ invoice ? 'Modifier ' ~ invoice.number : 'Nouvelle facture fournisseur' }}{% endblock %}
+{% block page_subtitle %}Saisissez la facture reçue ; elle sera rapprochée de la commande et des réceptions validées.{% endblock %}
+{% block breadcrumb %}<ol class="breadcrumb"><li><a href="{{ path('app_supplier_invoices') }}">Factures fournisseurs</a></li><li class="current">{{ invoice ? invoice.number : 'Nouvelle' }}</li></ol>{% endblock %}
+
+{% block content %}
+    {% if error %}<div class="note-box mb-2" style="border-color:var(--danger,#dc2626)">{{ error }}</div>{% endif %}
+    {# Sélection fournisseur / commande : rechargement GET pour proposer les lignes reçues non facturées #}
+    <form method="get" class="card mb-2"><div class="card-body">
+        {% if invoice %}<input type="hidden" name="id" value="{{ invoice.id }}">{% endif %}
+        <div class="form-grid">
+            <div class="form-group"><label class="form-label">Fournisseur</label>
+                <select name="supplier_id" class="form-select" onchange="this.form.submit()"{{ invoice ? ' disabled' }}>
+                    <option value="">— choisir —</option>
+                    {% for s in suppliers %}<option value="{{ s.id }}"{{ supplier and supplier.id == s.id ? ' selected' }}>{{ s.name }}</option>{% endfor %}
+                </select>
+            </div>
+            <div class="form-group"><label class="form-label">Commande fournisseur à rapprocher</label>
+                <select name="order_id" class="form-select" onchange="this.form.submit()">
+                    <option value="">Aucune (facture sans commande)</option>
+                    {% for o in orders %}<option value="{{ o.id }}"{{ order and order.id == o.id ? ' selected' }}>{{ o.number }} — {{ o.getStatusLabel() }} — {{ money(o.total) }}</option>{% endfor %}
+                </select>
+                <span class="form-hint">Les lignes reçues et non encore facturées sont proposées automatiquement.</span>
+            </div>
+        </div>
+    </div></form>
+
+    <form method="post" class="card"><div class="card-body">
+        {{ ui.csrf() }}
+        <input type="hidden" name="op" value="save">
+        <input type="hidden" name="supplier_id" value="{{ supplier ? supplier.id : '' }}">
+        <input type="hidden" name="order_id" value="{{ order ? order.id : '' }}">
+        <div class="form-grid">
+            <div class="form-group"><label class="form-label">N° de la facture du fournisseur *</label><input type="text" name="supplier_reference" class="form-control" maxlength="60" value="{{ form.supplier_reference }}" required></div>
+            <div class="form-group"><label class="form-label">Date de facture *</label><input type="date" name="invoice_date" class="form-control" value="{{ form.invoice_date }}" required></div>
+            <div class="form-group"><label class="form-label">Échéance</label><input type="date" name="due_date" class="form-control" value="{{ form.due_date }}"><span class="form-hint">Vide = date + délai de règlement du fournisseur.</span></div>
+        </div>
+        <div class="table-wrap mt-2"><table class="table">
+            <thead><tr><th>Article</th><th>Désignation</th><th style="width:7rem">Quantité</th><th style="width:8rem">Prix unit. HT</th><th style="width:6rem">TVA %</th></tr></thead>
+            <tbody>
+            {% for l in lines %}
+                <tr>
+                    <td>
+                        <input type="hidden" name="order_line[]" value="{{ l.order_line_id ?? '' }}">
+                        {% if l.order_line_id is defined and l.order_line_id %}<input type="hidden" name="product[]" value="{{ l.product_id ?? '' }}"><small class="text-muted">ligne de commande</small>
+                        {% else %}<select name="product[]" class="form-select form-select-sm"><option value="">—</option>{% for p in products %}<option value="{{ p.id }}"{{ (l.product_id ?? 0) == p.id ? ' selected' }}>{{ p.sku }} — {{ p.name }}</option>{% endfor %}</select>{% endif %}
+                    </td>
+                    <td><input type="text" name="designation[]" class="form-control form-control-sm" value="{{ l.designation ?? '' }}"></td>
+                    <td><input type="text" inputmode="decimal" name="qty[]" class="form-control form-control-sm" value="{{ l.quantity is defined ? l.quantity : '' }}"></td>
+                    <td><input type="text" inputmode="decimal" name="price[]" class="form-control form-control-sm" value="{{ l.unit_price is defined ? l.unit_price : '' }}"></td>
+                    <td><input type="text" inputmode="decimal" name="tax[]" class="form-control form-control-sm" value="{{ l.tax_rate is defined ? l.tax_rate : '' }}"></td>
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table></div>
+        <div class="form-group mt-2"><label class="form-label">Notes</label><textarea name="notes" rows="2" class="form-control">{{ form.notes }}</textarea></div>
+        <button type="submit" class="btn btn-primary"><i data-lucide="save"></i> Enregistrer et rapprocher</button>
+        <a href="{{ path('app_supplier_invoices') }}" class="btn btn-ghost">Annuler</a>
+    </div></form>
+{% endblock %}

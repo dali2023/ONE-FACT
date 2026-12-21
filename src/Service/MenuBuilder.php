@@ -63,6 +63,7 @@ class MenuBuilder
                 'key' => 'purchases', 'label' => 'Achats', 'icon' => 'shopping-bag', 'permission' => 'purchase.view', 'children' => [
                     ['key' => 'replenishment', 'label' => 'Réapprovisionnement', 'icon' => 'refresh-cw', 'path' => '/achats/reapprovisionnement', 'permission' => 'purchase.view'],
                     ['key' => 'purchase_requests', 'label' => 'Demandes d’achat', 'icon' => 'clipboard-pen', 'path' => '/achats/demandes', 'permission' => 'purchase.view'],
+                    ['key' => 'supplier_invoices', 'label' => 'Factures fournisseurs', 'icon' => 'receipt', 'path' => '/achats/factures', 'permission' => 'purchase.view'],
                     ['key' => 'payables', 'label' => 'Échéances fournisseurs', 'icon' => 'calendar-clock', 'path' => '/achats/echeances', 'permission' => 'purchase.view'],
                     ['key' => 'purchase_orders', 'label' => 'Commandes fournisseurs', 'icon' => 'clipboard-list', 'path' => '/achats/commandes', 'permission' => 'purchase.view'],
                     ['key' => 'purchase_receipts', 'label' => 'Réceptions', 'icon' => 'package-check', 'path' => '/achats/receptions', 'permission' => 'purchase.view'],

@@ -1,0 +1,79 @@
+{% extends 'base.html.twig' %}
+{% import '_macros.html.twig' as ui %}
+
+{% block title %}Facture fournisseur {{ invoice.number }}{% endblock %}
+{% block page_title %}Facture fournisseur {{ invoice.number }}{% endblock %}
+{% block page_subtitle %}{{ invoice.supplier.name }} — facture n° {{ invoice.supplierReference }}{% endblock %}
+{% block breadcrumb %}<ol class="breadcrumb"><li><a href="{{ path('app_supplier_invoices') }}">Factures fournisseurs</a></li><li class="current">{{ invoice.number }}</li></ol>{% endblock %}
+{% block page_actions %}{% if canManage and invoice.isEditable %}<a href="{{ path('app_supplier_invoice_edit', {id: invoice.id}) }}" class="btn btn-secondary"><i data-lucide="pencil"></i>Modifier</a>{% endif %}{% endblock %}
+
+{% block content %}
+<div style="display:grid;grid-template-columns:minmax(0,1fr) 20rem;gap:16px;align-items:start">
+<div>
+    <div class="card mb-2">
+        <div class="card-header"><strong>Rapprochement 3 voies</strong>
+            <span class="badge badge-{{ invoice.matchStatus == 'matched' ? 'success' : (invoice.matchStatus == 'discrepancy' ? 'danger' : 'muted') }}">{{ invoice.getMatchLabel() }}</span>
+            {% if invoice.purchaseOrder %}<span class="text-muted"> — commande <a href="{{ path('app_document_show', {id: invoice.purchaseOrder.id}) }}">{{ invoice.purchaseOrder.number }}</a></span>{% endif %}
+        </div>
+        <div class="table-wrap"><table class="table">
+            <thead><tr><th>Désignation</th><th class="text-right">Commandé</th><th class="text-right">Reçu</th><th class="text-right">Déjà facturé</th><th class="text-right">Facturé</th><th class="text-right">Prix commande</th><th class="text-right">Prix facturé</th><th class="text-right">Total HT</th></tr></thead>
+            <tbody>
+            {% for r in rows %}
+                {% set l = r.line %}
+                {% set qtyBad = r.received is not null and (l.quantity|number_format(3, '.', '') + r.before) > r.received + 0.0005 %}
+                {% set priceBad = r.orderPrice is not null and r.orderPrice > 0 and (((l.unitPrice - r.orderPrice)|abs) / r.orderPrice * 100) > invoice.company.matchPriceTolerance %}
+                <tr>
+                    <td>{{ l.designation }}{% if not l.orderLine and invoice.purchaseOrder %} <span class="badge badge-danger">hors commande</span>{% endif %}</td>
+                    <td class="text-right tabular">{{ r.ordered is not null ? qty(r.ordered) : '—' }}</td>
+                    <td class="text-right tabular">{{ r.received is not null ? qty(r.received) : '—' }}</td>
+                    <td class="text-right tabular">{{ r.before is not null ? qty(r.before) : '—' }}</td>
+                    <td class="text-right tabular"{% if qtyBad %} style="color:var(--danger,#dc2626);font-weight:700"{% endif %}>{{ qty(l.quantity) }}</td>
+                    <td class="text-right tabular">{{ r.orderPrice is not null ? money(r.orderPrice) : '—' }}</td>
+                    <td class="text-right tabular"{% if priceBad %} style="color:var(--danger,#dc2626);font-weight:700"{% endif %}>{{ money(l.unitPrice) }}</td>
+                    <td class="text-right tabular">{{ money(l.totalHt) }}</td>
+                </tr>
+            {% endfor %}
+            </tbody>
+            <tfoot>
+                <tr><th colspan="7" class="text-right">Total HT</th><th class="text-right tabular">{{ money(invoice.subtotal) }}</th></tr>
+                <tr><th colspan="7" class="text-right">TVA</th><th class="text-right tabular">{{ money(invoice.taxTotal) }}</th></tr>
+                <tr><th colspan="7" class="text-right">Total TTC</th><th class="text-right tabular">{{ money(invoice.total) }}</th></tr>
+            </tfoot>
+        </table></div>
+        <div class="card-body">
+            {% for m in invoice.matchReport ?? [] %}<div style="color:{{ m.level == 'error' ? 'var(--danger,#dc2626)' : (m.level == 'ok' ? 'var(--success,#16a34a)' : 'inherit') }}">{{ m.level == 'error' ? '✖' : (m.level == 'ok' ? '✔' : 'ℹ') }} {{ m.message }}</div>{% endfor %}
+            {% if invoice.overrideReason %}<div class="note-box mt-2"><strong>Dérogation accordée{% if invoice.approvedBy %} par {{ invoice.approvedBy.name }}{% endif %} :</strong> {{ invoice.overrideReason }}</div>{% endif %}
+            {% if invoice.notes %}<div class="text-muted mt-2">{{ invoice.notes|nl2br }}</div>{% endif %}
+        </div>
+    </div>
+</div>
+
+<aside class="card"><div class="card-header"><strong>Statut :</strong> <span class="badge badge-{{ invoice.getStatusBadge() }}">{{ invoice.getStatusLabel() }}</span></div>
+<div class="card-body" style="display:flex;flex-direction:column;gap:10px">
+    <div>Échéance : <strong>{{ invoice.dueDate ? date_fr(invoice.dueDate) : '—' }}</strong><br>Payé : <strong>{{ money(invoice.paidAmount) }}</strong> · Reste : <strong>{{ money(invoice.balance) }}</strong>{% if invoice.paymentReference %}<br><small class="text-muted">Réf. paiement : {{ invoice.paymentReference }}</small>{% endif %}</div>
+
+    {% if invoice.status == 'draft' and canManage %}
+        <form method="post" action="{{ path('app_supplier_invoice_action', {id: invoice.id}) }}">{{ ui.csrf() }}<input type="hidden" name="op" value="submit"><button class="btn btn-primary btn-block" type="submit"><i data-lucide="check-circle-2"></i>Soumettre (bon à payer si conforme)</button></form>
+    {% endif %}
+    {% if invoice.isEditable and canManage %}
+        <form method="post" action="{{ path('app_supplier_invoice_action', {id: invoice.id}) }}">{{ ui.csrf() }}<input type="hidden" name="op" value="rematch"><button class="btn btn-secondary btn-block" type="submit"><i data-lucide="refresh-cw"></i>Relancer le rapprochement</button></form>
+    {% endif %}
+    {% if invoice.status in ['draft', 'to_review'] and canValidate and (invoice.matchStatus != 'discrepancy' or canOverride) %}
+        <form method="post" action="{{ path('app_supplier_invoice_action', {id: invoice.id}) }}" class="stack-sm">{{ ui.csrf() }}<input type="hidden" name="op" value="approve">
+            {% if invoice.matchStatus == 'discrepancy' %}<textarea name="reason" class="form-control" rows="2" placeholder="Motif de la dérogation (obligatoire)" required></textarea>{% endif %}
+            <button class="btn btn-warning btn-block" type="submit"><i data-lucide="stamp"></i>{{ invoice.matchStatus == 'discrepancy' ? 'Approuver malgré les écarts' : 'Bon à payer' }}</button></form>
+    {% endif %}
+    {% if invoice.status in ['approved', 'partially_paid'] and canPay %}
+        <form method="post" action="{{ path('app_supplier_invoice_action', {id: invoice.id}) }}" class="stack-sm">{{ ui.csrf() }}<input type="hidden" name="op" value="pay">
+            <input type="text" inputmode="decimal" name="amount" class="form-control" value="{{ invoice.balance }}" placeholder="Montant">
+            <input type="text" name="reference" class="form-control" placeholder="Référence du règlement (virement, chèque…)" maxlength="80">
+            <button class="btn btn-primary btn-block" type="submit"><i data-lucide="banknote"></i>Enregistrer un règlement</button></form>
+    {% endif %}
+    {% if invoice.status in ['draft', 'to_review', 'approved'] and invoice.paidAmount == 0 and canManage %}
+        <form method="post" action="{{ path('app_supplier_invoice_action', {id: invoice.id}) }}" class="stack-sm" onsubmit="return confirm('Annuler cette facture ?')">{{ ui.csrf() }}<input type="hidden" name="op" value="cancel">
+            <input type="text" name="reason" class="form-control" placeholder="Motif d’annulation" required>
+            <button class="btn btn-ghost btn-block" type="submit">Annuler la facture</button></form>
+    {% endif %}
+</div></aside>
+</div>
+{% endblock %}

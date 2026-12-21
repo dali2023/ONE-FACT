@@ -1,0 +1,38 @@
+{% extends 'base.html.twig' %}
+{% import '_macros.html.twig' as ui %}
+
+{% block title %}Factures fournisseurs{% endblock %}
+{% block page_title %}Factures fournisseurs{% endblock %}
+{% block page_subtitle %}Rapprochement 3 voies : commande, réceptions validées et facture du fournisseur.{% endblock %}
+{% block breadcrumb %}<ol class="breadcrumb"><li class="current">Factures fournisseurs</li></ol>{% endblock %}
+{% block page_actions %}{% if canManage %}<a href="{{ path('app_supplier_invoice_new') }}" class="btn btn-primary"><i data-lucide="plus"></i>Saisir une facture</a>{% endif %}{% endblock %}
+
+{% block content %}
+    <div class="tabs mb-2">
+        <a href="{{ path('app_supplier_invoices') }}" class="btn btn-sm {{ status == '' ? 'btn-primary' : 'btn-secondary' }}">Toutes</a>
+        {% for k, l in statuses %}<a href="{{ path('app_supplier_invoices', {status: k}) }}" class="btn btn-sm {{ status == k ? 'btn-primary' : 'btn-secondary' }}">{{ l }}</a>{% endfor %}
+        <span class="text-muted" style="margin-left:auto">Reste à payer (bon à payer) : <strong>{{ money(open) }}</strong></span>
+    </div>
+    <div class="card">
+        {% if rows is empty %}<div class="card-body"><div class="note-box">Aucune facture fournisseur.</div></div>{% else %}
+        <div class="table-wrap"><table class="table">
+            <thead><tr><th>N°</th><th>Fournisseur</th><th>Facture fournisseur</th><th>Commande</th><th>Date / échéance</th><th class="text-right">Total TTC</th><th class="text-right">Reste</th><th>Rapprochement</th><th>Statut</th></tr></thead>
+            <tbody>
+            {% for i in rows %}
+                <tr>
+                    <td><a href="{{ path('app_supplier_invoice_show', {id: i.id}) }}">{{ i.number }}</a></td>
+                    <td>{{ i.supplier.name }}</td>
+                    <td>{{ i.supplierReference }}</td>
+                    <td>{% if i.purchaseOrder %}<a href="{{ path('app_document_show', {id: i.purchaseOrder.id}) }}">{{ i.purchaseOrder.number }}</a>{% else %}—{% endif %}</td>
+                    <td>{{ date_fr(i.invoiceDate) }}<br><small class="text-muted">{{ i.dueDate ? date_fr(i.dueDate) : '' }}</small></td>
+                    <td class="text-right tabular">{{ money(i.total) }}</td>
+                    <td class="text-right tabular">{{ i.status in ['cancelled', 'draft'] ? '—' : money(i.balance) }}</td>
+                    <td><span class="badge badge-{{ i.matchStatus == 'matched' ? 'success' : (i.matchStatus == 'discrepancy' ? 'danger' : 'muted') }}">{{ i.getMatchLabel() }}</span></td>
+                    <td><span class="badge badge-{{ i.getStatusBadge() }}">{{ i.getStatusLabel() }}</span></td>
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table></div>
+        {% endif %}
+    </div>
+{% endblock %}

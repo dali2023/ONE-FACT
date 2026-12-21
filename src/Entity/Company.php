@@ -133,6 +133,13 @@ class Company
     #[ORM\Column(length: 255, nullable: true)]
     public ?string $smtpPassword = null;
 
+    /** Tolérances du rapprochement 3 voies des factures fournisseurs (en %). */
+    #[ORM\Column(type: Types::DECIMAL, precision: 5, scale: 2, options: ['default' => '2.00'])]
+    public string $matchPriceTolerance = '2.00';
+
+    #[ORM\Column(type: Types::DECIMAL, precision: 5, scale: 2, options: ['default' => '0.00'])]
+    public string $matchQtyTolerance = '0.00';
+
     /** WhatsApp client : off | link (lien wa.me pré-rempli) | api (WhatsApp Business Cloud API). */
     #[ORM\Column(length: 8, options: ['default' => 'off'])]
     public string $whatsappMode = 'off';

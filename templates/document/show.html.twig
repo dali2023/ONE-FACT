@@ -614,6 +614,10 @@
                                 </form>
                             {% endif %}
 
+                            {% if doc.type == 'purchase_order' and doc.status in ['confirmed', 'partially_received', 'received'] and can('purchase.manage') %}
+                                <a href="{{ path('app_supplier_invoice_new', {po: doc.id}) }}" class="btn btn-secondary btn-block"><i data-lucide="receipt"></i>Saisir la facture fournisseur</a>
+                            {% endif %}
+
                             {% if doc.type == 'invoice' and doc.status == 'draft' and doc.parent %}
                                 <a href="{{ path('app_document_show', {id: doc.parent.id}) }}" class="btn btn-secondary btn-block"><i data-lucide="git-branch"></i>Voir le BL d’origine</a>
                             {% endif %}
