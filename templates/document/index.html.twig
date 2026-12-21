@@ -1,0 +1,240 @@
+{% extends 'base.html.twig' %}
+{% import '_macros.html.twig' as ui %}
+
+{% set plural = constant('App\\Entity\\CommercialDocument::TYPE_LABELS_PLURAL')[type] ?? type %}
+{% set singular = constant('App\\Entity\\CommercialDocument::TYPE_LABELS')[type] ?? type %}
+{% set icon = constant('App\\Entity\\CommercialDocument::TYPE_ICONS')[type] ?? 'file-text' %}
+{% set typeLabels = constant('App\\Entity\\CommercialDocument::STATUS_LABELS') %}
+{% set isPurchase = type in ['purchase_order', 'receipt'] %}
+
+{% block title %}{{ plural }}{% endblock %}
+{% block page_title %}{{ plural }}{% endblock %}
+{% block page_subtitle %}
+    {% if type == 'quote' %}Établissez et suivez vos propositions commerciales, de l’envoi à l’acceptation.
+    {% elseif type == 'order' %}Confirmez les commandes clients, réservez le stock et pilotez les livraisons.
+    {% elseif type == 'delivery' %}Préparez et validez les bons de livraison : le stock sort à la validation.
+    {% elseif type == 'invoice' %}Facturez vos livraisons, suivez les règlements et les relances.
+    {% elseif type == 'credit_note' %}Gérez les avoirs clients, avec remise en stock optionnelle.
+    {% elseif type == 'purchase_order' %}Passez et confirmez vos commandes auprès des fournisseurs.
+    {% else %}Réceptionnez les marchandises commandées : le stock entre à la validation.{% endif %}
+{% endblock %}
+
+{% block page_actions %}
+    {% if type == 'invoice' and can('sales.validate') %}
+        <a href="{{ path('app_sales_invoicing') }}" class="btn btn-secondary"><i data-lucide="layers"></i>Facturation regroupée</a>
+    {% endif %}
+    {% if isPurchase and can('purchase.manage') %}
+        <a href="{{ path('app_document_new', {type: 'purchase_order'}) }}" class="btn btn-primary"><i data-lucide="shopping-bag"></i>Nouvelle commande fournisseur</a>
+    {% elseif canCreate %}
+        <a href="{{ path('app_document_new', {type: type}) }}" class="btn btn-primary"><i data-lucide="file-plus"></i>Nouveau {{ singular|lower }}</a>
+    {% endif %}
+{% endblock %}
+
+{% block content %}
+    <div class="kpi-grid">
+        <div class="kpi-card">
+            <div class="kpi-top"><span class="kpi-label">Montant total (hors annulés)</span><span class="kpi-icon"><i data-lucide="calculator"></i></span></div>
+            <div class="kpi-value">{{ money(kpis.total_amount) }}</div>
+            <div class="kpi-meta"><span>{{ total }} document{{ total > 1 ? 's' : '' }} correspondant aux filtres</span></div>
+        </div>
+        <div class="kpi-card">
+            <div class="kpi-top"><span class="kpi-label">Brouillons</span><span class="kpi-icon tone-warning"><i data-lucide="file-pen-line"></i></span></div>
+            <div class="kpi-value">{{ kpis.draft_count }}</div>
+            <div class="kpi-meta"><span>Modifiables tant qu’ils ne sont pas validés</span></div>
+        </div>
+        {% if type == 'invoice' %}
+            <div class="kpi-card">
+                <div class="kpi-top"><span class="kpi-label">Encours à recouvrer</span><span class="kpi-icon tone-info"><i data-lucide="wallet"></i></span></div>
+                <div class="kpi-value">{{ money(kpis.outstanding) }}</div>
+                <div class="kpi-meta"><span>Solde dû sur les factures ouvertes</span></div>
+            </div>
+            <div class="kpi-card">
+                <div class="kpi-top"><span class="kpi-label">Échéances dépassées</span><span class="kpi-icon tone-danger"><i data-lucide="alarm-clock"></i></span></div>
+                <div class="kpi-value">{{ kpis.overdue_count }} <small>facture{{ kpis.overdue_count > 1 ? 's' : '' }}</small></div>
+                <div class="kpi-meta"><span>{{ money(kpis.overdue_total) }} en retard</span></div>
+            </div>
+        {% elseif kpis.open_amount is defined %}
+            <div class="kpi-card">
+                <div class="kpi-top"><span class="kpi-label">En-cours à traiter</span><span class="kpi-icon tone-info"><i data-lucide="loader-circle"></i></span></div>
+                <div class="kpi-value">{{ money(kpis.open_amount) }}</div>
+                <div class="kpi-meta"><span>Confirmé{{ type == 'order' ? ' et partiellement livré' : ' et partiellement reçu' }}</span></div>
+            </div>
+            <div class="kpi-card">
+                <div class="kpi-top"><span class="kpi-label">Taux de traitement</span><span class="kpi-icon tone-success"><i data-lucide="check-circle-2"></i></span></div>
+                {% set doneStatuses = type == 'order' ? ['delivered'] : ['received'] %}
+                {% set doneCount = 0 %}
+                {% for s in doneStatuses %}{% set doneCount = doneCount + (counts[s] ?? 0) %}{% endfor %}
+                <div class="kpi-value">{{ counts.all > 0 ? pct(doneCount / counts.all * 100) : '0 %' }}</div>
+                <div class="kpi-meta"><span>{{ doneCount }} terminé{{ doneCount > 1 ? 's' : '' }} sur {{ counts.all }}</span></div>
+            </div>
+        {% else %}
+            <div class="kpi-card">
+                <div class="kpi-top"><span class="kpi-label">Validés / acceptés</span><span class="kpi-icon tone-success"><i data-lucide="check-circle-2"></i></span></div>
+                {% set okCount = (counts.validated ?? 0) + (counts.paid ?? 0) + (counts.partially_paid ?? 0) %}
+                <div class="kpi-value">{{ okCount }}</div>
+                <div class="kpi-meta"><span>Sur {{ counts.all }} document{{ counts.all > 1 ? 's' : '' }} au total</span></div>
+            </div>
+            <div class="kpi-card">
+                <div class="kpi-top"><span class="kpi-label">Annulés</span><span class="kpi-icon tone-danger"><i data-lucide="x-circle"></i></span></div>
+                <div class="kpi-value">{{ counts.cancelled ?? 0 }}</div>
+                <div class="kpi-meta"><span>Documents neutralisés</span></div>
+            </div>
+        {% endif %}
+    </div>
+
+    {# Onglets de statut #}
+    <div class="tabs-bar">
+        <a href="{{ path('app_documents', {type: type, q: q ?: null, third_party: thirdPartyId ?: null, date_from: dateFrom ?: null, date_to: dateTo ?: null, sort: sort}) }}" class="tab{{ status == '' ? ' active' }}">Tous <span class="tab-count">{{ counts.all }}</span></a>
+        {% for s in tabs %}
+            <a href="{{ path('app_documents', {type: type, status: s, q: q ?: null, third_party: thirdPartyId ?: null, date_from: dateFrom ?: null, date_to: dateTo ?: null, sort: sort}) }}" class="tab{{ status == s ? ' active' }}">
+                {{ s == 'validated' and type == 'invoice' ? 'À encaisser' : (typeLabels[s] ?? s) }} <span class="tab-count">{{ counts[s] ?? 0 }}</span>
+            </a>
+        {% endfor %}
+    </div>
+
+    <div class="card filter-card">
+        <form method="get" action="{{ path('app_documents', {type: type}) }}" class="filter-form">
+            <input type="hidden" name="type" value="{{ type }}">
+            {% if status %}<input type="hidden" name="status" value="{{ status }}">{% endif %}
+            <div class="filter-field grow">
+                <label for="docSearch">Rechercher</label>
+                <div class="input-icon">
+                    <i data-lucide="search"></i>
+                    <input type="search" id="docSearch" name="q" value="{{ q }}" class="form-control" placeholder="Numéro, référence, client, notes…">
+                </div>
+            </div>
+            <div class="filter-field">
+                <label for="docThirdParty">{{ isPurchase ? 'Fournisseur' : 'Client / prospect' }}</label>
+                <select id="docThirdParty" name="third_party" class="form-select" data-auto-submit>
+                    <option value="">Tous les tiers</option>
+                    {% for tp in thirdParties %}
+                        <option value="{{ tp.id }}"{{ thirdPartyId == tp.id ? ' selected' }}>{{ tp.name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="filter-field">
+                <label for="docFrom">Du</label>
+                <input type="date" id="docFrom" name="date_from" value="{{ dateFrom }}" class="form-control">
+            </div>
+            <div class="filter-field">
+                <label for="docTo">Au</label>
+                <input type="date" id="docTo" name="date_to" value="{{ dateTo }}" class="form-control">
+            </div>
+            <div class="filter-field">
+                <label for="docSort">Tri</label>
+                <select id="docSort" name="sort" class="form-select" data-auto-submit>
+                    <option value="recent"{{ sort == 'recent' ? ' selected' }}>Plus récents</option>
+                    <option value="oldest"{{ sort == 'oldest' ? ' selected' }}>Plus anciens</option>
+                    <option value="amount_desc"{{ sort == 'amount_desc' ? ' selected' }}>Montant décroissant</option>
+                    <option value="amount_asc"{{ sort == 'amount_asc' ? ' selected' }}>Montant croissant</option>
+                </select>
+            </div>
+            <div class="filter-actions">
+                <button type="submit" class="btn btn-primary btn-sm"><i data-lucide="filter"></i>Filtrer</button>
+                {% if q or thirdPartyId or dateFrom or dateTo or status or sort != 'recent' %}
+                    <a href="{{ path('app_documents', {type: type}) }}" class="btn btn-ghost btn-sm"><i data-lucide="x"></i>Réinitialiser</a>
+                {% endif %}
+            </div>
+        </form>
+    </div>
+
+    <div class="card">
+        <div class="card-head">
+            <div>
+                <h3 class="card-title"><i data-lucide="{{ icon }}"></i>{{ total }} {{ plural|lower }}</h3>
+                <p class="card-subtitle">Les documents validés ne peuvent plus être modifiés ni supprimés : utilisez les transformations et avoirs.</p>
+            </div>
+        </div>
+
+        {% if docs is empty %}
+            {{ ui.empty(icon, 'Aucun ' ~ singular|lower, q or thirdPartyId or dateFrom or dateTo or status ? 'Aucun résultat pour ces critères. Essayez un autre filtre ou réinitialisez la recherche.' : 'Aucun document de ce type pour le moment.', canCreate and not q and not thirdPartyId and not dateFrom and not dateTo and not status ? path('app_document_new', {type: type}) : null, canCreate and not q and not thirdPartyId and not dateFrom and not dateTo and not status ? 'Nouveau ' ~ singular|lower : null, 'file-plus') }}
+        {% else %}
+            <div class="table-wrap">
+                <table class="table">
+                    <thead>
+                        <tr>
+                            <th>Numéro</th>
+                            <th>Tiers</th>
+                            <th>Date</th>
+                            {% if type == 'order' or type == 'purchase_order' %}<th>Livraison / réception</th>{% endif %}
+                            {% if type == 'invoice' or type == 'credit_note' %}<th>Échéance</th>{% endif %}
+                            <th>Statut</th>
+                            <th class="num">Montant TTC</th>
+                            {% if type == 'invoice' %}<th class="num">Règlement</th>{% endif %}
+                            <th>Responsable</th>
+                            <th class="num">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for doc in docs %}
+                            <tr>
+                                <td>
+                                    <a href="{{ path('app_document_show', {id: doc.id}) }}" class="cell-title">
+                                        <i data-lucide="{{ icon }}" style="width:15px;height:15px;vertical-align:-2px"></i> {{ doc.number }}
+                                    </a>
+                                    {% if doc.reference %}<span class="cell-sub">Réf. {{ doc.reference }}</span>{% endif %}
+                                    {% if doc.parent %}<span class="cell-sub">Depuis {{ doc.parent.number }}</span>{% endif %}
+                                </td>
+                                <td>
+                                    {% if doc.thirdParty %}
+                                        <a href="{{ path('app_thirdparty_show', {id: doc.thirdParty.id}) }}" class="text-primary">{{ doc.thirdParty.name }}</a>
+                                        <span class="cell-sub">{{ doc.thirdParty.code }}</span>
+                                    {% else %}—{% endif %}
+                                </td>
+                                <td class="nowrap">{{ date_fr(doc.issueDate) }}</td>
+                                {% if type == 'order' or type == 'purchase_order' %}
+                                    <td class="nowrap">{{ doc.deliveryDate ? date_fr(doc.deliveryDate) : '—' }}</td>
+                                {% endif %}
+                                {% if type == 'invoice' or type == 'credit_note' %}
+                                    <td class="nowrap">
+                                        {% if doc.dueDate %}
+                                            {{ date_fr(doc.dueDate) }}
+                                            {% if type == 'invoice' and settlements[doc.id] is defined and settlements[doc.id].daysOverdue > 0 and not doc.isCancelled() and not settlements[doc.id].settlement.settled %}
+                                                <span class="badge badge-danger">+{{ settlements[doc.id].daysOverdue }} j</span>
+                                            {% endif %}
+                                        {% else %}—{% endif %}
+                                    </td>
+                                {% endif %}
+                                <td>
+                                    <span class="badge badge-{{ status_class(doc.status) }}">{{ doc.getStatusLabel() }}</span>
+                                    {% if doc.cancelReason %}<span class="cell-sub">{{ doc.cancelReason }}</span>{% endif %}
+                                </td>
+                                <td class="num font-semibold">{{ money(doc.total, doc.currency) }}</td>
+                                {% if type == 'invoice' %}
+                                    {% set st = settlements[doc.id] ?? null %}
+                                    <td class="num">
+                                        {% if st and not doc.isCancelled() %}
+                                            {% if st.settlement.settled %}
+                                                <span class="badge badge-success"><i data-lucide="check"></i>Soldée</span>
+                                            {% else %}
+                                                <span class="font-semibold">Reste {{ money(st.settlement.balance) }}</span>
+                                                <span class="cell-sub">Payé {{ money(st.settlement.paid) }}{% if st.settlement.credited > 0 %} · avoir {{ money(st.settlement.credited) }}{% endif %}</span>
+                                            {% endif %}
+                                        {% else %}
+                                            <span class="text-muted">—</span>
+                                        {% endif %}
+                                    </td>
+                                {% endif %}
+                                <td>
+                                    {% if doc.owner %}
+                                        <div class="cell-main">
+                                            <span class="avatar avatar-sm" style="background: {{ doc.owner.color }}">{{ initials(doc.owner.name) }}</span>
+                                            <span class="text-sm">{{ doc.owner.name }}</span>
+                                        </div>
+                                    {% else %}<span class="text-muted">—</span>{% endif %}
+                                </td>
+                                <td class="num">
+                                    <div class="d-inline-flex gap-1">
+                                        <a href="{{ path('app_document_show', {id: doc.id}) }}" class="icon-btn" title="Voir le document" aria-label="Voir {{ doc.number }}"><i data-lucide="eye"></i></a>
+                                        <a href="{{ path('app_document_pdf', {id: doc.id}) }}" target="_blank" rel="noopener" class="icon-btn" title="Télécharger le PDF" aria-label="PDF de {{ doc.number }}"><i data-lucide="file-down"></i></a>
+                                    </div>
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {{ ui.pagination(page, pages, total, app.request.query.all) }}
+        {% endif %}
+    </div>
+{% endblock %}

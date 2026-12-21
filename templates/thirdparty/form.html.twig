@@ -1,0 +1,176 @@
+{% extends 'base.html.twig' %}
+{% import '_macros.html.twig' as ui %}
+
+{% block title %}{{ isNew ? 'Nouveau tiers' : 'Modifier ' ~ tp.name }}{% endblock %}
+{% block page_title %}{{ isNew ? 'Nouveau tiers' : 'Modifier le tiers' }}{% endblock %}
+{% block page_subtitle %}{{ isNew ? 'Ajoutez un client, un prospect ou un fournisseur à votre portefeuille.' : 'Mettez à jour les informations de ' ~ tp.name ~ ' (' ~ tp.code ~ ').' }}{% endblock %}
+
+{% block breadcrumb %}
+    <ol class="breadcrumb">
+        <li><a href="{{ path('app_thirdparties') }}">Clients & prospects</a></li>
+        {% if not isNew %}<li><a href="{{ path('app_thirdparty_show', {id: tp.id}) }}">{{ tp.name }}</a></li>{% endif %}
+        <li class="current">{{ isNew ? 'Nouveau' : 'Modifier' }}</li>
+    </ol>
+{% endblock %}
+
+{% block page_actions %}
+    <a href="{{ isNew ? path('app_thirdparties') : path('app_thirdparty_show', {id: tp.id}) }}" class="btn btn-secondary"><i data-lucide="arrow-left"></i>Annuler</a>
+{% endblock %}
+
+{% block content %}
+    <form method="post" action="{{ isNew ? path('app_thirdparty_new') : path('app_thirdparty_edit', {id: tp.id}) }}" class="stack" novalidate>
+        {{ ui.csrf() }}
+        {% if errors._global is defined %}<div class="alert alert-danger"><i data-lucide="alert-circle"></i><div>{{ errors._global }}</div></div>{% endif %}
+
+        {% if hasDocs %}
+            <div class="alert alert-info">
+                <i data-lucide="info"></i>
+                <div><strong>Type verrouillé.</strong> Des documents sont déjà rattachés à ce tiers : son type ({{ tp.getTypeLabel() }}) ne peut plus être modifié.</div>
+            </div>
+        {% endif %}
+
+        <div class="card">
+            <div class="card-head">
+                <div>
+                    <h3 class="card-title"><i data-lucide="building-2"></i>Identité</h3>
+                    <p class="card-subtitle">Informations légales et classification du tiers.</p>
+                </div>
+            </div>
+            <div class="card-body">
+                <div class="form-grid">
+                    <div class="form-group">
+                        <label class="form-label" for="name">Raison sociale <span class="req">*</span></label>
+                        <input type="text" id="name" name="name" value="{{ form.name }}" class="form-control{{ errors.name is defined ? ' is-invalid' }}" required maxlength="180" placeholder="Ex. Atlas Industries SAS">
+                        {{ ui.error('name', errors) }}
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label" for="legalForm">Forme juridique</label>
+                        <input type="text" id="legalForm" name="legalForm" value="{{ form.legalForm }}" class="form-control" maxlength="60" placeholder="SARL, SAS, SA…">
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label" for="type">Type de tiers <span class="req">*</span></label>
+                        <select id="type" name="type" class="form-select{{ errors.type is defined ? ' is-invalid' }}"{{ hasDocs ? ' disabled' }}>
+                            {% for key, label in constant('App\\Entity\\ThirdParty::TYPES') %}
+                                <option value="{{ key }}"{{ form.type == key ? ' selected' }}>{{ label }}</option>
+                            {% endfor %}
+                        </select>
+                        {% if hasDocs %}<input type="hidden" name="type" value="{{ tp.type }}">{% endif %}
+                        {{ ui.error('type', errors) }}
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label" for="status">Statut <span class="req">*</span></label>
+                        <select id="status" name="status" class="form-select{{ errors.status is defined ? ' is-invalid' }}">
+                            {% for key, label in constant('App\\Entity\\ThirdParty::STATUSES') %}
+                                <option value="{{ key }}"{{ form.status == key ? ' selected' }}>{{ label }}</option>
+                            {% endfor %}
+                        </select>
+                        <span class="form-hint">Un tiers bloqué nécessite une dérogation pour toute nouvelle commande.</span>
+                        {{ ui.error('status', errors) }}
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label" for="taxId">N° TVA / identifiant fiscal</label>
+                        <input type="text" id="taxId" name="taxId" value="{{ form.taxId }}" class="form-control" maxlength="60" placeholder="FR12345678901">
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label" for="category">Catégorie</label>
+                        <input type="text" id="category" name="category" value="{{ form.category }}" class="form-control" maxlength="60" placeholder="Industrie, Retail, Tertiaire…">
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label" for="segment">Segment</label>
+                        <input type="text" id="segment" name="segment" value="{{ form.segment }}" class="form-control" maxlength="60" placeholder="PME, Grand compte, Key account…">
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label" for="source">Source d’acquisition</label>
+                        <input type="text" id="source" name="source" value="{{ form.source }}" class="form-control" maxlength="30" placeholder="Site web, salon, recommandation…">
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label" for="owner_id">Responsable du compte</label>
+                        <select id="owner_id" name="owner_id" class="form-select">
+                            <option value="">Non assigné</option>
+                            {% for owner in owners %}
+                                <option value="{{ owner.id }}"{{ form.owner_id == owner.id ? ' selected' }}>{{ owner.name }} — {{ owner.roleLabel }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="grid grid-2">
+            <div class="card">
+                <div class="card-head">
+                    <h3 class="card-title"><i data-lucide="contact"></i>Contact & coordonnées</h3>
+                </div>
+                <div class="card-body">
+                    <div class="form-grid">
+                        <div class="form-group">
+                            <label class="form-label" for="contactName">Contact principal</label>
+                            <input type="text" id="contactName" name="contactName" value="{{ form.contactName }}" class="form-control" maxlength="150" placeholder="Prénom Nom">
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label" for="email">E-mail</label>
+                            <input type="email" id="email" name="email" value="{{ form.email }}" class="form-control{{ errors.email is defined ? ' is-invalid' }}" maxlength="180" placeholder="contact@societe.fr">
+                            {{ ui.error('email', errors) }}
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label" for="phone">Téléphone</label>
+                            <input type="text" id="phone" name="phone" value="{{ form.phone }}" class="form-control" maxlength="40" placeholder="+33 1 23 45 67 89">
+                        </div>
+                        <div class="form-group" style="grid-column: 1 / -1">
+                            <label class="form-label" for="address">Adresse</label>
+                            <input type="text" id="address" name="address" value="{{ form.address }}" class="form-control" maxlength="255" placeholder="12 rue de l’Industrie">
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label" for="postalCode">Code postal</label>
+                            <input type="text" id="postalCode" name="postalCode" value="{{ form.postalCode }}" class="form-control" maxlength="20">
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label" for="city">Ville</label>
+                            <input type="text" id="city" name="city" value="{{ form.city }}" class="form-control" maxlength="120">
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label" for="country">Pays</label>
+                            <input type="text" id="country" name="country" value="{{ form.country }}" class="form-control" maxlength="100">
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="card-head">
+                    <h3 class="card-title"><i data-lucide="hand-coins"></i>Conditions commerciales</h3>
+                </div>
+                <div class="card-body">
+                    <div class="form-grid">
+                        <div class="form-group">
+                            <label class="form-label" for="paymentTerms">Délai de règlement (jours)</label>
+                            <input type="number" id="paymentTerms" name="paymentTerms" value="{{ form.paymentTerms }}" class="form-control{{ errors.paymentTerms is defined ? ' is-invalid' }}" min="0" max="365" step="1">
+                            {{ ui.error('paymentTerms', errors) }}
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label" for="discountPercent">Remise contractuelle (%)</label>
+                            <input type="text" inputmode="decimal" id="discountPercent" name="discountPercent" value="{{ form.discountPercent }}" class="form-control{{ errors.discountPercent is defined ? ' is-invalid' }}" placeholder="0">
+                            <span class="form-hint">Appliquée automatiquement aux lignes de devis et commandes.</span>
+                            {{ ui.error('discountPercent', errors) }}
+                        </div>
+                        <div class="form-group" style="grid-column: 1 / -1">
+                            <label class="form-label" for="creditLimit">Plafond d’encours ({{ app.user.company.currency }})</label>
+                            <input type="text" inputmode="decimal" id="creditLimit" name="creditLimit" value="{{ form.creditLimit }}" class="form-control{{ errors.creditLimit is defined ? ' is-invalid' }}" placeholder="0">
+                            <span class="form-hint">0 = pas de plafond. Au-delà, la confirmation d’une commande exige une dérogation.</span>
+                            {{ ui.error('creditLimit', errors) }}
+                        </div>
+                        <div class="form-group" style="grid-column: 1 / -1">
+                            <label class="form-label" for="notes">Notes internes</label>
+                            <textarea id="notes" name="notes" rows="4" class="form-control" placeholder="Contexte, historique, points de vigilance…">{{ form.notes }}</textarea>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="d-flex justify-between align-center gap-2 flex-wrap">
+            <a href="{{ isNew ? path('app_thirdparties') : path('app_thirdparty_show', {id: tp.id}) }}" class="btn btn-secondary">Annuler</a>
+            <button type="submit" class="btn btn-primary"><i data-lucide="save"></i>{{ isNew ? 'Créer le tiers' : 'Enregistrer les modifications' }}</button>
+        </div>
+    </form>
+{% endblock %}

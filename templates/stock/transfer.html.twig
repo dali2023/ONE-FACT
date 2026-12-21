@@ -1,0 +1,145 @@
+{% extends 'base.html.twig' %}
+{% import '_macros.html.twig' as ui %}
+
+{% block title %}Transfert entre dépôts{% endblock %}
+{% block page_title %}Transfert entre dépôts{% endblock %}
+{% block page_subtitle %}Déplacez des marchandises d’un dépôt à un autre en toute traçabilité : deux mouvements liés (sortie et entrée) sont générés.{% endblock %}
+
+{% block breadcrumb %}
+    <ol class="breadcrumb">
+        <li><a href="{{ path('app_stock_levels') }}">État des stocks</a></li>
+        <li class="current">Transfert</li>
+    </ol>
+{% endblock %}
+
+{% block page_actions %}
+    <a href="{{ path('app_stock_levels') }}" class="btn btn-secondary"><i data-lucide="arrow-left"></i>Retour aux stocks</a>
+{% endblock %}
+
+{% block content %}
+    <div class="grid grid-2-1">
+        <div class="stack">
+            <form method="post" action="{{ path('app_stock_transfer') }}" class="card" data-transfer-form novalidate>
+                {{ ui.csrf() }}
+                <div class="card-head">
+                    <div>
+                        <h3 class="card-title"><i data-lucide="arrow-left-right"></i>Nouveau transfert</h3>
+                        <p class="card-subtitle">Le dépôt source doit disposer de la quantité demandée en stock physique.</p>
+                    </div>
+                </div>
+                <div class="card-body">
+                    {% if errors._global is defined %}
+                        <div class="alert alert-danger"><i data-lucide="alert-circle"></i><div>{{ errors._global }}</div></div>
+                    {% endif %}
+                    {% if warehouses|length < 2 %}
+                        <div class="alert alert-warning"><i data-lucide="alert-triangle"></i><div>Un seul dépôt actif est disponible : créez un second dépôt dans les paramètres pour effectuer un transfert.</div></div>
+                    {% endif %}
+                    <div class="form-grid">
+                        <div class="form-group span-2">
+                            <label class="form-label" for="productId">Article <span class="req">*</span></label>
+                            <select id="productId" name="product_id" class="form-select{{ errors.product_id is defined ? ' is-invalid' }}" required>
+                                <option value="">Sélectionnez un article…</option>
+                                {% for p in products %}
+                                    <option value="{{ p.id }}" data-sku="{{ p.sku }}"{{ form.product_id == p.id ? ' selected' }}>{{ p.name }} ({{ p.sku }}) — {{ p.unit }}</option>
+                                {% endfor %}
+                            </select>
+                            {{ ui.error('product_id', errors) }}
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label" for="fromId">Dépôt source <span class="req">*</span></label>
+                            <select id="fromId" name="from_id" class="form-select{{ errors.from_id is defined ? ' is-invalid' }}" required>
+                                {% for w in warehouses %}
+                                    <option value="{{ w.id }}"{{ form.from_id == w.id ? ' selected' }}>{{ w.name }} ({{ w.code }})</option>
+                                {% endfor %}
+                            </select>
+                            {{ ui.error('from_id', errors) }}
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label" for="toId">Dépôt de destination <span class="req">*</span></label>
+                            <select id="toId" name="to_id" class="form-select{{ errors.to_id is defined ? ' is-invalid' }}" required>
+                                {% for w in warehouses %}
+                                    <option value="{{ w.id }}"{{ form.to_id == w.id ? ' selected' }}>{{ w.name }} ({{ w.code }})</option>
+                                {% endfor %}
+                            </select>
+                            {{ ui.error('to_id', errors) }}
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label" for="quantity">Quantité à transférer <span class="req">*</span></label>
+                            <input type="text" inputmode="decimal" id="quantity" name="quantity" value="{{ form.quantity }}" class="form-control{{ errors.quantity is defined ? ' is-invalid' }}" required placeholder="Ex. 5" autocomplete="off">
+                            {{ ui.error('quantity', errors) }}
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label" for="reason">Motif / commentaire</label>
+                            <input type="text" id="reason" name="reason" value="{{ form.reason }}" class="form-control" maxlength="255" placeholder="Réassort magasin, préparation commande…">
+                        </div>
+                    </div>
+
+                    <div class="note-box mt-2" id="transferStockHint">
+                        {% if selectedProduct and levels is not empty %}
+                            {% for w in warehouses %}
+                                {% set lvl = levels[w.id] ?? null %}
+                                {% if lvl %}{{ w.name }} : disponible {{ qty(lvl.available) }} {{ selectedProduct.unit }}{% if not loop.last %} · {% endif %}{% endif %}
+                            {% endfor %}
+                        {% else %}
+                            Sélectionnez un article et un dépôt source pour voir la quantité disponible.
+                        {% endif %}
+                    </div>
+                </div>
+                <div class="card-body" style="border-top:1px solid var(--border)">
+                    <div class="d-flex align-center justify-between gap-1 flex-wrap">
+                        <a href="{{ path('app_stock_levels') }}" class="btn btn-secondary">Annuler</a>
+                        <button type="submit" class="btn btn-primary"><i data-lucide="arrow-left-right"></i>Enregistrer le transfert</button>
+                    </div>
+                </div>
+            </form>
+        </div>
+
+        <div class="stack">
+            {% if selectedProduct %}
+                <div class="card side-card">
+                    <div class="card-head">
+                        <h3 class="card-title"><i data-lucide="package"></i>{{ selectedProduct.name }}</h3>
+                        <span class="code-tag">{{ selectedProduct.sku }}</span>
+                    </div>
+                    <div class="table-wrap">
+                        <table class="table table-compact">
+                            <thead>
+                                <tr>
+                                    <th>Dépôt</th>
+                                    <th class="num">Physique</th>
+                                    <th class="num">Réservé</th>
+                                    <th class="num">Disponible</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for w in warehouses %}
+                                    {% set lvl = levels[w.id] ?? {physical: 0, reserved: 0, available: 0} %}
+                                    <tr>
+                                        <td>
+                                            <span class="cell-title">{{ w.name }}</span>
+                                            <span class="cell-sub"><span class="code-tag">{{ w.code }}</span></span>
+                                        </td>
+                                        <td class="num">{{ qty(lvl.physical) }}</td>
+                                        <td class="num">{{ qty(lvl.reserved) }}</td>
+                                        <td class="num font-semibold {{ lvl.available <= 0 ? 'text-danger' : 'text-success' }}">{{ qty(lvl.available) }}</td>
+                                    </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            {% endif %}
+
+            <div class="card side-card">
+                <div class="card-head"><h3 class="card-title"><i data-lucide="shield-check"></i>Bon à savoir</h3></div>
+                <div class="card-body">
+                    <ul class="text-sm text-muted" style="padding-left:18px;margin:0;display:grid;gap:7px">
+                        <li>Le stock réservé par les commandes confirmées n’est pas transférable : seul le disponible peut partir.</li>
+                        <li>Le transfert génère automatiquement une référence <span class="mono">TRF-…</span> et deux mouvements consultables dans l’historique.</li>
+                        <li>Les deux dépôts doivent être actifs et différents.</li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+    </div>
+{% endblock %}

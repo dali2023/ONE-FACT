@@ -1,0 +1,47 @@
+<?php
+
+namespace App\Entity;
+
+use Doctrine\DBAL\Types\Types;
+use Doctrine\ORM\Mapping as ORM;
+
+#[ORM\Entity]
+#[ORM\UniqueConstraint(name: 'uniq_stock_product_warehouse_variant', columns: ['product_id', 'warehouse_id', 'variant_id'])]
+class StockLevel
+{
+    #[ORM\Id, ORM\GeneratedValue, ORM\Column]
+    public ?int $id = null;
+
+    #[ORM\ManyToOne]
+    #[ORM\JoinColumn(nullable: false, onDelete: 'CASCADE')]
+    public ?Product $product = null;
+
+    #[ORM\ManyToOne]
+    #[ORM\JoinColumn(nullable: true, onDelete: 'SET NULL')]
+    public ?ProductVariant $variant = null;
+
+    #[ORM\ManyToOne]
+    #[ORM\JoinColumn(nullable: false, onDelete: 'CASCADE')]
+    public ?Warehouse $warehouse = null;
+
+    #[ORM\Column(type: Types::DECIMAL, precision: 14, scale: 3)]
+    public string $quantity = '0.000';
+
+    #[ORM\Column(type: Types::DECIMAL, precision: 14, scale: 3)]
+    public string $reserved = '0.000';
+
+    public function getAvailable(): float
+    {
+        return round((float) $this->quantity - (float) $this->reserved, 3);
+    }
+
+    public function getQuantityFloat(): float
+    {
+        return (float) $this->quantity;
+    }
+
+    public function getReservedFloat(): float
+    {
+        return (float) $this->reserved;
+    }
+}

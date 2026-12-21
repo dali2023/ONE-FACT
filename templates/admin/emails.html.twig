@@ -1,0 +1,84 @@
+{% extends 'base.html.twig' %}
+{% import '_macros.html.twig' as ui %}
+
+{% block title %}Journal des e-mails{% endblock %}
+{% block page_title %}Journal des e-mails{% endblock %}
+{% block page_subtitle %}Historique des relances, envois de factures et e-mails de test.{% endblock %}
+
+{% block breadcrumb %}
+    <ol class="breadcrumb">
+        <li><a href="{{ path('app_admin_settings') }}">Paramètres société</a></li>
+        <li class="current">Journal des e-mails</li>
+    </ol>
+{% endblock %}
+
+{% block page_actions %}
+    <a href="{{ path('app_admin_settings') }}" class="btn btn-secondary"><i data-lucide="arrow-left"></i>Paramètres</a>
+{% endblock %}
+
+{% block content %}
+    <div class="card mb-3">
+        <div class="card-body">
+            <form method="get" action="{{ path('app_admin_emails') }}" class="filter-bar">
+                <div class="filter-field">
+                    <label class="form-label" for="mailQ">Recherche</label>
+                    <input type="search" id="mailQ" name="q" value="{{ q }}" class="form-control" placeholder="Destinataire, objet…">
+                </div>
+                <div class="filter-field">
+                    <label class="form-label" for="mailType">Type</label>
+                    <select id="mailType" name="type" class="form-select">
+                        <option value="">Tous</option>
+                        {% for key, label in types %}<option value="{{ key }}" {{ type == key ? 'selected' }}>{{ label }}</option>{% endfor %}
+                    </select>
+                </div>
+                <div class="filter-field">
+                    <label class="form-label" for="mailStatus">Statut</label>
+                    <select id="mailStatus" name="status" class="form-select">
+                        <option value="">Tous</option>
+                        {% for key, label in statuses %}<option value="{{ key }}" {{ status == key ? 'selected' }}>{{ label }}</option>{% endfor %}
+                    </select>
+                </div>
+                <div class="filter-actions">
+                    <button type="submit" class="btn btn-primary"><i data-lucide="filter"></i>Filtrer</button>
+                    <a href="{{ path('app_admin_emails') }}" class="btn btn-secondary">Réinitialiser</a>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-head">
+            <div><h3 class="card-title"><i data-lucide="mail"></i>{{ total }} e-mail{{ total > 1 ? 's' : '' }}</h3></div>
+            <div class="note-box">{% if company.mailEnabled and company.smtpHost %}Envoi SMTP actif ({{ company.smtpHost }}:{{ company.smtpPort }}).{% else %}Envoi réel désactivé : les messages sont journalisés dans <code>var/log/mail/</code> (.eml).{% endif %}</div>
+        </div>
+        {% if emails is empty %}
+            <div class="card-body"><div class="note-box">Aucun e-mail journalisé.</div></div>
+        {% else %}
+            <div class="table-wrap">
+                <table class="table">
+                    <thead><tr><th>Date</th><th>Type</th><th>Destinataire</th><th>Objet</th><th>Document</th><th>Statut</th><th>Pièces</th><th></th></tr></thead>
+                    <tbody>
+                        {% for log in emails %}
+                            <tr>
+                                <td>{{ datetime_fr(log.createdAt) }}</td>
+                                <td><span class="badge badge-muted">{{ log.getTypeLabel() }}</span></td>
+                                <td>{{ log.toEmail }}</td>
+                                <td>{{ log.subject }}</td>
+                                <td>{% if log.document %}<a href="{{ path('app_document_show', {id: log.document.id}) }}" class="text-primary">{{ log.document.number }}</a>{% else %}—{% endif %}</td>
+                                <td>
+                                    <span class="badge {{ log.status == 'sent' ? 'badge-success' : (log.status == 'failed' ? 'badge-danger' : 'badge-warning') }}">{{ log.getStatusLabel() }}</span>
+                                    {% if log.error %}<div><small class="text-danger">{{ log.error|slice(0, 120) }}</small></div>{% endif %}
+                                </td>
+                                <td>{{ log.attachments ? log.attachments|length : 0 }}</td>
+                                <td><details><summary class="btn btn-sm btn-secondary">Voir</summary><div class="mail-preview" style="margin-top:8px">{{ log.body|raw }}</div></details></td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% if pages > 1 %}
+                <div class="card-body">{{ ui.pagination(page, pages, total, {q: q, type: type, status: status}) }}</div>
+            {% endif %}
+        {% endif %}
+    </div>
+{% endblock %}

@@ -1,0 +1,146 @@
+<?php
+
+namespace App\Service;
+
+use App\Entity\User;
+use Symfony\Bundle\SecurityBundle\Security;
+use Symfony\Component\HttpFoundation\RequestStack;
+
+class MenuBuilder
+{
+    public function __construct(
+        private readonly PermissionService $permissions,
+        private readonly Security $security,
+        private readonly RequestStack $requestStack,
+        private readonly TranslatorService $translator,
+    ) {
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    public function getMenu(): array
+    {
+        $user = $this->security->getUser();
+        if (!$user instanceof User) {
+            return [];
+        }
+        $path = $this->requestStack->getCurrentRequest()?->getPathInfo() ?? '/';
+
+        $entries = [
+            [
+                'key' => 'dashboard', 'label' => 'Tableau de bord', 'icon' => 'layout-dashboard', 'path' => '/', 'permission' => 'dashboard.view',
+            ],
+            [
+                'key' => 'thirdparties', 'label' => 'Clients & prospects', 'icon' => 'users', 'path' => '/tiers', 'permission' => 'thirdparty.view',
+            ],
+            [
+                'key' => 'products', 'label' => 'Catalogue', 'icon' => 'package', 'path' => '/produits', 'permission' => 'product.view',
+            ],
+            [
+                'key' => 'crm', 'label' => 'CRM', 'icon' => 'target', 'permission' => 'crm.view', 'children' => [
+                    ['key' => 'crm_pipeline', 'label' => 'Pipeline commercial', 'icon' => 'kanban', 'path' => '/crm/opportunites', 'permission' => 'crm.view'],
+                    ['key' => 'crm_activities', 'label' => 'Activités & tâches', 'icon' => 'calendar-check', 'path' => '/crm/activites', 'permission' => 'crm.view'],
+                ],
+            ],
+            [
+                'key' => 'sales', 'label' => 'Ventes', 'icon' => 'shopping-cart', 'permission' => 'sales.view', 'children' => [
+                    ['key' => 'sales_quotes', 'label' => 'Devis', 'icon' => 'file-text', 'path' => '/ventes/devis', 'permission' => 'sales.view'],
+                    ['key' => 'sales_orders', 'label' => 'Commandes clients', 'icon' => 'clipboard-list', 'path' => '/ventes/commandes', 'permission' => 'sales.view'],
+                    ['key' => 'sales_deliveries', 'label' => 'Bons de livraison', 'icon' => 'truck', 'path' => '/ventes/livraisons', 'permission' => 'sales.view'],
+                    ['key' => 'sales_invoices', 'label' => 'Factures', 'icon' => 'receipt-text', 'path' => '/ventes/factures', 'permission' => 'sales.view'],
+                    ['key' => 'sales_invoicing', 'label' => 'Facturation regroupée', 'icon' => 'layers', 'path' => '/ventes/facturation', 'permission' => 'sales.validate'],
+                    ['key' => 'sales_credits', 'label' => 'Avoirs', 'icon' => 'file-minus', 'path' => '/ventes/avoirs', 'permission' => 'sales.view'],
+                ],
+            ],
+            [
+                'key' => 'purchases', 'label' => 'Achats', 'icon' => 'shopping-bag', 'permission' => 'purchase.view', 'children' => [
+                    ['key' => 'purchase_orders', 'label' => 'Commandes fournisseurs', 'icon' => 'clipboard-list', 'path' => '/achats/commandes', 'permission' => 'purchase.view'],
+                    ['key' => 'purchase_receipts', 'label' => 'Réceptions', 'icon' => 'package-check', 'path' => '/achats/receptions', 'permission' => 'purchase.view'],
+                ],
+            ],
+            [
+                'key' => 'stock', 'label' => 'Stocks', 'icon' => 'warehouse', 'permission' => 'stock.view', 'children' => [
+                    ['key' => 'stock_levels', 'label' => 'État des stocks', 'icon' => 'boxes', 'path' => '/stocks', 'permission' => 'stock.view'],
+                    ['key' => 'stock_movements', 'label' => 'Mouvements', 'icon' => 'arrow-left-right', 'path' => '/stocks/mouvements', 'permission' => 'stock.view'],
+                    ['key' => 'stock_lots', 'label' => 'Lots & péremption', 'icon' => 'badge-check', 'path' => '/stocks/lots', 'permission' => 'stock.view'],
+                ],
+            ],
+            [
+                'key' => 'finance', 'label' => 'Finance', 'icon' => 'wallet', 'permission' => 'finance.view', 'children' => [
+                    ['key' => 'finance_payments', 'label' => 'Règlements', 'icon' => 'banknote', 'path' => '/finance/reglements', 'permission' => 'finance.view'],
+                    ['key' => 'finance_receivables', 'label' => 'Échéances & relances', 'icon' => 'alarm-clock', 'path' => '/finance/echeances', 'permission' => 'finance.view'],
+                    ['key' => 'finance_bank', 'label' => 'Rapprochement bancaire', 'icon' => 'landmark', 'path' => '/finance/rapprochement', 'permission' => 'finance.view'],
+                ],
+            ],
+            [
+                'key' => 'reports', 'label' => 'Rapports & états', 'icon' => 'bar-chart-3', 'path' => '/rapports', 'permission' => 'report.view',
+            ],
+            [
+                'key' => 'admin', 'label' => 'Administration', 'icon' => 'settings', 'permissions' => ['admin.users', 'admin.settings', 'admin.audit'], 'children' => [
+                    ['key' => 'admin_users', 'label' => 'Utilisateurs & rôles', 'icon' => 'shield-check', 'path' => '/admin/utilisateurs', 'permission' => 'admin.users'],
+                    ['key' => 'admin_companies', 'label' => 'Sociétés & membres', 'icon' => 'building-2', 'path' => '/admin/societes', 'permission' => 'admin.users'],
+                    ['key' => 'admin_settings', 'label' => 'Paramètres société', 'icon' => 'sliders-horizontal', 'path' => '/admin/parametres', 'permission' => 'admin.settings'],
+                    ['key' => 'admin_emails', 'label' => 'Journal des e-mails', 'icon' => 'mail', 'path' => '/admin/emails', 'permission' => 'admin.settings'],
+                    ['key' => 'admin_audit', 'label' => 'Journal d’audit', 'icon' => 'scroll-text', 'path' => '/admin/journal', 'permission' => 'admin.audit'],
+                ],
+            ],
+        ];
+
+        $menu = [];
+        foreach ($entries as $entry) {
+            if (isset($entry['children'])) {
+                $children = [];
+                foreach ($entry['children'] as $child) {
+                    if (!$this->permissions->can($user, $child['permission'])) {
+                        continue;
+                    }
+                    $child['active'] = $this->isActive($child['path'], $path);
+                    $children[] = $child;
+                }
+                if (!$children) {
+                    continue;
+                }
+                $entry['children'] = $children;
+                $entry['active'] = in_array(true, array_column($children, 'active'), true);
+            } else {
+                if (!$this->permissions->can($user, $entry['permission'])) {
+                    continue;
+                }
+                $entry['active'] = $this->isActive($entry['path'], $path);
+            }
+            $menu[] = $entry;
+        }
+
+        $__construct = null;
+        return $this->applyTranslations($menu);
+    }
+
+    /**
+     * @param list<array<string, mixed>> $entries
+     * @return list<array<string, mixed>>
+     */
+    private function applyTranslations(array $entries): array
+    {
+        foreach ($entries as &$entry) {
+            if (isset($entry['label'])) {
+                $entry['label'] = $this->translator->trans((string) $entry['label']);
+            }
+            if (isset($entry['children'])) {
+                $entry['children'] = $this->applyTranslations($entry['children']);
+            }
+        }
+        unset($entry);
+
+        return $entries;
+    }
+
+    private function isActive(string $itemPath, string $currentPath): bool
+    {
+        if ($itemPath === '/') {
+            return $currentPath === '/';
+        }
+
+        return $currentPath === $itemPath || str_starts_with($currentPath, $itemPath.'/');
+    }
+}

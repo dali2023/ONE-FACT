@@ -1,0 +1,358 @@
+{% extends 'base.html.twig' %}
+{% import '_macros.html.twig' as ui %}
+
+{% block title %}Tableau de bord{% endblock %}
+{% block page_title %}Bonjour {{ app.user.name|split(' ')|first }} 👋{% endblock %}
+{% block page_subtitle %}Voici l’activité commerciale du {{ date_fr(today) }}. Suivez vos indicateurs clés, vos échéances et votre pipeline en un coup d’œil.{% endblock %}
+
+{% block page_actions %}
+    {% if can('sales.manage') %}
+        <a href="{{ path('app_document_new', {type: 'quote'}) }}" class="btn btn-secondary"><i data-lucide="file-plus"></i>Nouveau devis</a>
+        <a href="{{ path('app_document_new', {type: 'order'}) }}" class="btn btn-primary"><i data-lucide="clipboard-plus"></i>Nouvelle commande</a>
+    {% elseif can('purchase.manage') %}
+        <a href="{{ path('app_document_new', {type: 'purchase_order'}) }}" class="btn btn-primary"><i data-lucide="shopping-bag"></i>Nouvelle commande fournisseur</a>
+    {% endif %}
+{% endblock %}
+
+{% block content %}
+    {# Hero #}
+    <div class="hero-card mb-3">
+        <div class="d-flex justify-between align-start gap-4 flex-wrap">
+            <div>
+                <h2>Votre cycle commercial, de bout en bout</h2>
+                <p>Prospect, devis, commande, livraison, facture et règlement : chaque étape est liée, tracée et contrôlée. Transformez vos documents en quelques clics, les reliquats et réservations de stock sont gérés automatiquement.</p>
+                <div class="hero-actions">
+                    {% if can('sales.manage') %}
+                        <a href="{{ path('app_document_new', {type: 'quote'}) }}" class="btn btn-light btn-sm"><i data-lucide="file-plus"></i>Créer un devis</a>
+                    {% endif %}
+                    {% if can('crm.view') %}
+                        <a href="{{ path('app_opportunities') }}" class="btn btn-secondary btn-sm"><i data-lucide="kanban"></i>Ouvrir le pipeline</a>
+                    {% endif %}
+                    {% if can('report.view') %}
+                        <a href="{{ path('app_reports') }}" class="btn btn-secondary btn-sm"><i data-lucide="bar-chart-3"></i>Voir les rapports</a>
+                    {% endif %}
+                </div>
+            </div>
+            <div class="hero-stats">
+                <div class="hero-stat">
+                    <strong>{{ money(kpis.ca_month) }}</strong>
+                    <span>CA du mois</span>
+                </div>
+                <div class="hero-stat">
+                    <strong>{{ money(kpis.outstanding) }}</strong>
+                    <span>Encours clients</span>
+                </div>
+                {% if can('crm.view') %}
+                    <div class="hero-stat">
+                        <strong>{{ money(pipelineTotal) }}</strong>
+                        <span>Pipeline ouvert</span>
+                    </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    {# KPIs #}
+    <div class="kpi-grid">
+        <div class="kpi-card">
+            <div class="kpi-top">
+                <span class="kpi-label">CA du mois</span>
+                <span class="kpi-icon"><i data-lucide="trending-up"></i></span>
+            </div>
+            <div class="kpi-value">{{ money(kpis.ca_month) }}</div>
+            <div class="kpi-meta">
+                {% if kpis.trend is null %}
+                    <span class="trend trend-flat"><i data-lucide="minus"></i>Pas de référence</span>
+                {% elseif kpis.trend >= 0 %}
+                    <span class="trend trend-up"><i data-lucide="arrow-up-right"></i>{{ pct(kpis.trend) }}</span>
+                {% else %}
+                    <span class="trend trend-down"><i data-lucide="arrow-down-right"></i>{{ pct(kpis.trend) }}</span>
+                {% endif %}
+                <span>vs {{ money(kpis.ca_prev) }} le mois dernier</span>
+            </div>
+        </div>
+
+        <div class="kpi-card">
+            <div class="kpi-top">
+                <span class="kpi-label">Encours à recouvrer</span>
+                <span class="kpi-icon tone-warning"><i data-lucide="wallet"></i></span>
+            </div>
+            <div class="kpi-value">{{ money(kpis.outstanding) }}</div>
+            <div class="kpi-meta">
+                {% if kpis.overdue_count > 0 %}
+                    <span class="badge badge-danger"><i data-lucide="alarm-clock"></i>{{ kpis.overdue_count }} échue{{ kpis.overdue_count > 1 ? 's' }}</span>
+                    <span>{{ money(kpis.overdue_total) }} en retard</span>
+                {% else %}
+                    <span class="badge badge-success"><i data-lucide="check-circle-2"></i>À jour</span>
+                    <span>Aucune échéance dépassée</span>
+                {% endif %}
+            </div>
+        </div>
+
+        <div class="kpi-card">
+            <div class="kpi-top">
+                <span class="kpi-label">Commandes en cours</span>
+                <span class="kpi-icon tone-info"><i data-lucide="clipboard-list"></i></span>
+            </div>
+            <div class="kpi-value">{{ kpis.orders.count }} <small>commande{{ kpis.orders.count > 1 ? 's' : '' }}</small></div>
+            <div class="kpi-meta"><span>{{ money(kpis.orders.amount) }} à livrer / facturer</span></div>
+        </div>
+
+        <div class="kpi-card">
+            <div class="kpi-top">
+                <span class="kpi-label">Transformation des devis</span>
+                <span class="kpi-icon tone-violet"><i data-lucide="target"></i></span>
+            </div>
+            <div class="kpi-value">{{ pct(kpis.conversion_rate) }}</div>
+            <div class="kpi-meta"><span>{{ kpis.quotes_won }} gagné{{ kpis.quotes_won > 1 ? 's' : '' }} sur {{ kpis.quotes_emitted }} devis émis</span></div>
+        </div>
+    </div>
+
+    {% if can('stock.view') %}
+        <div class="kpi-grid">
+            <div class="kpi-card">
+                <div class="kpi-top">
+                    <span class="kpi-label">Valeur du stock</span>
+                    <span class="kpi-icon tone-teal"><i data-lucide="boxes"></i></span>
+                </div>
+                <div class="kpi-value">{{ money(kpis.stock_value) }}</div>
+                <div class="kpi-meta"><span>Valorisation au coût d’achat</span></div>
+            </div>
+            <div class="kpi-card">
+                <div class="kpi-top">
+                    <span class="kpi-label">Alertes de stock</span>
+                    <span class="kpi-icon tone-danger"><i data-lucide="package-x"></i></span>
+                </div>
+                <div class="kpi-value">{{ kpis.low_stock_count }} <small>article{{ kpis.low_stock_count > 1 ? 's' : '' }}</small></div>
+                <div class="kpi-meta">
+                    {% if kpis.low_stock_count > 0 %}
+                        <span class="badge badge-warning"><i data-lucide="alert-triangle"></i>Réapprovisionnement conseillé</span>
+                    {% else %}
+                        <span class="badge badge-success"><i data-lucide="check-circle-2"></i>Stocks suffisants</span>
+                    {% endif %}
+                </div>
+            </div>
+            <div class="kpi-card">
+                <div class="kpi-top">
+                    <span class="kpi-label">Panier moyen facturé</span>
+                    <span class="kpi-icon tone-pink"><i data-lucide="receipt-text"></i></span>
+                </div>
+                <div class="kpi-value">
+                    {% set monthInvoices = kpis.ca_month %}
+                    {{ money(monthInvoices) }}
+                </div>
+                <div class="kpi-meta"><span>Chiffre d’affaires net du mois (avoirs déduits)</span></div>
+            </div>
+            <div class="kpi-card">
+                <div class="kpi-top">
+                    <span class="kpi-label">Devis émis</span>
+                    <span class="kpi-icon"><i data-lucide="file-text"></i></span>
+                </div>
+                <div class="kpi-value">{{ kpis.quotes_emitted }}</div>
+                <div class="kpi-meta"><span>{{ kpis.quotes_won }} accepté{{ kpis.quotes_won > 1 ? 's' : '' }} / converti{{ kpis.quotes_won > 1 ? 's' : '' }}</span></div>
+            </div>
+        </div>
+    {% endif %}
+
+    {# Charts #}
+    <div class="grid grid-2-1 mb-3">
+        <div class="card chart-card">
+            <div class="card-head">
+                <div>
+                    <h3 class="card-title"><i data-lucide="bar-chart-3"></i>Ventes et achats — 6 derniers mois</h3>
+                    <p class="card-subtitle">Montants TTC des factures validées (avoirs déduits) et commandes fournisseurs.</p>
+                </div>
+                <a href="{{ path('app_reports') }}" class="btn btn-ghost btn-sm">Rapports <i data-lucide="arrow-right"></i></a>
+            </div>
+            <div class="card-body">
+                <div class="chart-box"><canvas id="chartSales" aria-label="Graphique des ventes et achats sur 6 mois"></canvas></div>
+            </div>
+        </div>
+
+        {% if can('crm.view') %}
+            <div class="card chart-card">
+                <div class="card-head">
+                    <div>
+                        <h3 class="card-title"><i data-lucide="kanban"></i>Pipeline commercial</h3>
+                        <p class="card-subtitle">Montants ouverts par étape.</p>
+                    </div>
+                    <a href="{{ path('app_opportunities') }}" class="btn btn-ghost btn-sm">Pipeline <i data-lucide="arrow-right"></i></a>
+                </div>
+                <div class="card-body">
+                    <div class="chart-box chart-box-sm"><canvas id="chartPipeline" aria-label="Graphique du pipeline commercial"></canvas></div>
+                </div>
+            </div>
+        {% endif %}
+    </div>
+
+    <div class="grid grid-2-1">
+        <div class="stack">
+            {# Documents récents #}
+            <div class="card">
+                <div class="card-head">
+                    <h3 class="card-title"><i data-lucide="history"></i>Documents récents</h3>
+                    <div class="btn-group">
+                        {% if can('sales.view') %}<a href="{{ path('app_documents', {type: 'quote'}) }}" class="btn btn-ghost btn-sm">Devis</a>{% endif %}
+                        {% if can('sales.view') %}<a href="{{ path('app_documents', {type: 'invoice'}) }}" class="btn btn-ghost btn-sm">Factures</a>{% endif %}
+                    </div>
+                </div>
+                {% if recentDocs is empty %}
+                    {{ ui.empty('file-text', 'Aucun document pour le moment', 'Créez votre premier devis pour démarrer votre cycle de vente.', can('sales.manage') ? path('app_document_new', {type: 'quote'}) : null, can('sales.manage') ? 'Créer un devis' : null, 'file-plus') }}
+                {% else %}
+                    <div class="list-feed">
+                        {% for doc in recentDocs %}
+                            <a href="{{ path('app_document_show', {id: doc.id}) }}" class="feed-item">
+                                <span class="cell-icon tone-{{ status_class(doc.status) }}"><i data-lucide="{{ constant('App\\Entity\\CommercialDocument::TYPE_ICONS')[doc.type] ?? 'file-text' }}"></i></span>
+                                <span class="feed-body">
+                                    <span class="feed-title">
+                                        {{ doc.getTypeLabel() }} {{ doc.number }}
+                                        <span class="badge badge-{{ status_class(doc.status) }}">{{ doc.getStatusLabel() }}</span>
+                                    </span>
+                                    <span class="feed-sub">{{ doc.thirdParty ? doc.thirdParty.name : '—' }} · {{ date_fr(doc.issueDate) }}{% if doc.reference %} · Réf. {{ doc.reference }}{% endif %}</span>
+                                </span>
+                                <span class="feed-end">
+                                    <span class="feed-amount">{{ money(doc.total, doc.currency) }}</span>
+                                    <span class="feed-time">Mis à jour {{ datetime_fr(doc.updatedAt) }}</span>
+                                </span>
+                            </a>
+                        {% endfor %}
+                    </div>
+                {% endif %}
+            </div>
+
+            {# Échéances en retard #}
+            {% if kpis.overdue_count > 0 %}
+                <div class="card">
+                    <div class="card-head">
+                        <h3 class="card-title"><i data-lucide="alarm-clock"></i>Factures échues à relancer</h3>
+                        <span class="badge badge-danger">{{ kpis.overdue_count }} facture{{ kpis.overdue_count > 1 ? 's' : '' }} · {{ money(kpis.overdue_total) }}</span>
+                    </div>
+                    <div class="table-wrap">
+                        <table class="table">
+                            <thead>
+                                <tr>
+                                    <th>Facture</th>
+                                    <th>Client</th>
+                                    <th>Échéance</th>
+                                    <th class="num">Retard</th>
+                                    <th class="num">Solde dû</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for row in overdueInvoices %}
+                                    <tr>
+                                        <td><a href="{{ path('app_document_show', {id: row.invoice.id}) }}" class="cell-title">{{ row.invoice.number }}</a></td>
+                                        <td>{{ row.invoice.thirdParty ? row.invoice.thirdParty.name : '—' }}</td>
+                                        <td>{{ date_fr(row.invoice.dueDate) }}</td>
+                                        <td class="num"><span class="badge badge-danger">{{ row.daysOverdue }} j</span></td>
+                                        <td class="num font-semibold">{{ money(row.balance) }}</td>
+                                    </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                    {% if can('finance.view') %}
+                        <div class="card-foot d-flex justify-between align-center">
+                            <span class="text-muted text-sm">Relancez vos clients depuis l’écran des échéances.</span>
+                            <a href="{{ path('app_finance_receivables', {bucket: 'overdue'}) }}" class="btn btn-secondary btn-sm"><i data-lucide="send"></i>Voir les échéances</a>
+                        </div>
+                    {% endif %}
+                </div>
+            {% endif %}
+        </div>
+
+        <div class="stack">
+            {# Tâches #}
+            {% if can('crm.view') %}
+                <div class="card">
+                    <div class="card-head">
+                        <h3 class="card-title"><i data-lucide="calendar-check"></i>Tâches à venir</h3>
+                        <a href="{{ path('app_activities') }}" class="btn btn-ghost btn-sm">Tout voir</a>
+                    </div>
+                    {% if tasks is empty %}
+                        <div class="empty-mini">Aucune tâche planifiée. <a href="{{ path('app_activity_new') }}">Planifier une activité</a></div>
+                    {% else %}
+                        <div class="task-list">
+                            {% for task in tasks %}
+                                <div class="task-item">
+                                    <span class="task-dot{{ task.isOverdue() ? ' overdue' }}"></span>
+                                    <div class="task-body">
+                                        <a href="{{ path('app_activity_edit', {id: task.id}) }}" class="task-subject">{{ task.subject }}</a>
+                                        <div class="task-meta">
+                                            <span>{{ task.getTypeLabel() }}</span>
+                                            {% if task.dueAt %}
+                                                <span>·</span>
+                                                <span class="{{ task.isOverdue() ? 'text-danger font-semibold' }}">{{ datetime_fr(task.dueAt) }}</span>
+                                            {% endif %}
+                                            {% if task.thirdParty %}<span>· {{ task.thirdParty.name }}</span>{% endif %}
+                                        </div>
+                                    </div>
+                                </div>
+                            {% endfor %}
+                        </div>
+                    {% endif %}
+                    <div class="card-foot">
+                        <a href="{{ path('app_activity_new') }}" class="btn btn-secondary btn-sm btn-block"><i data-lucide="calendar-plus"></i>Planifier une activité</a>
+                    </div>
+                </div>
+            {% endif %}
+
+            {# Pipeline par étape #}
+            {% if can('crm.view') and pipelineStages is not empty %}
+                <div class="card">
+                    <div class="card-head">
+                        <h3 class="card-title"><i data-lucide="filter"></i>Répartition du pipeline</h3>
+                    </div>
+                    <div class="card-body">
+                        <div class="progress-list">
+                            {% for stage in pipelineStages %}
+                                {% set share = pipelineTotal > 0 ? (stage.amount / pipelineTotal * 100) : 0 %}
+                                <div class="progress-row">
+                                    <div class="progress-head">
+                                        <strong><span class="legend-dot" style="background: {{ stage.color }}"></span>{{ stage.label }} <span class="text-muted">({{ stage.count }})</span></strong>
+                                        <span class="tabular">{{ money(stage.amount) }}</span>
+                                    </div>
+                                    <div class="progress-track"><div class="progress-bar" style="width: {{ share|round(1) }}%; background: {{ stage.color }}"></div></div>
+                                </div>
+                            {% endfor %}
+                        </div>
+                    </div>
+                </div>
+            {% endif %}
+
+            {# Alertes de stock #}
+            {% if can('stock.view') %}
+                <div class="card">
+                    <div class="card-head">
+                        <h3 class="card-title"><i data-lucide="package-x"></i>Stock à réapprovisionner</h3>
+                        <a href="{{ path('app_stock_levels', {low: 1}) }}" class="btn btn-ghost btn-sm">Tout voir</a>
+                    </div>
+                    {% if lowStock is empty %}
+                        <div class="empty-mini">Tous les stocks sont au-dessus du seuil minimum.</div>
+                    {% else %}
+                        <div>
+                            {% for row in lowStock %}
+                                <div class="stock-alert-item">
+                                    <span class="cell-icon tone-warning"><i data-lucide="package"></i></span>
+                                    <div class="flex-1">
+                                        <a href="{{ path('app_product_show', {id: row.product.id}) }}" class="cell-title">{{ row.product.name }}</a>
+                                        <span class="cell-sub">{{ row.product.sku }}</span>
+                                    </div>
+                                    <div class="stock-alert-qty">
+                                        <strong class="{{ row.available <= 0 ? 'text-danger' : 'text-warning' }}">{{ qty(row.available) }}</strong>
+                                        <span class="cell-sub">seuil {{ qty(row.min) }}</span>
+                                    </div>
+                                </div>
+                            {% endfor %}
+                        </div>
+                    {% endif %}
+                </div>
+            {% endif %}
+        </div>
+    </div>
+{% endblock %}
+
+{% block scripts %}
+    <script type="application/json" id="salesChartData">{{ salesChart|json_encode|raw }}</script>
+    <script type="application/json" id="pipelineChartData">{{ pipelineChart|json_encode|raw }}</script>
+{% endblock %}

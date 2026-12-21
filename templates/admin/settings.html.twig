@@ -1,0 +1,629 @@
+{% extends 'base.html.twig' %}
+{% import '_macros.html.twig' as ui %}
+
+{% block title %}Paramètres société{% endblock %}
+{% block page_title %}Paramètres de la société{% endblock %}
+{% block page_subtitle %}Configurez l’identité de {{ company.name }}, la devise, les dépôts logistiques et les promotions de prix.{% endblock %}
+
+{% block stylesheets %}
+    <style>
+        .settings-layout { display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 18px; align-items: start; }
+        .settings-side { position: sticky; top: 84px; }
+        @media (max-width: 960px) { .settings-layout { grid-template-columns: minmax(0, 1fr); } .settings-side { position: static; } }
+        .settings-section { scroll-margin-top: 84px; }
+    </style>
+{% endblock %}
+
+{% block page_actions %}
+    <a href="{{ path('app_admin_users') }}" class="btn btn-secondary"><i data-lucide="users"></i>Utilisateurs & rôles</a>
+    <a href="{{ path('app_reports') }}" class="btn btn-secondary"><i data-lucide="bar-chart-3"></i>Rapports</a>
+{% endblock %}
+
+{% block content %}
+    <div class="settings-layout">
+        <div class="settings-side">
+            <div class="card">
+                <div class="card-body" style="padding:12px">
+                    <nav class="settings-nav" aria-label="Sections des paramètres">
+                        <a href="#societe" class="active"><i data-lucide="building-2"></i>Société & devise</a>
+                        <a href="#facturation"><i data-lucide="receipt-text"></i>Facturation & stock</a>
+                        <a href="#communication"><i data-lucide="mail"></i>E-mails & relances</a>
+                        <a href="#depots"><i data-lucide="warehouse"></i>Dépôts & magasins <span class="tab-count" style="margin-left:auto">{{ warehouses|length }}</span></a>
+                        <a href="#promotions"><i data-lucide="badge-percent"></i>Promotions & remises <span class="tab-count" style="margin-left:auto">{{ rules|length }}</span></a>
+                    </nav>
+                    <div class="divider"></div>
+                    <div class="stack-sm">
+                        <div class="progress-head"><span class="text-muted">Devise</span><strong>{{ company.currency }}</strong></div>
+                        <div class="progress-head"><span class="text-muted">TVA par défaut</span><strong>{{ pct(company.defaultTaxRate, 2) }}</strong></div>
+                        <div class="progress-head"><span class="text-muted">Montants</span><strong>{{ company.amountDecimals }} décimale{{ company.amountDecimals > 1 ? 's' : '' }}</strong></div>
+                        <div class="progress-head"><span class="text-muted">Dépôts actifs</span><strong>{{ warehouses|filter(w => w.active)|length }} / {{ warehouses|length }}</strong></div>
+                        <div class="progress-head"><span class="text-muted">Promotions actives</span><strong>{{ rules|filter(r => r.isCurrentlyActive(today))|length }}</strong></div>
+                    </div>
+                </div>
+            </div>
+            <div class="card" style="margin-top:14px">
+                <div class="card-body" style="padding:14px">
+                    <div class="note-box text-xs">
+                        Les modifications sont journalisées dans l’audit. La devise s’applique aux nouveaux documents et à l’affichage ; les documents existants conservent leur devise d’origine.
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="stack">
+            {# ---------- Société ---------- #}
+            <section id="societe" class="card settings-section">
+                <div class="card-head">
+                    <div>
+                        <h3 class="card-title"><i data-lucide="building-2"></i>Identité de la société</h3>
+                        <p class="card-subtitle">Ces informations figurent sur vos documents (PDF) et dans l’interface.</p>
+                    </div>
+                    <span class="chip"><i data-lucide="hash"></i>{{ company.code }}</span>
+                </div>
+                <form method="post" action="{{ path('app_admin_company_update') }}" enctype="multipart/form-data" novalidate>
+                    {{ ui.csrf() }}
+                    <div class="card-body">
+                        <div class="form-grid">
+                            <div class="form-group span-2">
+                                <label class="form-label" for="companyName">Raison sociale <span class="req">*</span></label>
+                                <input type="text" id="companyName" name="name" value="{{ company.name }}" class="form-control" required maxlength="150">
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label" for="companyLegalForm">Forme juridique</label>
+                                <input type="text" id="companyLegalForm" name="legalForm" value="{{ company.legalForm }}" class="form-control" maxlength="60" placeholder="SARL, SAS, SA…">
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label" for="companyTaxId">N° TVA / identifiant fiscal</label>
+                                <input type="text" id="companyTaxId" name="taxId" value="{{ company.taxId }}" class="form-control" maxlength="60" placeholder="FR12345678901">
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label" for="companyEmail">E-mail</label>
+                                <input type="email" id="companyEmail" name="email" value="{{ company.email }}" class="form-control" maxlength="150" placeholder="contact@societe.fr">
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label" for="companyPhone">Téléphone</label>
+                                <input type="text" id="companyPhone" name="phone" value="{{ company.phone }}" class="form-control" maxlength="40" placeholder="+33 1 23 45 67 89">
+                            </div>
+                            <div class="form-group span-2">
+                                <label class="form-label" for="companyAddress">Adresse</label>
+                                <input type="text" id="companyAddress" name="address" value="{{ company.address }}" class="form-control" maxlength="255" placeholder="12 rue de l’Industrie">
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label" for="companyPostalCode">Code postal</label>
+                                <input type="text" id="companyPostalCode" name="postalCode" value="{{ company.postalCode }}" class="form-control" maxlength="20">
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label" for="companyCity">Ville</label>
+                                <input type="text" id="companyCity" name="city" value="{{ company.city }}" class="form-control" maxlength="120">
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label" for="companyCountry">Pays</label>
+                                <input type="text" id="companyCountry" name="country" value="{{ company.country }}" class="form-control" maxlength="100">
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label" for="companyCurrency">Devise <span class="req">*</span></label>
+                                <select id="companyCurrency" name="currency" class="form-select">
+                                    {% for code, label in currencies %}
+                                        <option value="{{ code }}"{{ company.currency == code ? ' selected' }}>{{ label }}</option>
+                                    {% endfor %}
+                                </select>
+                                <span class="form-hint">Devise par défaut des nouveaux documents et des tableaux de bord.</span>
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label" for="companyTaxRate">TVA par défaut (%) <span class="req">*</span></label>
+                                <input type="text" inputmode="decimal" id="companyTaxRate" name="defaultTaxRate" value="{{ company.defaultTaxRate|number_format(2, '.', '') }}" class="form-control" required placeholder="20">
+                                <span class="form-hint">Pré-remplie sur les nouvelles lignes de document.</span>
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label" for="companyRoundingMode">Mode d’arrondi des montants <span class="req">*</span></label>
+                                <select id="companyRoundingMode" name="roundingMode" class="form-select" required>
+                                    {% for key, label in roundingModes %}
+                                        <option value="{{ key }}"{{ company.roundingMode == key ? ' selected' }}>{{ label }}</option>
+                                    {% endfor %}
+                                </select>
+                                <span class="form-hint">Appliqué aux calculs des lignes, totaux et règlements.</span>
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label" for="companyAmountDecimals">Chiffres après la virgule <span class="req">*</span></label>
+                                <select id="companyAmountDecimals" name="amountDecimals" class="form-select" required>
+                                    {% for option in decimalsOptions %}
+                                        <option value="{{ option }}"{{ company.amountDecimals == option ? ' selected' }}>{{ option }} décimale{{ option > 1 ? 's' : '' }}{% if option == 2 %} (recommandé){% endif %}</option>
+                                    {% endfor %}
+                                </select>
+                                <span class="form-hint">Affichage des prix, totaux, PDF et documents (0 à 4).</span>
+                            </div>
+                            <div class="form-group span-full">
+                                <label class="form-label" for="companyLogo">Logo de la société</label>
+                                <div class="d-flex align-center gap-2 flex-wrap">
+                                    {% set logoUrl = logo_url(company) %}
+                                    {% if logoUrl %}
+                                        <span class="chip" style="padding:6px 10px;background:#fff">
+                                            <img src="{{ logoUrl }}" alt="Logo {{ company.name }}" style="max-height:38px;max-width:160px;object-fit:contain;display:block">
+                                        </span>
+                                    {% else %}
+                                        <span class="chip"><i data-lucide="image"></i>Aucun logo</span>
+                                    {% endif %}
+                                    <input type="file" id="companyLogo" name="logo" accept="image/png,image/jpeg" class="form-control" style="max-width:340px">
+                                </div>
+                                <span class="form-hint">PNG ou JPG, 2 Mo maximum. Le logo apparaît sur les documents de vente et d’achat (PDF et écran) ainsi que dans les rapports.</span>
+                                {% if logoUrl %}
+                                    <label class="switch" style="margin-top:8px">
+                                        <input type="checkbox" name="removeLogo" value="1">
+                                        <span>Supprimer le logo actuel</span>
+                                    </label>
+                                {% endif %}
+                            </div>
+                            <div class="form-group span-full">
+                                <label class="form-label" for="companyFooter">Mentions de bas de document (PDF)</label>
+                                <textarea id="companyFooter" name="invoiceFooter" rows="3" class="form-control" placeholder="Conditions de règlement, pénalités de retard, mentions légales…">{{ company.invoiceFooter }}</textarea>
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label" for="companyLocale">Langue de la société</label>
+                                <select id="companyLocale" name="locale" class="form-select">
+                                    {% for code, info in locales %}
+                                        <option value="{{ code }}"{{ company.locale == code ? ' selected' }}>{{ info.native }} ({{ info.label }})</option>
+                                    {% endfor %}
+                                </select>
+                                <span class="form-hint">Langue proposée par défaut aux utilisateurs (FR, EN, AR avec affichage droite-à-gauche).</span>
+                            </div>
+                        </div>
+
+                        <div class="divider"></div>
+                        <h4 class="section-title" id="facturation"><i data-lucide="receipt-text"></i>Facturation regroupée automatique & stock</h4>
+                        <div class="form-grid">
+                            <div class="form-group span-full">
+                                <label class="switch">
+                                    <input type="checkbox" name="autoInvoicingEnabled" value="1"{{ company.autoInvoicingEnabled ? ' checked' }}>
+                                    <span>Activer la facturation regroupée automatique (une facture brouillon par client regroupant ses BL validés)</span>
+                                </label>
+                                <span class="form-hint">Commande planifiée : <code>php bin/console app:invoicing:auto</code> (cron quotidien conseillé).</span>
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label" for="autoInvoicingFrequency">Fréquence</label>
+                                <select id="autoInvoicingFrequency" name="autoInvoicingFrequency" class="form-select">
+                                    {% for key, label in {daily: 'Quotidienne', weekly: 'Hebdomadaire', monthly: 'Mensuelle'} %}
+                                        <option value="{{ key }}"{{ company.autoInvoicingFrequency == key ? ' selected' }}>{{ label }}</option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label" for="autoInvoicingDay">Jour (hebdo : 1 = lundi … 7 ; mensuel : 1–28)</label>
+                                <input type="number" id="autoInvoicingDay" name="autoInvoicingDay" value="{{ company.autoInvoicingDay }}" class="form-control" min="1" max="28">
+                                <span class="form-hint">Dernière exécution : {{ company.autoInvoicingLastRunAt ? datetime_fr(company.autoInvoicingLastRunAt) : 'jamais' }}.</span>
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label" for="defaultValuationMethod">Valorisation par défaut des articles</label>
+                                <select id="defaultValuationMethod" name="defaultValuationMethod" class="form-select">
+                                    {% for key, label in valuationMethods %}
+                                        <option value="{{ key }}"{{ company.defaultValuationMethod == key ? ' selected' }}>{{ label }}</option>
+                                    {% endfor %}
+                                </select>
+                                <span class="form-hint">Appliquée aux nouveaux articles (FIFO, CUMP ou coût standard).</span>
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label" for="expiryAlertDays">Alerte péremption (jours)</label>
+                                <input type="number" id="expiryAlertDays" name="expiryAlertDays" value="{{ company.expiryAlertDays }}" class="form-control" min="0" max="365">
+                                <span class="form-hint">Les lots dont la date de péremption est dans ce délai sont signalés « Bientôt périmés ».</span>
+                            </div>
+                        </div>
+
+                        <div class="divider"></div>
+                        <h4 class="section-title" id="communication"><i data-lucide="mail"></i>E-mails (SMTP), factures & relances</h4>
+                        <div class="form-grid">
+                            <div class="form-group span-full">
+                                <label class="switch">
+                                    <input type="checkbox" name="mailEnabled" value="1"{{ company.mailEnabled ? ' checked' }}>
+                                    <span>Activer l’envoi réel des e-mails via SMTP</span>
+                                </label>
+                                <span class="form-hint">Si désactivé (ou hôte SMTP vide), les messages sont journalisés dans le journal des e-mails et écrits en <code>.eml</code> dans <code>var/log/mail/</code>.</span>
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label" for="mailFromName">Nom de l’expéditeur</label>
+                                <input type="text" id="mailFromName" name="mailFromName" value="{{ company.mailFromName }}" class="form-control" maxlength="120" placeholder="{{ company.name }}">
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label" for="mailFromEmail">Adresse d’expédition</label>
+                                <input type="email" id="mailFromEmail" name="mailFromEmail" value="{{ company.mailFromEmail }}" class="form-control" maxlength="150" placeholder="facturation@societe.fr">
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label" for="smtpHost">Hôte SMTP</label>
+                                <input type="text" id="smtpHost" name="smtpHost" value="{{ company.smtpHost }}" class="form-control" maxlength="150" placeholder="smtp.exemple.fr">
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label" for="smtpPort">Port SMTP</label>
+                                <input type="number" id="smtpPort" name="smtpPort" value="{{ company.smtpPort }}" class="form-control" min="1" max="65535" placeholder="587">
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label" for="smtpEncryption">Chiffrement</label>
+                                <select id="smtpEncryption" name="smtpEncryption" class="form-select">
+                                    <option value="tls"{{ company.smtpEncryption == 'tls' ? ' selected' }}>STARTTLS (587)</option>
+                                    <option value="ssl"{{ company.smtpEncryption == 'ssl' ? ' selected' }}>SSL/TLS (465)</option>
+                                    <option value="none"{{ company.smtpEncryption == 'none' ? ' selected' }}>Aucun (25)</option>
+                                </select>
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label" for="smtpUser">Utilisateur SMTP</label>
+                                <input type="text" id="smtpUser" name="smtpUser" value="{{ company.smtpUser }}" class="form-control" maxlength="150" autocomplete="off">
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label" for="smtpPassword">Mot de passe SMTP</label>
+                                <input type="password" id="smtpPassword" name="smtpPassword" value="" class="form-control" maxlength="200" autocomplete="new-password" placeholder="{{ company.smtpPassword ? '•••••••• (laisser vide pour conserver)' : 'Mot de passe SMTP' }}">
+                            </div>
+                            <div class="form-group span-full">
+                                <label class="switch">
+                                    <input type="checkbox" name="remindersEnabled" value="1"{{ company.remindersEnabled ? ' checked' }}>
+                                    <span>Activer les relances automatiques des factures échues</span>
+                                </label>
+                                <span class="form-hint">Commande planifiée : <code>php bin/console app:reminders:send</code> (cron quotidien conseillé).</span>
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label" for="reminderDelayDays">Délai avant relance (jours après échéance)</label>
+                                <input type="number" id="reminderDelayDays" name="reminderDelayDays" value="{{ company.reminderDelayDays }}" class="form-control" min="0" max="365">
+                                <span class="form-hint">Une même facture n’est relancée qu’une fois par période de ce délai.</span>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="card-foot d-flex justify-between align-center gap-1 flex-wrap">
+                        <a href="{{ path('app_admin_emails') }}" class="btn btn-secondary"><i data-lucide="mail"></i>Journal des e-mails{% if mailStatus is not empty %} <span class="tab-count">{{ mailStatus|length }}</span>{% endif %}</a>
+                        <button type="submit" class="btn btn-primary"><i data-lucide="save"></i>Enregistrer la société</button>
+                    </div>
+                </form>
+
+                <div class="card-body" style="border-top:1px solid var(--border)">
+                    <form method="post" action="{{ path('app_admin_email_test') }}" class="action-row">
+                        {{ ui.csrf() }}
+                        <div class="form-group" style="flex:1;min-width:220px">
+                            <label class="form-label" for="testEmailTo">Tester l’envoi d’un e-mail de test à</label>
+                            <input type="email" id="testEmailTo" name="to" value="{{ app.user.email }}" class="form-control" required>
+                        </div>
+                        <button type="submit" class="btn btn-secondary"><i data-lucide="send"></i>Envoyer un test</button>
+                        <span class="form-hint">Enregistrez d’abord les paramètres SMTP. Un test réussi crée une entrée dans le journal des e-mails.</span>
+                    </form>
+                </div>
+            </section>
+
+            {# ---------- Dépôts ---------- #}
+            <section id="depots" class="settings-section">
+                <div class="card">
+                    <div class="card-head">
+                        <div>
+                            <h3 class="card-title"><i data-lucide="warehouse"></i>Dépôts & magasins</h3>
+                            <p class="card-subtitle">Les documents et mouvements de stock sont rattachés à un dépôt actif. Un dépôt inactif reste consultable mais n’est plus proposé.</p>
+                        </div>
+                        <button type="button" class="btn btn-primary btn-sm" data-modal-open="modal-warehouse-new"><i data-lucide="plus"></i>Nouveau dépôt</button>
+                    </div>
+                </div>
+
+                <div class="grid grid-2" style="margin-top:14px">
+                    {% for w in warehouses %}
+                        <div class="card">
+                            <div class="card-head">
+                                <div class="d-flex align-center gap-1">
+                                    <span class="cell-icon tone-{{ w.active ? 'info' : 'muted' }}"><i data-lucide="{{ w.type == 'magasin' ? 'store' : 'warehouse' }}"></i></span>
+                                    <div>
+                                        <h3 class="card-title">{{ w.name }}</h3>
+                                        <p class="card-subtitle"><span class="code-tag">{{ w.code }}</span> · {{ w.getTypeLabel() }}{% if w.city %} · {{ w.city }}{% endif %}</p>
+                                    </div>
+                                </div>
+                                {% if w.active %}
+                                    <span class="badge badge-success"><i data-lucide="check-circle-2"></i>Actif</span>
+                                {% else %}
+                                    <span class="badge badge-muted"><i data-lucide="ban"></i>Inactif</span>
+                                {% endif %}
+                            </div>
+                            <form method="post" action="{{ path('app_admin_warehouse_edit', {id: w.id}) }}">
+                                {{ ui.csrf() }}
+                                <div class="card-body">
+                                    <div class="form-grid">
+                                        <div class="form-group">
+                                            <label class="form-label" for="wh{{ w.id }}Code">Code <span class="req">*</span></label>
+                                            <input type="text" id="wh{{ w.id }}Code" name="code" value="{{ w.code }}" class="form-control" required maxlength="30" pattern="[A-Za-z0-9\-_]{2,30}" placeholder="EX. LYON1">
+                                        </div>
+                                        <div class="form-group">
+                                            <label class="form-label" for="wh{{ w.id }}Name">Nom <span class="req">*</span></label>
+                                            <input type="text" id="wh{{ w.id }}Name" name="name" value="{{ w.name }}" class="form-control" required maxlength="120">
+                                        </div>
+                                        <div class="form-group">
+                                            <label class="form-label" for="wh{{ w.id }}City">Ville</label>
+                                            <input type="text" id="wh{{ w.id }}City" name="city" value="{{ w.city }}" class="form-control" maxlength="120">
+                                        </div>
+                                        <div class="form-group">
+                                            <label class="form-label" for="wh{{ w.id }}Type">Type</label>
+                                            <select id="wh{{ w.id }}Type" name="type" class="form-select">
+                                                <option value="depot"{{ w.type == 'depot' ? ' selected' }}>Dépôt</option>
+                                                <option value="magasin"{{ w.type == 'magasin' ? ' selected' }}>Magasin</option>
+                                            </select>
+                                        </div>
+                                        <div class="form-group span-full">
+                                            <label class="switch">
+                                                <input type="checkbox" name="active" value="1"{{ w.active ? ' checked' }}>
+                                                <span>Dépôt actif (proposé sur les documents et transferts)</span>
+                                            </label>
+                                        </div>
+                                    </div>
+                                    <div class="d-flex justify-between align-center gap-2 flex-wrap" style="margin-top:12px">
+                                        <span class="text-xs text-muted"><i data-lucide="boxes" style="width:13px;height:13px;vertical-align:-2px"></i> {{ stockByWarehouse[w.id] ?? 0 }} référence{{ (stockByWarehouse[w.id] ?? 0) > 1 ? 's' : '' }} en stock</span>
+                                        <div class="d-flex gap-1 flex-wrap">
+                                            <a href="{{ path('app_stock_levels', {warehouse: w.id}) }}" class="btn btn-ghost btn-sm"><i data-lucide="eye"></i>Stock</a>
+                                            <button type="submit" class="btn btn-primary btn-sm"><i data-lucide="save"></i>Enregistrer</button>
+                                        </div>
+                                    </div>
+                                </div>
+                            </form>
+                            <div class="card-foot d-flex justify-between align-center">
+                                <span class="text-xs text-muted">Créé pour {{ company.name }}</span>
+                                <form method="post" action="{{ path('app_admin_warehouse_toggle', {id: w.id}) }}" data-confirm="{{ w.active ? 'Désactiver le dépôt ' ~ w.name ~ ' ? Il ne sera plus proposé sur les nouveaux documents.' : 'Réactiver le dépôt ' ~ w.name ~ ' ?' }}">
+                                    {{ ui.csrf() }}
+                                    <button type="submit" class="btn {{ w.active ? 'btn-danger-soft' : 'btn-success' }} btn-sm">
+                                        <i data-lucide="{{ w.active ? 'power' : 'power-circle' }}"></i>{{ w.active ? 'Désactiver' : 'Réactiver' }}
+                                    </button>
+                                </form>
+                            </div>
+                        </div>
+                    {% else %}
+                        <div class="card" style="grid-column:1/-1">
+                            <div class="empty-mini">Aucun dépôt configuré. Créez un premier dépôt pour pouvoir enregistrer du stock.</div>
+                        </div>
+                    {% endfor %}
+                </div>
+            </section>
+
+            {# ---------- Promotions ---------- #}
+            <section id="promotions" class="card settings-section">
+                <div class="card-head">
+                    <div>
+                        <h3 class="card-title"><i data-lucide="badge-percent"></i>Promotions & remises de prix</h3>
+                        <p class="card-subtitle">Les règles actives s’appliquent automatiquement aux lignes de devis et de commandes clients, avant la remise contractuelle du tiers.</p>
+                    </div>
+                    <button type="button" class="btn btn-primary btn-sm" data-modal-open="modal-rule-new"><i data-lucide="plus"></i>Nouvelle promotion</button>
+                </div>
+
+                {% if rules is empty %}
+                    {{ ui.empty('badge-percent', 'Aucune promotion', 'Créez une règle de remise ciblée sur un article ou une catégorie entière pour l’appliquer automatiquement aux devis et commandes.', null, null, 'badge-percent') }}
+                {% else %}
+                    <div class="table-wrap">
+                        <table class="table">
+                            <thead>
+                                <tr>
+                                    <th>Promotion</th>
+                                    <th>Cible</th>
+                                    <th class="num">Remise</th>
+                                    <th>Période</th>
+                                    <th>Statut</th>
+                                    <th class="num">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for rule in rules %}
+                                    {% if not rule.active %}
+                                        {% set ruleStatus = {label: 'Inactive', class: 'muted'} %}
+                                    {% elseif rule.isCurrentlyActive(today) %}
+                                        {% set ruleStatus = {label: 'Active', class: 'success'} %}
+                                    {% elseif rule.startDate and rule.startDate > today %}
+                                        {% set ruleStatus = {label: 'Planifiée', class: 'info'} %}
+                                    {% else %}
+                                        {% set ruleStatus = {label: 'Expirée', class: 'warning'} %}
+                                    {% endif %}
+                                    <tr>
+                                        <td>
+                                            <span class="cell-title">{{ rule.name }}</span>
+                                            <span class="cell-sub">Créée le {{ date_fr(rule.createdAt) }}</span>
+                                        </td>
+                                        <td>
+                                            {% if rule.product %}
+                                                <a href="{{ path('app_product_show', {id: rule.product.id}) }}" class="text-primary">{{ rule.product.name }}</a>
+                                                <span class="cell-sub"><span class="code-tag">{{ rule.product.sku }}</span> · article</span>
+                                            {% elseif rule.category %}
+                                                <span class="chip"><i data-lucide="tag"></i>Catégorie {{ rule.category }}</span>
+                                            {% else %}
+                                                <span class="text-muted">Toutes les lignes</span>
+                                            {% endif %}
+                                        </td>
+                                        <td class="num"><span class="badge badge-violet">−{{ pct(rule.discountPercent, 2) }}</span></td>
+                                        <td class="nowrap">
+                                            {% if rule.startDate or rule.endDate %}
+                                                <span class="text-sm">{{ rule.startDate ? date_fr(rule.startDate) : 'Sans début' }} → {{ rule.endDate ? date_fr(rule.endDate) : 'Sans fin' }}</span>
+                                            {% else %}
+                                                <span class="text-muted text-sm">Permanente</span>
+                                            {% endif %}
+                                        </td>
+                                        <td><span class="badge badge-{{ ruleStatus.class }}">{{ ruleStatus.label }}</span></td>
+                                        <td class="num">
+                                            <div class="d-inline-flex gap-1 align-center">
+                                                <button type="button" class="icon-btn" data-modal-open="modal-rule-{{ rule.id }}" title="Modifier la promotion" aria-label="Modifier {{ rule.name }}"><i data-lucide="pencil"></i></button>
+                                                <form method="post" action="{{ path('app_admin_pricerule_toggle', {id: rule.id}) }}" data-confirm="{{ rule.active ? 'Désactiver la promotion « ' ~ rule.name ~ ' » ?' : 'Activer la promotion « ' ~ rule.name ~ ' » ?' }}">
+                                                    {{ ui.csrf() }}
+                                                    <button type="submit" class="icon-btn" title="{{ rule.active ? 'Désactiver' : 'Activer' }}" aria-label="{{ rule.active ? 'Désactiver' : 'Activer' }} {{ rule.name }}"><i data-lucide="{{ rule.active ? 'toggle-right' : 'toggle-left' }}"></i></button>
+                                                </form>
+                                                <form method="post" action="{{ path('app_admin_pricerule_delete', {id: rule.id}) }}" data-confirm="Supprimer définitivement la promotion « {{ rule.name }} » ?">
+                                                    {{ ui.csrf() }}
+                                                    <button type="submit" class="icon-btn text-danger" title="Supprimer la promotion" aria-label="Supprimer {{ rule.name }}"><i data-lucide="trash-2"></i></button>
+                                                </form>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                {% endif %}
+            </section>
+        </div>
+    </div>
+
+    {# ---------- Modale : nouveau dépôt ---------- #}
+    <div class="modal-overlay" id="modal-warehouse-new" hidden>
+        <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalWarehouseNewTitle">
+            <form method="post" action="{{ path('app_admin_warehouse_new') }}">
+                {{ ui.csrf() }}
+                <div class="modal-head">
+                    <h3 class="modal-title" id="modalWarehouseNewTitle"><i data-lucide="warehouse"></i>Nouveau dépôt</h3>
+                    <button type="button" class="icon-btn" data-modal-close aria-label="Fermer"><i data-lucide="x"></i></button>
+                </div>
+                <div class="modal-body">
+                    <div class="form-grid">
+                        <div class="form-group">
+                            <label class="form-label" for="newWhCode">Code <span class="req">*</span></label>
+                            <input type="text" id="newWhCode" name="code" class="form-control" required maxlength="30" pattern="[A-Za-z0-9\-_]{2,30}" placeholder="Ex. LYON1">
+                            <span class="form-hint">2 à 30 caractères : lettres, chiffres, tirets.</span>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label" for="newWhName">Nom <span class="req">*</span></label>
+                            <input type="text" id="newWhName" name="name" class="form-control" required maxlength="120" placeholder="Ex. Dépôt de Lyon">
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label" for="newWhCity">Ville</label>
+                            <input type="text" id="newWhCity" name="city" class="form-control" maxlength="120" placeholder="Lyon">
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label" for="newWhType">Type</label>
+                            <select id="newWhType" name="type" class="form-select">
+                                <option value="depot">Dépôt</option>
+                                <option value="magasin">Magasin</option>
+                            </select>
+                        </div>
+                        <div class="form-group span-full">
+                            <label class="switch">
+                                <input type="checkbox" name="active" value="1" checked>
+                                <span>Dépôt actif dès sa création</span>
+                            </label>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-foot">
+                    <button type="button" class="btn btn-secondary" data-modal-close>Annuler</button>
+                    <button type="submit" class="btn btn-primary"><i data-lucide="save"></i>Créer le dépôt</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    {# ---------- Modale : nouvelle promotion ---------- #}
+    <div class="modal-overlay" id="modal-rule-new" hidden>
+        <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalRuleNewTitle">
+            <form method="post" action="{{ path('app_admin_pricerule_new') }}">
+                {{ ui.csrf() }}
+                <div class="modal-head">
+                    <h3 class="modal-title" id="modalRuleNewTitle"><i data-lucide="badge-percent"></i>Nouvelle promotion</h3>
+                    <button type="button" class="icon-btn" data-modal-close aria-label="Fermer"><i data-lucide="x"></i></button>
+                </div>
+                <div class="modal-body">
+                    <div class="form-grid">
+                        <div class="form-group span-full">
+                            <label class="form-label" for="newRuleName">Nom de la promotion <span class="req">*</span></label>
+                            <input type="text" id="newRuleName" name="name" class="form-control" required maxlength="140" placeholder="Ex. Offre de printemps capteurs">
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label" for="newRuleDiscount">Remise (%) <span class="req">*</span></label>
+                            <input type="text" inputmode="decimal" id="newRuleDiscount" name="discountPercent" class="form-control" required placeholder="Ex. 10">
+                            <span class="form-hint">Entre 0 exclu et 100 %.</span>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label" for="newRuleProduct">Article ciblé</label>
+                            <select id="newRuleProduct" name="product_id" class="form-select">
+                                <option value="">— Aucun article précis —</option>
+                                {% for p in products %}
+                                    <option value="{{ p.id }}">{{ p.name }} ({{ p.sku }})</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label" for="newRuleCategory">Ou catégorie entière</label>
+                            <select id="newRuleCategory" name="category" class="form-select">
+                                <option value="">— Aucune catégorie —</option>
+                                {% for c in categories %}
+                                    <option value="{{ c }}">{{ c }}</option>
+                                {% endfor %}
+                            </select>
+                            <span class="form-hint">Ciblez un article ou une catégorie (l’article est prioritaire).</span>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label" for="newRuleStart">Début</label>
+                            <input type="date" id="newRuleStart" name="startDate" class="form-control">
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label" for="newRuleEnd">Fin</label>
+                            <input type="date" id="newRuleEnd" name="endDate" class="form-control">
+                        </div>
+                        <div class="form-group span-full">
+                            <label class="switch">
+                                <input type="checkbox" name="active" value="1" checked>
+                                <span>Promotion active</span>
+                            </label>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-foot">
+                    <button type="button" class="btn btn-secondary" data-modal-close>Annuler</button>
+                    <button type="submit" class="btn btn-primary"><i data-lucide="save"></i>Créer la promotion</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    {# ---------- Modales : modification des promotions ---------- #}
+    {% for rule in rules %}
+        <div class="modal-overlay" id="modal-rule-{{ rule.id }}" hidden>
+            <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalRuleTitle{{ rule.id }}">
+                <form method="post" action="{{ path('app_admin_pricerule_edit', {id: rule.id}) }}">
+                    {{ ui.csrf() }}
+                    <div class="modal-head">
+                        <h3 class="modal-title" id="modalRuleTitle{{ rule.id }}"><i data-lucide="badge-percent"></i>Modifier la promotion</h3>
+                        <button type="button" class="icon-btn" data-modal-close aria-label="Fermer"><i data-lucide="x"></i></button>
+                    </div>
+                    <div class="modal-body">
+                        <div class="form-grid">
+                            <div class="form-group span-full">
+                                <label class="form-label" for="rule{{ rule.id }}Name">Nom de la promotion <span class="req">*</span></label>
+                                <input type="text" id="rule{{ rule.id }}Name" name="name" value="{{ rule.name }}" class="form-control" required maxlength="140">
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label" for="rule{{ rule.id }}Discount">Remise (%) <span class="req">*</span></label>
+                                <input type="text" inputmode="decimal" id="rule{{ rule.id }}Discount" name="discountPercent" value="{{ rule.discountPercent|number_format(2, '.', '') }}" class="form-control" required>
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label" for="rule{{ rule.id }}Product">Article ciblé</label>
+                                <select id="rule{{ rule.id }}Product" name="product_id" class="form-select">
+                                    <option value="">— Aucun article précis —</option>
+                                    {% for p in products %}
+                                        <option value="{{ p.id }}"{{ rule.product and rule.product.id == p.id ? ' selected' }}>{{ p.name }} ({{ p.sku }})</option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label" for="rule{{ rule.id }}Category">Ou catégorie entière</label>
+                                <select id="rule{{ rule.id }}Category" name="category" class="form-select">
+                                    <option value="">— Aucune catégorie —</option>
+                                    {% for c in categories %}
+                                        <option value="{{ c }}"{{ rule.category == c ? ' selected' }}>{{ c }}</option>
+                                    {% endfor %}
+                                    {% if rule.category and rule.category not in categories %}
+                                        <option value="{{ rule.category }}" selected>{{ rule.category }}</option>
+                                    {% endif %}
+                                </select>
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label" for="rule{{ rule.id }}Start">Début</label>
+                                <input type="date" id="rule{{ rule.id }}Start" name="startDate" value="{{ rule.startDate ? rule.startDate|date('Y-m-d') : '' }}" class="form-control">
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label" for="rule{{ rule.id }}End">Fin</label>
+                                <input type="date" id="rule{{ rule.id }}End" name="endDate" value="{{ rule.endDate ? rule.endDate|date('Y-m-d') : '' }}" class="form-control">
+                            </div>
+                            <div class="form-group span-full">
+                                <label class="switch">
+                                    <input type="checkbox" name="active" value="1"{{ rule.active ? ' checked' }}>
+                                    <span>Promotion active</span>
+                                </label>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="modal-foot">
+                        <button type="button" class="btn btn-secondary" data-modal-close>Annuler</button>
+                        <button type="submit" class="btn btn-primary"><i data-lucide="save"></i>Enregistrer</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    {% endfor %}
+{% endblock %}

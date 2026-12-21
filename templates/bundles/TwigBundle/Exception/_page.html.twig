@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{{ code }} · {{ title }} · ONE FACT</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="/css/app.css">
+</head>
+<body>
+<main class="error-page">
+    <div class="error-card">
+        <span class="error-icon"><i data-lucide="{{ icon }}"></i></span>
+        <div class="error-code">{{ code }}</div>
+        <h1>{{ title }}</h1>
+        <p>{{ message }}</p>
+        <div class="error-actions">
+            <a href="{{ path('app_dashboard') }}" class="btn btn-primary"><i data-lucide="layout-dashboard"></i>Retour au tableau de bord</a>
+            <button type="button" class="btn btn-secondary" onclick="history.back()"><i data-lucide="arrow-left"></i>Page précédente</button>
+        </div>
+    </div>
+</main>
+<script src="/vendor/lucide.min.js"></script>
+<script>if (window.lucide) window.lucide.createIcons();</script>
+</body>
+</html>

@@ -1,0 +1,89 @@
+{% extends 'base.html.twig' %}
+{% import '_macros.html.twig' as ui %}
+
+{% block title %}Activités & tâches{% endblock %}
+{% block page_title %}Activités & tâches{% endblock %}
+{% block page_subtitle %}Appels, rendez-vous, e-mails et tâches : planifiez et suivez toutes vos relances commerciales au même endroit.{% endblock %}
+
+{% block page_actions %}
+    {% if can('crm.manage') %}
+        <a href="{{ path('app_activity_new') }}" class="btn btn-primary"><i data-lucide="calendar-plus"></i>Nouvelle activité</a>
+    {% endif %}
+{% endblock %}
+
+{% block content %}
+    <div class="tabs-bar">
+        {% set tabs = {open: {label: 'À faire', icon: 'circle-dot'}, overdue: {label: 'En retard', icon: 'alarm-clock'}, done: {label: 'Terminées', icon: 'check-circle-2'}, all: {label: 'Toutes', icon: 'list'}} %}
+        {% for key, def in tabs %}
+            <a href="{{ path('app_activities', {view: key, q: q ?: null}) }}" class="tab{{ view == key ? ' active' }}">
+                <i data-lucide="{{ def.icon }}"></i>{{ def.label }}
+                <span class="tab-count{{ key == 'overdue' and counts.overdue > 0 ? ' tone-danger' : (key == 'done' and counts.done > 0 ? ' tone-success' : '') }}">{{ counts[key] }}</span>
+            </a>
+        {% endfor %}
+    </div>
+
+    <div class="card filter-card">
+        <form method="get" action="{{ path('app_activities') }}" class="filter-form">
+            <input type="hidden" name="view" value="{{ view }}">
+            <div class="filter-field grow">
+                <label for="activitySearch">Rechercher</label>
+                <div class="input-icon">
+                    <i data-lucide="search"></i>
+                    <input type="search" id="activitySearch" name="q" value="{{ q }}" class="form-control" placeholder="Objet ou notes d’une activité…">
+                </div>
+            </div>
+            <div class="filter-actions">
+                <button type="submit" class="btn btn-primary btn-sm"><i data-lucide="filter"></i>Rechercher</button>
+                {% if q %}<a href="{{ path('app_activities', {view: view}) }}" class="btn btn-ghost btn-sm"><i data-lucide="x"></i>Réinitialiser</a>{% endif %}
+            </div>
+        </form>
+    </div>
+
+    <div class="card">
+        <div class="card-head">
+            <div>
+                <h3 class="card-title"><i data-lucide="calendar-check"></i>{{ total }} activité{{ total > 1 ? 's' : '' }}</h3>
+                <p class="card-subtitle">{{ tabs[view].label }}{% if q %} · recherche « {{ q }} »{% endif %}</p>
+            </div>
+        </div>
+        {% if activities is empty %}
+            {{ ui.empty('calendar-check', 'Aucune activité', q ? 'Aucun résultat pour cette recherche.' : (view == 'overdue' ? 'Aucune activité en retard : vous êtes à jour !' : 'Planifiez un appel, un rendez-vous ou une tâche pour ne rien oublier.'), can('crm.manage') and not q ? path('app_activity_new') : null, can('crm.manage') and not q ? 'Planifier une activité' : null, 'calendar-plus') }}
+        {% else %}
+            <div>
+                {% for a in activities %}
+                    <div class="activity-row{{ a.done ? ' is-done' }}">
+                        {% if can('crm.manage') %}
+                            <form method="post" action="{{ path('app_activity_toggle', {id: a.id}) }}">
+                                {{ ui.csrf() }}
+                                <button type="submit" class="activity-check{{ a.done ? ' is-done' }}" aria-label="{{ a.done ? 'Rouvrir l’activité' : 'Marquer comme terminée' }}" title="{{ a.done ? 'Rouvrir' : 'Marquer comme terminée' }}"><i data-lucide="check"></i></button>
+                            </form>
+                        {% else %}
+                            <span class="activity-check{{ a.done ? ' is-done' }}"><i data-lucide="check"></i></span>
+                        {% endif %}
+                        <span class="activity-icon{{ a.isOverdue() ? ' tone-danger' : (a.done ? ' tone-success' : '') }}"><i data-lucide="{{ a.getTypeIcon() }}"></i></span>
+                        <div class="activity-body">
+                            <span class="activity-subject">{{ a.subject }}</span>
+                            <div class="activity-meta">
+                                <span class="badge badge-neutral">{{ a.getTypeLabel() }}</span>
+                                {% if a.dueAt %}
+                                    <span class="{{ a.isOverdue() ? 'text-danger font-semibold' : '' }}"><i data-lucide="clock" style="width:12px;height:12px;vertical-align:-2px"></i> {{ datetime_fr(a.dueAt) }}</span>
+                                {% else %}
+                                    <span>Sans échéance</span>
+                                {% endif %}
+                                {% if a.done and a.completedAt %}<span>· terminée le {{ datetime_fr(a.completedAt) }}</span>{% elseif a.isOverdue() %}<span class="badge badge-danger">En retard</span>{% endif %}
+                                {% if a.thirdParty %}<span>· <a href="{{ path('app_thirdparty_show', {id: a.thirdParty.id}) }}" class="text-primary">{{ a.thirdParty.name }}</a></span>{% endif %}
+                                {% if a.opportunity %}<span>· <a href="{{ path('app_opportunity_show', {id: a.opportunity.id}) }}" class="text-primary">{{ a.opportunity.title }}</a></span>{% endif %}
+                                {% if a.owner %}<span>· {{ a.owner.name }}</span>{% endif %}
+                            </div>
+                            {% if a.notes %}<div class="activity-notes">{{ a.notes }}</div>{% endif %}
+                        </div>
+                        {% if can('crm.manage') %}
+                            <a href="{{ path('app_activity_edit', {id: a.id}) }}" class="icon-btn" title="Modifier" aria-label="Modifier {{ a.subject }}"><i data-lucide="pencil"></i></a>
+                        {% endif %}
+                    </div>
+                {% endfor %}
+            </div>
+            {{ ui.pagination(page, pages, total, app.request.query.all) }}
+        {% endif %}
+    </div>
+{% endblock %}

@@ -1,0 +1,28 @@
+{% set code = status_code|default(500) %}
+{% set titles = {
+    400: 'Requête invalide',
+    401: 'Authentification requise',
+    403: 'Accès refusé',
+    404: 'Page introuvable',
+    405: 'Méthode non autorisée',
+    419: 'Session expirée',
+    429: 'Trop de requêtes',
+    500: 'Erreur interne du serveur',
+    503: 'Service indisponible'
+} %}
+{% set messages = {
+    400: 'La requête envoyée est incomplète ou invalide. Revenez en arrière et réessayez.',
+    401: 'Vous devez être connecté pour accéder à cette page.',
+    403: 'Vous n’avez pas les permissions nécessaires pour consulter cette ressource. Contactez votre administrateur si vous pensez qu’il s’agit d’une erreur.',
+    404: 'La page ou la ressource demandée n’existe pas, a été déplacée ou a été supprimée.',
+    405: 'Cette action n’est pas autorisée sur cette adresse.',
+    419: 'Votre session a expiré. Rechargez la page et reconnectez-vous.',
+    429: 'Trop de tentatives en peu de temps. Patientez quelques instants avant de réessayer.',
+    500: 'Une erreur inattendue est survenue. L’incident a été enregistré, réessayez dans quelques instants.',
+    503: 'Le service est momentanément indisponible. Merci de réessayer ultérieurement.'
+} %}
+{% set icons = { 400: 'alert-triangle', 401: 'lock', 403: 'shield-alert', 404: 'search-x', 405: 'ban', 419: 'timer', 429: 'hourglass', 500: 'server-crash', 503: 'wrench' } %}
+{% set title = titles[code]|default('Une erreur est survenue') %}
+{% set message = messages[code]|default('Une erreur inattendue est survenue. Réessayez ou contactez votre administrateur.') %}
+{% set icon = icons[code]|default('alert-triangle') %}
+{% include 'bundles/TwigBundle/Exception/_page.html.twig' with {code: code, title: title, message: message, icon: icon} only %}

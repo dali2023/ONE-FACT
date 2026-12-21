@@ -1,0 +1,126 @@
+{% extends 'base.html.twig' %}
+{% import '_macros.html.twig' as ui %}
+
+{% block title %}Ajustement d’inventaire{% endblock %}
+{% block page_title %}Ajustement d’inventaire{% endblock %}
+{% block page_subtitle %}Corrigez l’écart entre le stock physique et le stock compté : un mouvement d’ajustement est créé et justifié.{% endblock %}
+
+{% block breadcrumb %}
+    <ol class="breadcrumb">
+        <li><a href="{{ path('app_stock_levels') }}">État des stocks</a></li>
+        <li class="current">Ajustement d’inventaire</li>
+    </ol>
+{% endblock %}
+
+{% block page_actions %}
+    <a href="{{ path('app_stock_levels') }}" class="btn btn-secondary"><i data-lucide="arrow-left"></i>Retour aux stocks</a>
+{% endblock %}
+
+{% block content %}
+    <div class="grid grid-2-1">
+        <div class="stack">
+            <form method="post" action="{{ path('app_stock_adjust') }}" class="card" data-adjust-form novalidate>
+                {{ ui.csrf() }}
+                <div class="card-head">
+                    <div>
+                        <h3 class="card-title"><i data-lucide="clipboard-check"></i>Comptage physique</h3>
+                        <p class="card-subtitle">Indiquez la quantité réellement comptée : l’écart sera enregistré comme ajustement d’inventaire.</p>
+                    </div>
+                </div>
+                <div class="card-body">
+                    {% if errors._global is defined %}
+                        <div class="alert alert-danger"><i data-lucide="alert-circle"></i><div>{{ errors._global }}</div></div>
+                    {% endif %}
+                    <div class="form-grid">
+                        <div class="form-group">
+                            <label class="form-label" for="productId">Article <span class="req">*</span></label>
+                            <select id="productId" name="product_id" class="form-select{{ errors.product_id is defined ? ' is-invalid' }}" required>
+                                <option value="">Sélectionnez un article…</option>
+                                {% for p in products %}
+                                    <option value="{{ p.id }}" data-sku="{{ p.sku }}"{{ form.product_id == p.id ? ' selected' }}>{{ p.name }} ({{ p.sku }}) — {{ p.unit }}</option>
+                                {% endfor %}
+                            </select>
+                            {{ ui.error('product_id', errors) }}
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label" for="warehouseId">Dépôt <span class="req">*</span></label>
+                            <select id="warehouseId" name="warehouse_id" class="form-select{{ errors.warehouse_id is defined ? ' is-invalid' }}" required>
+                                <option value="">Sélectionnez un dépôt…</option>
+                                {% for w in warehouses %}
+                                    <option value="{{ w.id }}"{{ form.warehouse_id == w.id ? ' selected' }}>{{ w.name }} ({{ w.code }})</option>
+                                {% endfor %}
+                            </select>
+                            {{ ui.error('warehouse_id', errors) }}
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label" for="countedQuantity">Quantité comptée <span class="req">*</span></label>
+                            <input type="text" inputmode="decimal" id="countedQuantity" name="counted_quantity" value="{{ form.counted_quantity }}" class="form-control{{ errors.counted_quantity is defined ? ' is-invalid' }}" required placeholder="Ex. 12" autocomplete="off">
+                            <span class="form-hint">Stock physique réel constaté après comptage (peut être 0).</span>
+                            {{ ui.error('counted_quantity', errors) }}
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label" for="reason">Motif de l’ajustement <span class="req">*</span></label>
+                            <input type="text" id="reason" name="reason" value="{{ form.reason }}" class="form-control{{ errors.reason is defined ? ' is-invalid' }}" required maxlength="255" placeholder="Inventaire annuel, casse, écart de comptage, péremption…">
+                            {{ ui.error('reason', errors) }}
+                        </div>
+                    </div>
+
+                    <div class="mt-2" id="adjustStockHint">
+                        {% if current is not null and selectedProduct and selectedWarehouse %}
+                            <div class="note-box">
+                                Stock actuel de <strong>{{ selectedProduct.name }}</strong> dans <strong>{{ selectedWarehouse.name }}</strong> :
+                                physique {{ qty(current.physical) }} {{ selectedProduct.unit }}, réservé {{ qty(current.reserved) }}, disponible {{ qty(current.available) }}.
+                                Un ajustement à la baisse sous le quantité réservée peut rendre le disponible négatif : vérifiez les réservations en cours.
+                            </div>
+                        {% else %}
+                            <div class="note-box">Sélectionnez un article et un dépôt pour afficher le stock actuel.</div>
+                        {% endif %}
+                    </div>
+                </div>
+                <div class="card-body" style="border-top:1px solid var(--border)">
+                    <div class="d-flex align-center justify-between gap-1 flex-wrap">
+                        <a href="{{ path('app_stock_levels') }}" class="btn btn-secondary">Annuler</a>
+                        <button type="submit" class="btn btn-primary"><i data-lucide="save"></i>Enregistrer l’ajustement</button>
+                    </div>
+                </div>
+            </form>
+        </div>
+
+        <div class="stack">
+            {% if selectedProduct and selectedWarehouse and current is not null %}
+                <div class="card side-card">
+                    <div class="card-head">
+                        <h3 class="card-title"><i data-lucide="warehouse"></i>{{ selectedWarehouse.name }}</h3>
+                        <span class="code-tag">{{ selectedWarehouse.code }}</span>
+                    </div>
+                    <div class="card-body">
+                        <div class="cell-main mb-2">
+                            <span class="product-thumb" style="width:38px;height:38px;border-radius:10px"><i data-lucide="package"></i></span>
+                            <span>
+                                <span class="cell-title">{{ selectedProduct.name }}</span>
+                                <span class="cell-sub"><span class="code-tag">{{ selectedProduct.sku }}</span> · seuil min. {{ qty(selectedProduct.minStock) }} {{ selectedProduct.unit }}</span>
+                            </span>
+                        </div>
+                        <div class="stock-current">
+                            <div class="sc"><span>Physique</span><strong>{{ qty(current.physical) }}</strong></div>
+                            <div class="sc"><span>Réservé</span><strong>{{ qty(current.reserved) }}</strong></div>
+                            <div class="sc"><span>Disponible</span><strong class="{{ current.available <= 0 ? 'text-danger' : 'text-success' }}">{{ qty(current.available) }}</strong></div>
+                        </div>
+                        <p class="text-sm text-muted mt-2 mb-0">Le stock compté remplacera le stock physique. Si la quantité comptée est égale au stock physique actuel, aucun mouvement n’est créé.</p>
+                    </div>
+                </div>
+            {% endif %}
+
+            <div class="card side-card">
+                <div class="card-head"><h3 class="card-title"><i data-lucide="shield-check"></i>Bon à savoir</h3></div>
+                <div class="card-body">
+                    <ul class="text-sm text-muted" style="padding-left:18px;margin:0;display:grid;gap:7px">
+                        <li>Un ajustement crée un mouvement de type <strong>Ajustement d’inventaire</strong> avec le motif obligatoire.</li>
+                        <li>Le stock réservé n’est pas modifié par l’ajustement : seules les quantités physiques sont corrigées.</li>
+                        <li>Chaque ajustement est tracé dans le journal d’audit avec l’utilisateur et l’écart constaté.</li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+    </div>
+{% endblock %}

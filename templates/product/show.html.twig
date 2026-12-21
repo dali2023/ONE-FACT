@@ -1,0 +1,421 @@
+{% extends 'base.html.twig' %}
+{% import '_macros.html.twig' as ui %}
+
+{% block title %}{{ product.name }}{% endblock %}
+{% block page_title %}{{ product.name }}{% endblock %}
+{% block page_subtitle %}{{ constant('App\\Entity\\Product::TYPES')[product.type] ?? product.type }}{% if product.category %} · {{ product.category }}{% endif %} · {{ product.sku }}{% endblock %}
+
+{% block breadcrumb %}
+    <ol class="breadcrumb">
+        <li><a href="{{ path('app_products') }}">Catalogue</a></li>
+        <li class="current">{{ product.name }}</li>
+    </ol>
+{% endblock %}
+
+{% block page_actions %}
+    {% if can('product.manage') %}
+        <a href="{{ path('app_product_edit', {id: product.id}) }}" class="btn btn-secondary"><i data-lucide="pencil"></i>Modifier</a>
+    {% endif %}
+    {% if product.isStockable() and can('stock.manage') %}
+        <a href="{{ path('app_stock_transfer', {product_id: product.id}) }}" class="btn btn-secondary"><i data-lucide="arrow-left-right"></i>Transférer</a>
+        <a href="{{ path('app_stock_adjust', {product_id: product.id}) }}" class="btn btn-primary"><i data-lucide="clipboard-check"></i>Ajuster le stock</a>
+    {% endif %}
+{% endblock %}
+
+{% block content %}
+    <div class="card mb-3">
+        <div class="profile-head">
+            <span class="product-thumb" style="width:58px;height:58px;border-radius:16px"><i data-lucide="{{ product.isStockable() ? 'package' : 'sparkles' }}"></i></span>
+            <div class="profile-main">
+                <div class="profile-name">
+                    {{ product.name }}
+                    <span class="badge badge-{{ product.isStockable() ? 'primary' : 'violet' }}">{{ constant('App\\Entity\\Product::TYPES')[product.type] ?? product.type }}</span>
+                    {% if product.active %}<span class="badge badge-success">Actif</span>{% else %}<span class="badge badge-muted">Inactif</span>{% endif %}
+                    {% if product.isStockable() and stock.low %}<span class="badge badge-warning"><i data-lucide="alert-triangle"></i>Stock bas</span>{% endif %}
+                    {% if product.isStockable() %}<span class="badge badge-info">{{ product.getValuationLabel() }}</span>
+                    {% if product.usesLots() %}<span class="badge badge-violet">{{ product.getTrackingLabel() }}</span>{% endif %}{% endif %}
+                </div>
+                <div class="profile-meta">
+                    <span class="code-tag">{{ product.sku }}</span>
+                    {% if product.category %}<span>{{ product.category }}</span><span class="sep">·</span>{% endif %}
+                    <span>Unité : {{ product.unit }}</span>
+                    {% if product.barcode %}<span class="sep">·</span><span>EAN {{ product.barcode }}</span>{% endif %}
+                </div>
+                {% if product.description %}<p class="text-sm text-muted mt-2 mb-0">{{ product.description }}</p>{% endif %}
+            </div>
+        </div>
+        <div class="stat-strip">
+            <div class="stat-cell">
+                <div class="stat-label">Prix de vente HT</div>
+                <div class="stat-value">{{ money(product.salePrice) }}</div>
+                <div class="stat-sub"><strong class="text-primary">TTC : {{ money(product.salePriceTtc) }}</strong> · TVA {{ qty(product.taxRate) }} %</div>
+                <div class="stat-sub">{{ money(resolved.price) }} net HT · {{ resolved.source }}</div>
+            </div>
+            <div class="stat-cell">
+                <div class="stat-label">Coût d’achat</div>
+                <div class="stat-value">{{ money(product.purchaseCost) }}</div>
+                <div class="stat-sub">Marge : {{ pct(product.getMargin()) }} · TVA {{ qty(product.taxRate) }} %</div>
+            </div>
+            <div class="stat-cell">
+                <div class="stat-label">Stock disponible</div>
+                <div class="stat-value {{ stock.low ? 'text-danger' : '' }}">{{ product.isStockable() ? qty(stock.available) ~ ' ' ~ product.unit : '—' }}</div>
+                <div class="stat-sub">Physique {{ qty(stock.physical) }} · réservé {{ qty(stock.reserved) }} · seuil {{ qty(product.minStock) }}</div>
+            </div>
+            <div class="stat-cell">
+                <div class="stat-label">Valeur du stock</div>
+                <div class="stat-value">{{ money(stock.value) }}</div>
+                <div class="stat-sub">{{ product.valuationMethod == 'fifo' ? 'Valorisé FIFO' : (product.valuationMethod == 'cump' ? 'Valorisé au CUMP' : 'Au coût d’achat') }}{% if product.valuationMethod != 'standard' and product.getAvgCost() > 0 %} · coût moyen {{ money(product.getAvgCost()) }}{% endif %}</div>
+            </div>
+        </div>
+    </div>
+
+    <div class="doc-layout">
+        <div class="stack">
+            {% if product.isStockable() %}
+                <div class="card">
+                    <div class="card-head">
+                        <div>
+                            <h3 class="card-title"><i data-lucide="warehouse"></i>Stock par dépôt</h3>
+                            <p class="card-subtitle">Les quantités réservées correspondent aux commandes clients confirmées en attente de livraison.</p>
+                        </div>
+                        {% if can('stock.view') %}<a href="{{ path('app_stock_levels', {q: product.sku}) }}" class="btn btn-ghost btn-sm">Vue stocks <i data-lucide="arrow-right"></i></a>{% endif %}
+                    </div>
+                    <div class="table-wrap">
+                        <table class="table">
+                            <thead>
+                                <tr>
+                                    <th>Dépôt</th>
+                                    <th class="num">Physique</th>
+                                    <th class="num">Réservé</th>
+                                    <th class="num">Disponible</th>
+                                    <th class="num">Valeur</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for row in levels %}
+                                    <tr>
+                                        <td>
+                                            <span class="cell-title">{{ row.warehouse.name }}</span>
+                                            <span class="cell-sub"><span class="code-tag">{{ row.warehouse.code }}</span>{{ row.warehouse.city ? ' · ' ~ row.warehouse.city : '' }}{% if not row.warehouse.active %} · inactif{% endif %}</span>
+                                        </td>
+                                        <td class="num">{{ qty(row.physical) }} {{ product.unit }}</td>
+                                        <td class="num">{{ qty(row.reserved) }}</td>
+                                        <td class="num font-semibold {{ row.available <= 0 ? 'text-danger' : (row.available <= product.minStock ? 'text-warning' : 'text-success') }}">{{ qty(row.available) }}</td>
+                                        <td class="num">{{ money(row.physical * product.getValuationCost()) }}</td>
+                                    </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            {% endif %}
+
+            {% if product.isStockable() %}
+                <div class="card">
+                    <div class="card-head">
+                        <div>
+                            <h3 class="card-title"><i data-lucide="palette"></i>Variantes{% if variants is not empty %} <span class="tab-count">{{ variants|length }}</span>{% endif %}</h3>
+                            <p class="card-subtitle">Déclinaisons taille/couleur… avec SKU, attributs et tarifs propres. Les variantes actives sont proposées sur les lignes de documents.</p>
+                        </div>
+                        {% if product.variantAttributes is not empty %}
+                            <div class="tag-list">{% for attr in product.variantAttributes %}<span class="chip"><i data-lucide="tag"></i>{{ attr is iterable ? attr|join(': ') : attr }}</span>{% endfor %}</div>
+                        {% endif %}
+                    </div>
+                    {% if variants is empty %}
+                        <div class="card-body"><div class="note-box">Aucune variante définie pour cet article.{% if canManage %} Utilisez le formulaire ci-dessous pour en ajouter une.{% endif %}</div></div>
+                    {% else %}
+                        <div class="table-wrap">
+                            <table class="table">
+                                <thead>
+                                    <tr>
+                                        <th>SKU variante</th>
+                                        <th>Libellé / attributs</th>
+                                        <th class="num">Prix de vente HT</th>
+                                        <th class="num">Coût d’achat</th>
+                                        <th>Statut</th>
+                                        {% if canManage %}<th class="num">Actions</th>{% endif %}
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {% for v in variants %}
+                                        <tr>
+                                            <td><span class="code-tag">{{ v.sku }}</span></td>
+                                            <td>
+                                                <span class="cell-title">{{ v.getLabel() }}</span>
+                                                {% if v.getAttributesLabel() %}<span class="cell-sub">{{ v.getAttributesLabel() }}</span>{% endif %}
+                                                {% if v.barcode %}<span class="cell-sub">EAN {{ v.barcode }}</span>{% endif %}
+                                            </td>
+                                            <td class="num">{% if v.salePrice is not null %}{{ money(v.salePrice) }}{% else %}<span class="text-muted">Catalogue</span>{% endif %}</td>
+                                            <td class="num">{% if v.purchaseCost is not null %}{{ money(v.purchaseCost) }}{% else %}<span class="text-muted">Catalogue</span>{% endif %}</td>
+                                            <td><span class="badge {{ v.active ? 'badge-success' : 'badge-muted' }}">{{ v.active ? 'Active' : 'Inactive' }}</span></td>
+                                            {% if canManage %}
+                                                <td class="num">
+                                                    <div class="d-inline-flex gap-1 align-center">
+                                                        <button type="button" class="icon-btn" data-modal-open="modal-variant-{{ v.id }}" title="Modifier la variante" aria-label="Modifier {{ v.sku }}"><i data-lucide="pencil"></i></button>
+                                                        <form method="post" action="{{ path('app_product_variant_delete', {id: product.id, variant: v.id}) }}" data-confirm="Supprimer la variante {{ v.sku }} ?">
+                                                            {{ ui.csrf() }}
+                                                            <button type="submit" class="icon-btn text-danger" title="Supprimer la variante" aria-label="Supprimer {{ v.sku }}"><i data-lucide="trash-2"></i></button>
+                                                        </form>
+                                                    </div>
+                                                </td>
+                                            {% endif %}
+                                        </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                    {% endif %}
+                </div>
+            {% endif %}
+
+            {% if product.usesLots() and lots is not empty %}
+                <div class="card">
+                    <div class="card-head">
+                        <div>
+                            <h3 class="card-title"><i data-lucide="layers"></i>Lots en stock <span class="tab-count">{{ lots|length }}</span></h3>
+                            <p class="card-subtitle">Lots ou séries disponibles, triés par date de péremption (FEFO). La sortie FIFO consomme les lots les plus anciens / proches de la péremption.</p>
+                        </div>
+                        {% if can('stock.manage') %}<a href="{{ path('app_stock_receive', {product_id: product.id}) }}" class="btn btn-ghost btn-sm"><i data-lucide="package-plus"></i>Entrée de lot</a>{% endif %}
+                    </div>
+                    <div class="table-wrap">
+                        <table class="table">
+                            <thead>
+                                <tr>
+                                    <th>Lot / série</th>
+                                    <th>Dépôt</th>
+                                    <th>Variante</th>
+                                    <th>Péremption</th>
+                                    <th class="num">Restant</th>
+                                    <th class="num">Initial</th>
+                                    <th class="num">Coût unitaire</th>
+                                    <th>État</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for lot in lots %}
+                                    <tr>
+                                        <td><span class="code-tag">{{ lot.lotNumber }}</span></td>
+                                        <td>{{ lot.warehouse ? lot.warehouse.name : '—' }}</td>
+                                        <td>{{ lot.variant ? lot.variant.getLabel() : '—' }}</td>
+                                        <td>
+                                            {% if lot.expiryDate %}
+                                                {{ date_fr(lot.expiryDate) }}
+                                                {% set days = lot.getDaysToExpiry() %}
+                                                {% if days < 0 %}<span class="badge badge-danger">Périmé</span>
+                                                {% elseif days <= 30 %}<span class="badge badge-warning">J-{{ days }}</span>{% endif %}
+                                            {% else %}—{% endif %}
+                                        </td>
+                                        <td class="num tabular">{{ qty(lot.getQuantityFloat()) }}</td>
+                                        <td class="num tabular">{{ qty(lot.initialQuantity) }}</td>
+                                        <td class="num tabular">{{ money(lot.unitCost) }}</td>
+                                        <td><span class="badge {{ lot.isExpired() ? 'badge-danger' : (lot.isExpiringSoon(30) ? 'badge-warning' : 'badge-success') }}">{{ lot.getStatusLabel() }}</span></td>
+                                    </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            {% endif %}
+
+            {% if movements is not empty %}
+                <div class="card">
+                    <div class="card-head">
+                        <h3 class="card-title"><i data-lucide="history"></i>Derniers mouvements de stock</h3>
+                        <a href="{{ path('app_stock_movements', {q: product.sku}) }}" class="btn btn-ghost btn-sm">Tous les mouvements</a>
+                    </div>
+                    <div class="table-wrap">
+                        <table class="table">
+                            <thead>
+                                <tr>
+                                    <th>Date</th>
+                                    <th>Type</th>
+                                    <th>Dépôt</th>
+                                    <th>Référence</th>
+                                    <th>Utilisateur</th>
+                                    <th class="num">Quantité</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for m in movements %}
+                                    <tr>
+                                        <td class="nowrap">{{ datetime_fr(m.createdAt) }}</td>
+                                        <td><span class="badge badge-{{ m.quantity >= 0 ? 'success' : 'warning' }}">{{ m.getTypeLabel() }}</span></td>
+                                        <td>{{ m.warehouse ? m.warehouse.name : '—' }}</td>
+                                        <td>
+                                            {% if m.reference %}<span class="mono text-sm">{{ m.reference }}</span>{% endif %}
+                                            {% if m.reason %}<span class="cell-sub">{{ m.reason }}</span>{% endif %}
+                                        </td>
+                                        <td>{{ m.createdBy ? m.createdBy.name : '—' }}</td>
+                                        <td class="num font-semibold {{ m.quantity >= 0 ? 'text-success' : 'text-danger' }}">{{ m.quantity >= 0 ? '+' : '' }}{{ qty(m.quantity) }}</td>
+                                    </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            {% endif %}
+        </div>
+
+        <div class="stack">
+            <div class="card">
+                <div class="card-head"><h3 class="card-title"><i data-lucide="tag"></i>Tarification résolue</h3></div>
+                <div class="card-body">
+                    <div class="settlement-box">
+                        <div class="row"><span>Prix catalogue HT</span><span>{{ money(resolved.listPrice) }}</span></div>
+                        <div class="row"><span>Remise appliquée</span><span>{{ resolved.discountPercent > 0 ? '−' ~ pct(resolved.discountPercent) : '—' }}</span></div>
+                        <div class="row balance"><span>Prix net HT</span><strong>{{ money(resolved.price) }}</strong></div>
+                        <div class="row balance"><span>Prix net TTC</span><strong class="text-primary">{{ money(product.getPriceTtc(resolved.price)) }}</strong></div>
+                        <div class="row"><span>Source</span><span class="text-sm">{{ resolved.source }}</span></div>
+                    </div>
+                    <div class="note-box mt-2">Le prix net final dépend aussi de la remise contractuelle du client, comparée à la meilleure promotion en cours.</div>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="card-head"><h3 class="card-title"><i data-lucide="percent"></i>Promotions applicables</h3></div>
+                {% if rules is empty %}
+                    <div class="empty-mini">Aucune promotion active pour cet article ou sa catégorie.</div>
+                {% else %}
+                    <div class="card-body">
+                        <div class="alloc-box">
+                            {% for rule in rules %}
+                                <div class="alloc-item">
+                                    <div class="alloc-main">
+                                        <a href="#" class="pe-none">{{ rule.name }}</a>
+                                        <small>{{ rule.product ? 'Article ciblé' : 'Catégorie ' ~ rule.category }} · {{ rule.isCurrentlyActive() ? 'En cours' : 'Hors période' }}</small>
+                                    </div>
+                                    <span class="alloc-amount text-success">−{{ pct(rule.discountPercent, 0) }}</span>
+                                </div>
+                            {% endfor %}
+                        </div>
+                    </div>
+                {% endif %}
+            </div>
+
+            <div class="card">
+                <div class="card-head"><h3 class="card-title"><i data-lucide="info"></i>Informations</h3></div>
+                <div class="card-body">
+                    <dl class="detail-list">
+                        <div class="row"><dt>Référence</dt><dd>{{ product.sku }}</dd></div>
+                        <div class="row"><dt>Type</dt><dd>{{ constant('App\\Entity\\Product::TYPES')[product.type] ?? product.type }}</dd></div>
+                        <div class="row"><dt>Unité</dt><dd>{{ product.unit }}</dd></div>
+                        <div class="row"><dt>TVA</dt><dd>{{ qty(product.taxRate) }} %</dd></div>
+                        <div class="row"><dt>Seuil minimum</dt><dd>{{ qty(product.minStock) }} {{ product.unit }}</dd></div>
+                        <div class="row"><dt>Valorisation</dt><dd>{{ product.getValuationLabel() }}</dd></div>
+                        {% if stock.physical|default(0) > 0 or product.getAvgCost() > 0 %}
+                            <div class="row"><dt>Coût moyen (CUMP)</dt><dd>{{ money(product.getAvgCost()) }}</dd></div>
+                        {% endif %}
+                        <div class="row"><dt>Suivi des lots</dt><dd>{{ product.getTrackingLabel() }}</dd></div>
+                        <div class="row"><dt>Variantes</dt><dd>{{ product.hasVariants ? variants|length ~ ' déclinaison(s)' : 'Non' }}</dd></div>
+                        <div class="row"><dt>Fournisseur</dt><dd>{% if supplier %}<a href="{{ path('app_thirdparty_show', {id: supplier.id}) }}" class="text-primary">{{ supplier.name }}</a>{% else %}—{% endif %}</dd></div>
+                        <div class="row"><dt>Créé le</dt><dd>{{ date_fr(product.createdAt) }}</dd></div>
+                        <div class="row"><dt>Statut</dt><dd>{{ product.active ? 'Actif' : 'Inactif' }}</dd></div>
+                    </dl>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    {% if canManage and product.isStockable() %}
+        <div class="card" style="margin-top:18px">
+            <div class="card-head">
+                <div>
+                    <h3 class="card-title"><i data-lucide="plus-circle"></i>Ajouter une variante</h3>
+                    <p class="card-subtitle">Attributs au format <code>Clé=Valeur</code> séparés par des virgules (ex. <code>Taille=L, Couleur=Rouge</code>).</p>
+                </div>
+            </div>
+            <form method="post" action="{{ path('app_product_variant_new', {id: product.id}) }}">
+                {{ ui.csrf() }}
+                <div class="card-body">
+                    <div class="form-grid form-grid-3">
+                        <div class="form-group">
+                            <label class="form-label" for="newVarSku">SKU variante <span class="req">*</span></label>
+                            <input type="text" id="newVarSku" name="sku" class="form-control" required maxlength="60" placeholder="{{ product.sku }}-L-ROUGE">
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label" for="newVarName">Libellé</label>
+                            <input type="text" id="newVarName" name="name" class="form-control" maxlength="180" placeholder="Optionnel">
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label" for="newVarAttrs">Attributs</label>
+                            <input type="text" id="newVarAttrs" name="attributes" class="form-control" maxlength="255" placeholder="Taille=L, Couleur=Rouge">
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label" for="newVarSale">Prix de vente HT</label>
+                            <input type="text" inputmode="decimal" id="newVarSale" name="sale_price" class="form-control" placeholder="Prix catalogue si vide">
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label" for="newVarCost">Coût d’achat HT</label>
+                            <input type="text" inputmode="decimal" id="newVarCost" name="purchase_cost" class="form-control" placeholder="Coût catalogue si vide">
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label" for="newVarBarcode">Code-barres</label>
+                            <input type="text" id="newVarBarcode" name="barcode" class="form-control" maxlength="80">
+                        </div>
+                        <div class="form-group span-full">
+                            <label class="switch">
+                                <input type="checkbox" name="active" value="1" checked>
+                                <span>Variante active (proposée sur les documents)</span>
+                            </label>
+                        </div>
+                    </div>
+                </div>
+                <div class="card-foot d-flex justify-end gap-1">
+                    <button type="submit" class="btn btn-primary"><i data-lucide="save"></i>Ajouter la variante</button>
+                </div>
+            </form>
+        </div>
+
+        {% for v in variants %}
+            <div class="modal-overlay" id="modal-variant-{{ v.id }}" hidden>
+                <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalVariantTitle{{ v.id }}">
+                    <form method="post" action="{{ path('app_product_variant_edit', {id: product.id, variant: v.id}) }}">
+                        {{ ui.csrf() }}
+                        <div class="modal-head">
+                            <h3 class="modal-title" id="modalVariantTitle{{ v.id }}"><i data-lucide="palette"></i>Modifier la variante {{ v.sku }}</h3>
+                            <button type="button" class="icon-btn" data-modal-close aria-label="Fermer"><i data-lucide="x"></i></button>
+                        </div>
+                        <div class="modal-body">
+                            <div class="form-grid">
+                                <div class="form-group">
+                                    <label class="form-label" for="var{{ v.id }}Sku">SKU variante <span class="req">*</span></label>
+                                    <input type="text" id="var{{ v.id }}Sku" name="sku" value="{{ v.sku }}" class="form-control" required maxlength="60">
+                                </div>
+                                <div class="form-group">
+                                    <label class="form-label" for="var{{ v.id }}Name">Libellé</label>
+                                    <input type="text" id="var{{ v.id }}Name" name="name" value="{{ v.name ?? '' }}" class="form-control" maxlength="180">
+                                </div>
+                                <div class="form-group span-full">
+                                    <label class="form-label" for="var{{ v.id }}Attrs">Attributs</label>
+                                    <input type="text" id="var{{ v.id }}Attrs" name="attributes" value="{% for k, val in v.attributes ?? [] %}{{ loop.first ? '' : ', ' }}{{ k }}={{ val }}{% endfor %}" class="form-control" maxlength="255">
+                                </div>
+                                <div class="form-group">
+                                    <label class="form-label" for="var{{ v.id }}Sale">Prix de vente HT</label>
+                                    <input type="text" inputmode="decimal" id="var{{ v.id }}Sale" name="sale_price" value="{{ v.salePrice ?? '' }}" class="form-control" placeholder="Prix catalogue si vide">
+                                </div>
+                                <div class="form-group">
+                                    <label class="form-label" for="var{{ v.id }}Cost">Coût d’achat HT</label>
+                                    <input type="text" inputmode="decimal" id="var{{ v.id }}Cost" name="purchase_cost" value="{{ v.purchaseCost ?? '' }}" class="form-control" placeholder="Coût catalogue si vide">
+                                </div>
+                                <div class="form-group">
+                                    <label class="form-label" for="var{{ v.id }}Barcode">Code-barres</label>
+                                    <input type="text" id="var{{ v.id }}Barcode" name="barcode" value="{{ v.barcode ?? '' }}" class="form-control" maxlength="80">
+                                </div>
+                                <div class="form-group">
+                                    <label class="switch" style="margin-top:26px">
+                                        <input type="checkbox" name="active" value="1"{{ v.active ? ' checked' }}>
+                                        <span>Variante active</span>
+                                    </label>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="modal-foot">
+                            <button type="button" class="btn btn-secondary" data-modal-close>Annuler</button>
+                            <button type="submit" class="btn btn-primary"><i data-lucide="save"></i>Enregistrer</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        {% endfor %}
+    {% endif %}
+{% endblock %}

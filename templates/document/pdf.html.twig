@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <title>{{ doc.getTypeLabel() }} {{ doc.number }}</title>
+    {% set lineCount = doc.lines|length %}
+    {% set budget = fillBudget|default(0) %}
+    {% set roomy = lineCount <= 6 %}
+    {% set rowExtra = budget > 0 and lineCount > 0 and lineCount <= 12 ? min(120, budget / lineCount) : 0 %}
+    {% set padY = budget > 0 ? 2.6 + rowExtra / 2 : null %}
+    {% set fillerHeight = budget > 0 ? budget - (rowExtra * lineCount) : 0 %}
+    {% set padStyle = padY is not null ? ' style="padding-top:' ~ padY|round(2) ~ 'px;padding-bottom:' ~ padY|round(2) ~ 'px"' : '' %}
+    {% set logoData = logo_data_uri(company) %}
+    <style>
+        @page { margin: 16px 24px 42px 24px; }
+        * { box-sizing: border-box; }
+        body { font-family: 'DejaVu Sans', sans-serif; font-size: 8.4px; color: #1e293b; line-height: 1.3; margin: 0; }
+        .muted { color: #64748b; }
+        .bold { font-weight: bold; }
+        .nowrap { white-space: nowrap; }
+        table { border-collapse: collapse; width: 100%; }
+        td, th { padding: 0; }
+
+        /* ---------- En-tête : logo + informations de base agrandies ---------- */
+        .header-table td { vertical-align: top; }
+        .brand { width: 100%; }
+        .brand td { vertical-align: middle; }
+        .brand-logo-cell { width: 1%; padding-right: 12px !important; }
+        .brand-logo { max-height: 52px; max-width: 190px; }
+        .brand-name { font-size: 23px; font-weight: bold; color: #0f172a; letter-spacing: .2px; line-height: 1.05; }
+        .brand-sub { font-size: 9.6px; color: #475569; margin-top: 3px; line-height: 1.35; }
+        .brand-contact { font-size: 9.3px; color: #64748b; margin-top: 3px; line-height: 1.35; }
+        .doc-title { font-size: 25px; font-weight: bold; color: #3b5bfd; text-align: right; text-transform: uppercase; letter-spacing: 1px; line-height: 1.05; }
+        .doc-number { font-size: 13.5px; font-weight: bold; color: #0f172a; text-align: right; margin-top: 3px; line-height: 1.15; }
+        .doc-meta { font-size: 9.5px; color: #64748b; text-align: right; margin-top: 1px; line-height: 1.35; }
+        .status { display: inline-block; padding: 2px 9px; border-radius: 10px; font-size: 8.2px; font-weight: bold; background: #eef2ff; color: #3b5bfd; margin-top: 4px; }
+        .rule { height: 3px; background: #3b5bfd; margin: 8px 0 9px 0; }
+
+        /* ---------- Parties : client et détails du document ---------- */
+        .parties { width: 100%; border-collapse: separate; border-spacing: 0; margin-bottom: 8px; }
+        .parties td.party { width: 49%; vertical-align: top; border: 1px solid #dbe3ef; border-radius: 6px; padding: 8px 10px; background: #f8fafc; }
+        .parties td.party-gap { width: 2%; }
+        .party-label { font-size: 7.8px; font-weight: bold; text-transform: uppercase; letter-spacing: .8px; color: #3b5bfd; margin-bottom: 3px; }
+        .party-name { font-size: 13.5px; font-weight: bold; color: #0f172a; margin-bottom: 2px; line-height: 1.2; }
+        .party-line { font-size: 9.6px; color: #334155; line-height: 1.38; }
+        .party-line .muted { color: #64748b; }
+
+        /* ---------- Lignes : tableau agrandi pour occuper toute la page ---------- */
+        .lines { margin-top: 1px; }
+        .lines thead { display: table-header-group; }
+        .lines tr { page-break-inside: avoid; }
+        .lines th { background: #1e293b; color: #ffffff; font-size: {{ roomy ? '7.5px' : '6.9px' }}; line-height: 1.2; text-transform: uppercase; letter-spacing: .3px; padding: 5px 4px; text-align: left; }
+        .lines th.num, .lines td.num { text-align: right; }
+        .lines th.c, .lines td.c { text-align: center; }
+        .lines td { padding: 2.4px 4px; border-bottom: 1px solid #e2e8f0; font-size: {{ roomy ? '8.9px' : '7.9px' }}; line-height: 1.24; vertical-align: top; }
+        .lines td.vmid { vertical-align: middle; }
+        .lines tr.alt td { background: #f8fafc; }
+        .lines tr.filler td { border-bottom: none !important; background: transparent !important; }
+        .line-des { font-weight: bold; color: #0f172a; }
+        .line-ref { font-size: 7px; color: #64748b; }
+        .line-desc { font-size: 7px; color: #64748b; line-height: 1.2; margin-top: 0.5px; }
+
+        /* ---------- Bas de document : blocs à gauche, totaux à droite ---------- */
+        .bottom { margin-top: 8px; page-break-inside: avoid; }
+        .bottom > tbody > tr > td { vertical-align: top; }
+        .bottom-left { width: 55%; padding-right: 12px !important; }
+        .bottom-right { width: 45%; }
+
+        .totals { width: 100%; }
+        .totals td { padding: 2.3px 6px; font-size: 8.4px; border-bottom: 1px solid #eef2f7; }
+        .totals .label { color: #475569; }
+        .totals .val { text-align: right; font-weight: bold; white-space: nowrap; }
+        .totals tr.grand td { background: #3b5bfd; color: #ffffff; font-size: 10px; font-weight: bold; padding: 5px 6px; border-bottom: none; }
+
+        .settle { margin-top: 4px; border: 1px solid #dbe3ef; border-radius: 6px; background: #f8fafc; padding: 4px 8px; }
+        .settle table { width: 100%; }
+        .settle td { font-size: 8px; padding: 1.7px 0; }
+        .settle .val { text-align: right; font-weight: bold; white-space: nowrap; }
+        .settle tr.balance td { border-top: 1px solid #e2e8f0; padding-top: 3px; color: #0f172a; font-weight: bold; }
+        .bon { color: #047857; font-weight: bold; }
+
+        .block { margin-bottom: 5px; }
+        .block-title { font-size: 7px; font-weight: bold; text-transform: uppercase; letter-spacing: .6px; color: #3b5bfd; margin-bottom: 1.5px; }
+        .block-text { font-size: 7.8px; color: #334155; line-height: 1.38; }
+        .notes { white-space: pre-line; font-size: 7.9px; color: #334155; line-height: 1.38; }
+        .stamp-cancelled { margin-top: 6px; border: 1.5px solid #b91c1c; color: #b91c1c; font-weight: bold; text-align: center; padding: 4px; font-size: 9px; text-transform: uppercase; letter-spacing: 1px; }
+
+        /* ---------- Pied de page fixe ---------- */
+        .footer { position: fixed; bottom: -34px; left: 0; right: 0; border-top: 1px solid #e2e8f0; padding-top: 3px; font-size: 6.9px; color: #64748b; text-align: center; line-height: 1.3; }
+    </style>
+</head>
+<body>
+    {# ---------- En-tête ---------- #}
+    <table class="header-table">
+        <tr>
+            <td style="width: 58%">
+                <table class="brand">
+                    <tr>
+                        {% if logoData %}
+                            <td class="brand-logo-cell"><img src="{{ logoData }}" alt="" class="brand-logo"></td>
+                        {% endif %}
+                        <td>
+                            <div class="brand-name">{{ company.name }}</div>
+                            {% if company.legalForm or company.taxId %}
+                                <div class="brand-sub">{{ company.legalForm }}{% if company.legalForm and company.taxId %} · {% endif %}{% if company.taxId %}N° {{ company.taxId }}{% endif %}</div>
+                            {% endif %}
+                            <div class="brand-contact">
+                                {% if company.address %}{{ company.address }}{% endif %}
+                                {% if company.postalCode or company.city %} — {{ company.postalCode }} {{ company.city }}{% endif %}
+                                {% if company.country %} — {{ company.country }}{% endif %}
+                                {% if company.email %}<br>{{ company.email }}{% endif %}{% if company.phone %} · {{ company.phone }}{% endif %}
+                            </div>
+                        </td>
+                    </tr>
+                </table>
+            </td>
+            <td style="width: 42%">
+                <div class="doc-title">{{ doc.getTypeLabel() }}</div>
+                <div class="doc-number">{{ doc.number }}</div>
+                <div class="doc-meta">Émis le {{ date_fr(doc.issueDate) }}{% if doc.dueDate %} · Échéance : {{ date_fr(doc.dueDate) }}{% endif %}</div>
+                <div style="text-align: right"><span class="status">{{ doc.getStatusLabel() }}</span></div>
+            </td>
+        </tr>
+    </table>
+    <div class="rule"></div>
+
+    {# ---------- Parties ---------- #}
+    <table class="parties">
+        <tr>
+            <td class="party">
+                <div class="party-label">{{ doc.isPurchase() ? 'Fournisseur' : 'Client' }}</div>
+                {% if doc.thirdParty %}
+                    <div class="party-name">{{ doc.thirdParty.name }}</div>
+                    <div class="party-line">
+                        {% if doc.thirdParty.code %}Code : <strong>{{ doc.thirdParty.code }}</strong>{% endif %}
+                        {% if doc.thirdParty.contactName %}{% if doc.thirdParty.code %} · {% endif %}Contact : {{ doc.thirdParty.contactName }}{% endif %}
+                        {% if doc.thirdParty.taxId %}<br>N° TVA : {{ doc.thirdParty.taxId }}{% endif %}
+                        {% if doc.thirdParty.email %} · {{ doc.thirdParty.email }}{% endif %}
+                        {% if doc.thirdParty.address %}<br>{{ doc.thirdParty.address }}{% if doc.thirdParty.postalCode or doc.thirdParty.city %} — {{ doc.thirdParty.postalCode }} {{ doc.thirdParty.city }}{% endif %}{% if doc.thirdParty.country %} — {{ doc.thirdParty.country }}{% endif %}{% endif %}
+                    </div>
+                {% endif %}
+            </td>
+            <td class="party-gap"></td>
+            <td class="party">
+                <div class="party-label">Détails du document</div>
+                <div class="party-line">
+                    {% if doc.reference %}<span class="muted">Référence :</span> <strong>{{ doc.reference }}</strong>{% endif %}
+                    {% if doc.parent %}{% if doc.reference %} · {% endif %}<span class="muted">Document d’origine :</span> {{ doc.parent.getTypeLabel() }} {{ doc.parent.number }}{% endif %}
+                    {% if doc.type == 'invoice' and sourceDeliveries is not empty %}
+                        <br><span class="muted">Bons de livraison facturés :</span> {% for d in sourceDeliveries %}{{ d.number }}{{ not loop.last ? ', ' : '' }}{% endfor %}
+                    {% endif %}
+                    {% if doc.type == 'credit_note' and doc.imputedInvoice %}
+                        <br><span class="muted">Avoir imputé sur la facture :</span> <strong>{{ doc.imputedInvoice.number }}</strong>
+                    {% endif %}
+                    {% if doc.deliveryDate %}<br><span class="muted">{{ doc.isPurchase() ? 'Réception prévue :' : 'Livraison prévue :' }}</span> {{ date_fr(doc.deliveryDate) }}{% endif %}
+                    {% if doc.paymentTerms is not null %} · <span class="muted">Règlement :</span> {{ doc.paymentTerms }} jours{% endif %}
+                    {% if doc.warehouse %}<br><span class="muted">Dépôt :</span> {{ doc.warehouse.name }}{% endif %}
+                    {% if doc.owner %} · <span class="muted">Responsable :</span> {{ doc.owner.name }}{% endif %}
+                </div>
+            </td>
+        </tr>
+    </table>
+
+    {# ---------- Lignes ---------- #}
+    <table class="lines">
+        <thead>
+            <tr>
+                <th style="width:3%">#</th>
+                <th style="width:34%">Désignation</th>
+                <th class="num" style="width:6.5%">Qté</th>
+                <th class="c" style="width:5%">Unité</th>
+                <th class="num" style="width:9.5%">P.U. HT</th>
+                <th class="num" style="width:9.5%">P.U. TTC</th>
+                <th class="num" style="width:6%">Remise</th>
+                <th class="num" style="width:5%">TVA</th>
+                <th class="num" style="width:10%">Total HT</th>
+                <th class="num" style="width:11%">Total TTC</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for line in doc.lines %}
+                <tr{{ loop.index is even ? ' class="alt"' }}>
+                    <td{% if padY is not null %} class="vmid"{% endif %}{{ padStyle|raw }}>{{ loop.index }}</td>
+                    <td{% if padY is not null %} class="vmid"{% endif %}{{ padStyle|raw }}>
+                        <span class="line-des">{{ line.designation }}</span>{% if line.product %}<span class="line-ref"> · Réf. {{ line.product.sku }}</span>{% endif %}
+                        {% if line.description %}<div class="line-desc">{{ line.description }}</div>{% endif %}
+                    </td>
+                    <td class="num nowrap{{ padY is not null ? ' vmid' }}"{{ padStyle|raw }}>{{ qty(line.quantity) }}</td>
+                    <td class="c{{ padY is not null ? ' vmid' }}"{{ padStyle|raw }}>{{ line.unit }}</td>
+                    <td class="num nowrap{{ padY is not null ? ' vmid' }}"{{ padStyle|raw }}>{{ money(line.unitPrice, doc.currency) }}</td>
+                    <td class="num nowrap{{ padY is not null ? ' vmid' }}"{{ padStyle|raw }}>{{ money(line.unitPriceTtc, doc.currency) }}</td>
+                    <td class="num nowrap{{ padY is not null ? ' vmid' }}"{{ padStyle|raw }}>{{ line.discountPercent > 0 ? qty(line.discountPercent) ~ ' %' : '—' }}</td>
+                    <td class="num nowrap{{ padY is not null ? ' vmid' }}"{{ padStyle|raw }}>{{ qty(line.taxRate) }} %</td>
+                    <td class="num nowrap{{ padY is not null ? ' vmid' }}"{{ padStyle|raw }}>{{ money(line.totalHt, doc.currency) }}</td>
+                    <td class="num nowrap bold{{ padY is not null ? ' vmid' }}"{{ padStyle|raw }}>{{ money(line.totalTtc, doc.currency) }}</td>
+                </tr>
+            {% endfor %}
+            {% if fillerHeight > 0 %}
+                <tr class="filler"><td colspan="10" style="border:none;padding:{{ fillerHeight|round(2) }}px 0 0 0;line-height:0;font-size:0">&nbsp;</td></tr>
+            {% endif %}
+        </tbody>
+    </table>
+
+    {# ---------- Bas de document : blocs + totaux ---------- #}
+    <table class="bottom">
+        <tr>
+            <td class="bottom-left">
+                {% if doc.notes %}
+                    <div class="block">
+                        <div class="block-title">Notes</div>
+                        <div class="notes">{{ doc.notes }}</div>
+                    </div>
+                {% endif %}
+
+                {% if doc.type == 'invoice' and (imputedCredits is not empty or sourceDeliveries|length > 1) %}
+                    <div class="block">
+                        {% if sourceDeliveries|length > 1 %}
+                            <div class="block-title">Facturation regroupée</div>
+                            <div class="block-text"><span class="muted">Bons de livraison regroupés :</span> {% for d in sourceDeliveries %}<strong>{{ d.number }}</strong> <span class="muted">du {{ date_fr(d.issueDate) }}</span>{{ not loop.last ? ' ; ' : '' }}{% endfor %}{% if imputedCredits is not empty %}.{% endif %}</div>
+                        {% endif %}
+                        {% if imputedCredits is not empty %}
+                            {% if sourceDeliveries|length <= 1 %}<div class="block-title">Avoirs imputés</div>{% endif %}
+                            <div class="block-text"><span class="muted">Avoirs imputés :</span> {% for c in imputedCredits %}<strong>{{ c.number }}</strong> <span class="muted">du {{ date_fr(c.issueDate) }}</span> pour {{ money(c.total, c.currency) }}{{ not loop.last ? ' ; ' : '' }}{% endfor %} — <strong>total déduit : {{ money(settlement ? settlement.credited : 0, doc.currency) }}</strong>.</div>
+                        {% endif %}
+                    </div>
+                {% endif %}
+
+                {% if not doc.isCancelled() %}
+                    <div class="block">
+                        {% if doc.type == 'invoice' %}
+                            <div class="block-title">Conditions de règlement</div>
+                            <div class="block-text">
+                                Montant total : <strong>{{ money(doc.total, doc.currency) }}</strong>
+                                {% if settlement and not settlement.settled %} — solde dû : <strong>{{ money(settlement.balance, doc.currency) }}</strong>{% endif %}
+                                {% if doc.dueDate %} — échéance : <strong>{{ date_fr(doc.dueDate) }}</strong>{% endif %}
+                                {% if settlement and settlement.settled %} — <strong>facture soldée</strong>{% endif %}. Paiement par virement, chèque ou tout autre moyen convenu ; merci d’indiquer le numéro de facture en référence.
+                            </div>
+                        {% elseif doc.type == 'quote' %}
+                            <div class="block-title">Validité de l’offre</div>
+                            <div class="block-text">Devis valable {{ doc.paymentTerms ?? 30 }} jours à compter de sa date d’émission. Toute acceptation vaut commande ferme et définitive, dans la limite des quantités et prix indiqués. Les marchandises sont livrées dans la limite des stocks disponibles.</div>
+                        {% elseif doc.type == 'order' or doc.type == 'purchase_order' %}
+                            <div class="block-title">Conditions d’exécution</div>
+                            <div class="block-text">
+                                {% if doc.isPurchase() %}
+                                    Le fournisseur s’engage à livrer les marchandises et prestations décrites ci-dessus dans les délais convenus. Toute livraison partielle ou non conforme doit être signalée.
+                                {% else %}
+                                    La commande est ferme. La livraison interviendra à la date prévue, dans la limite des stocks disponibles. Les marchandises voyagent aux risques et périls du destinataire.
+                                {% endif %}
+                                {% if doc.paymentTerms is not null %} Conditions de règlement : {{ doc.paymentTerms }} jours.{% endif %}
+                            </div>
+                        {% elseif doc.type == 'delivery' %}
+                            <div class="block-title">Réserve de propriété</div>
+                            <div class="block-text">Les marchandises livrées restent la propriété du vendeur jusqu’au paiement intégral de leur prix. Le destinataire est invité à vérifier l’état des marchandises à la réception et à formuler toute réserve utile.</div>
+                        {% elseif doc.type == 'credit_note' %}
+                            <div class="block-title">Avoir client</div>
+                            <div class="block-text">Le présent avoir vient en déduction du solde de la facture d’origine{% if doc.parent %} <strong>{{ doc.parent.number }}</strong>{% endif %}{% if doc.imputedInvoice and (not doc.parent or doc.imputedInvoice.id != doc.parent.id) %} et est imputé sur la facture <strong>{{ doc.imputedInvoice.number }}</strong>{% endif %}. Son montant de <strong>{{ money(doc.total, doc.currency) }}</strong> est imputé sur les sommes dues par le client.</div>
+                        {% elseif doc.type == 'receipt' %}
+                            <div class="block-title">Réception de marchandises</div>
+                            <div class="block-text">La réception atteste de la livraison des quantités mentionnées. Les marchandises ont été contrôlées à la réception.{% if doc.reference %} Commande de référence : {{ doc.reference }}.{% endif %}</div>
+                        {% endif %}
+                    </div>
+                {% endif %}
+
+                {% if doc.isCancelled() %}
+                    <div class="stamp-cancelled">Document annulé{% if doc.cancelReason %} — {{ doc.cancelReason }}{% endif %}</div>
+                {% endif %}
+            </td>
+            <td class="bottom-right">
+                <table class="totals">
+                    <tr>
+                        <td class="label">Sous-total HT</td>
+                        <td class="val">{{ money(doc.subtotal, doc.currency) }}</td>
+                    </tr>
+                    {% if doc.discountTotal > 0 %}
+                        <tr>
+                            <td class="label">Remises</td>
+                            <td class="val">−{{ money(doc.discountTotal, doc.currency) }}</td>
+                        </tr>
+                    {% endif %}
+                    <tr>
+                        <td class="label">TVA</td>
+                        <td class="val">{{ money(doc.taxTotal, doc.currency) }}</td>
+                    </tr>
+                    <tr class="grand">
+                        <td>Total TTC</td>
+                        <td class="val">{{ money(doc.total, doc.currency) }}</td>
+                    </tr>
+                </table>
+
+                {% if doc.type == 'invoice' and settlement %}
+                    <div class="settle">
+                        <table>
+                            <tr><td class="muted">Total facture TTC</td><td class="val">{{ money(doc.total, doc.currency) }}</td></tr>
+                            <tr><td class="muted">Règlements encaissés</td><td class="val bon">−{{ money(settlement.paid, doc.currency) }}</td></tr>
+                            {% if settlement.credited > 0 %}
+                                <tr><td class="muted">Avoirs imputés</td><td class="val bon">−{{ money(settlement.credited, doc.currency) }}</td></tr>
+                            {% endif %}
+                            <tr class="balance"><td>Solde restant dû</td><td class="val">{{ money(settlement.balance, doc.currency) }}</td></tr>
+                        </table>
+                    </div>
+                {% endif %}
+            </td>
+        </tr>
+    </table>
+
+    <div class="footer">
+        {% if company.invoiceFooter %}{{ company.invoiceFooter }}<br>{% endif %}
+        {{ company.name }}{% if company.taxId %} · N° {{ company.taxId }}{% endif %}{% if company.email %} · {{ company.email }}{% endif %} · Document généré le {{ datetime_fr(generatedAt) }} · ONE FACT
+    </div>
+</body>
+</html>

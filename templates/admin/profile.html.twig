@@ -1,0 +1,301 @@
+{% extends 'base.html.twig' %}
+{% import '_macros.html.twig' as ui %}
+
+{% block title %}Mon profil & API{% endblock %}
+{% block page_title %}Mon profil & accès API{% endblock %}
+{% block page_subtitle %}Gérez vos informations personnelles, votre mot de passe, votre jeton d’API et consultez vos permissions.{% endblock %}
+
+{% block page_actions %}
+    {% if can('admin.users') %}<a href="{{ path('app_admin_users') }}" class="btn btn-secondary"><i data-lucide="users"></i>Utilisateurs</a>{% endif %}
+    {% if can('admin.settings') %}<a href="{{ path('app_admin_settings') }}" class="btn btn-secondary"><i data-lucide="sliders-horizontal"></i>Paramètres</a>{% endif %}
+{% endblock %}
+
+{% block content %}
+    <style>
+        .profile-anchor { scroll-margin-top: 84px; }
+    </style>
+
+    <div class="card mb-3">
+        <div class="profile-head">
+            <span class="profile-avatar" style="background: {{ formUser.color }}">{{ initials(formUser.name) }}</span>
+            <div class="profile-main">
+                <div class="profile-name">
+                    {{ formUser.name }}
+                    <span class="badge badge-{{ formUser.role == 'admin' ? 'violet' : (formUser.role == 'direction' ? 'primary' : 'neutral') }}">{{ formUser.getRoleLabel() }}</span>
+                    {% if formUser.active %}
+                        <span class="badge badge-success"><i data-lucide="check-circle-2"></i>Compte actif</span>
+                    {% else %}
+                        <span class="badge badge-danger">Compte désactivé</span>
+                    {% endif %}
+                </div>
+                <div class="profile-meta">
+                    <span><i data-lucide="mail" style="width:14px;height:14px;vertical-align:-2px"></i> {{ formUser.email }}</span>
+                    <span class="sep">·</span>
+                    <span><i data-lucide="building-2" style="width:14px;height:14px;vertical-align:-2px"></i> {{ app.user.company.name }}</span>
+                    <span class="sep">·</span>
+                    <span>Membre depuis le {{ date_fr(formUser.createdAt) }}</span>
+                </div>
+                <div class="tag-list mt-2">
+                    <a href="#profil-api" class="chip chip-active"><i data-lucide="key-round"></i>Accès API</a>
+                    <a href="#profil-permissions" class="chip"><i data-lucide="shield-check"></i>{{ permissions|length }} permission{{ permissions|length > 1 ? 's' : '' }}</a>
+                    <a href="#profil-activite" class="chip"><i data-lucide="history"></i>Activité récente</a>
+                </div>
+            </div>
+        </div>
+        <div class="stat-strip">
+            <div class="stat-cell">
+                <div class="stat-label">Documents ouverts</div>
+                <div class="stat-value">{{ myStats.open_docs }}</div>
+                <div class="stat-sub">Dont vous êtes le responsable</div>
+            </div>
+            <div class="stat-cell">
+                <div class="stat-label">Permissions accordées</div>
+                <div class="stat-value">{{ permissions|length }}</div>
+                <div class="stat-sub">Selon votre rôle {{ formUser.getRoleLabel()|lower }}</div>
+            </div>
+            <div class="stat-cell">
+                <div class="stat-label">Jeton API</div>
+                <div class="stat-value" style="font-size:16px">{{ formUser.apiToken ? 'Actif' : 'Non généré' }}</div>
+                <div class="stat-sub">Authentification Bearer sur /api/v1</div>
+            </div>
+            <div class="stat-cell">
+                <div class="stat-label">Dernière connexion</div>
+                <div class="stat-value" style="font-size:16px">{{ formUser.lastLoginAt ? datetime_fr(formUser.lastLoginAt) : '—' }}</div>
+                <div class="stat-sub">Session en cours</div>
+            </div>
+        </div>
+    </div>
+
+    {# Onglets d'ancrage #}
+    <div class="tabs-bar">
+        <a href="#profil-infos" class="tab{{ section == 'info' ? ' active' }}"><i data-lucide="user"></i>Informations personnelles</a>
+        <a href="#profil-securite" class="tab{{ section == 'password' ? ' active' }}"><i data-lucide="lock"></i>Mot de passe</a>
+        <a href="#profil-api" class="tab"><i data-lucide="key-round"></i>Jeton API</a>
+        <a href="#profil-permissions" class="tab"><i data-lucide="shield-check"></i>Mes permissions</a>
+        <a href="#profil-activite" class="tab"><i data-lucide="history"></i>Activité récente</a>
+    </div>
+
+    <div class="grid grid-2-1">
+        <div class="stack">
+            {# Informations personnelles #}
+            <div class="card profile-anchor" id="profil-infos">
+                <div class="card-head">
+                    <div>
+                        <h3 class="card-title"><i data-lucide="user"></i>Informations personnelles</h3>
+                        <p class="card-subtitle">Votre nom et votre couleur d’avatar apparaissent dans les documents et le journal d’audit.</p>
+                    </div>
+                </div>
+                <form method="post" action="{{ path('app_profile') }}" novalidate>
+                    {{ ui.csrf() }}
+                    <input type="hidden" name="section" value="info">
+                    <div class="card-body">
+                        <div class="form-grid">
+                            <div class="form-group">
+                                <label class="form-label" for="profileName">Nom complet <span class="req">*</span></label>
+                                <input type="text" id="profileName" name="name" value="{{ formUser.name }}" class="form-control{{ errors.name is defined ? ' is-invalid' }}" required maxlength="120">
+                                {{ ui.error('name', errors) }}
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label" for="profileEmail">Adresse e-mail <span class="req">*</span></label>
+                                <input type="email" id="profileEmail" name="email" value="{{ formUser.email }}" class="form-control{{ errors.email is defined ? ' is-invalid' }}" required maxlength="180">
+                                <span class="form-hint">L’adresse e-mail sert d’identifiant de connexion.</span>
+                                {{ ui.error('email', errors) }}
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label" for="profileColor">Couleur de l’avatar</label>
+                                <div class="color-input">
+                                    <input type="color" id="profileColor" name="color" value="{{ formUser.color ?: '#3b5bfd' }}" aria-label="Couleur de l’avatar">
+                                    <span class="code-tag" id="profileColorValue">{{ formUser.color ?: '#3b5bfd' }}</span>
+                                </div>
+                                {{ ui.error('color', errors) }}
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label">Rôle & société</label>
+                                <div class="d-flex align-center gap-1" style="height:40px">
+                                    <span class="badge badge-neutral">{{ formUser.getRoleLabel() }}</span>
+                                    <span class="text-sm text-muted">{{ app.user.company.name }}</span>
+                                </div>
+                                <span class="form-hint">Seul un administrateur peut modifier votre rôle.</span>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="card-foot d-flex justify-end">
+                        <button type="submit" class="btn btn-primary"><i data-lucide="save"></i>Enregistrer mon profil</button>
+                    </div>
+                </form>
+            </div>
+
+            {# Mot de passe #}
+            <div class="card profile-anchor" id="profil-securite">
+                <div class="card-head">
+                    <div>
+                        <h3 class="card-title"><i data-lucide="lock"></i>Changer mon mot de passe</h3>
+                        <p class="card-subtitle">Utilisez au moins 8 caractères, dont une lettre et un chiffre. Votre mot de passe actuel est requis.</p>
+                    </div>
+                </div>
+                <form method="post" action="{{ path('app_profile') }}" novalidate autocomplete="off">
+                    {{ ui.csrf() }}
+                    <input type="hidden" name="section" value="password">
+                    <div class="card-body">
+                        <div class="form-group">
+                            <label class="form-label" for="currentPassword">Mot de passe actuel <span class="req">*</span></label>
+                            <input type="password" id="currentPassword" name="current_password" class="form-control{{ errors.current_password is defined ? ' is-invalid' }}" required autocomplete="current-password">
+                            {{ ui.error('current_password', errors) }}
+                        </div>
+                        <div class="form-grid">
+                            <div class="form-group">
+                                <label class="form-label" for="newPassword">Nouveau mot de passe <span class="req">*</span></label>
+                                <input type="password" id="newPassword" name="new_password" class="form-control{{ errors.new_password is defined ? ' is-invalid' }}" required minlength="8" autocomplete="new-password">
+                                {{ ui.error('new_password', errors) }}
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label" for="newPasswordConfirm">Confirmation <span class="req">*</span></label>
+                                <input type="password" id="newPasswordConfirm" name="new_password_confirm" class="form-control{{ errors.new_password_confirm is defined ? ' is-invalid' }}" required autocomplete="new-password">
+                                {{ ui.error('new_password_confirm', errors) }}
+                            </div>
+                        </div>
+                    </div>
+                    <div class="card-foot d-flex justify-end">
+                        <button type="submit" class="btn btn-primary"><i data-lucide="key-round"></i>Mettre à jour le mot de passe</button>
+                    </div>
+                </form>
+            </div>
+
+            {# Jeton API #}
+            <div class="card profile-anchor" id="profil-api">
+                <div class="card-head">
+                    <div>
+                        <h3 class="card-title"><i data-lucide="key-round"></i>Jeton d’accès API</h3>
+                        <p class="card-subtitle">Authentifiez vos intégrations avec l’en-tête <span class="code-tag">Authorization: Bearer &lt;jeton&gt;</span> sur <span class="code-tag">/api/v1</span>.</p>
+                    </div>
+                    {% if formUser.apiToken %}
+                        <span class="badge badge-success"><i data-lucide="check-circle-2"></i>Jeton actif</span>
+                    {% else %}
+                        <span class="badge badge-warning">Aucun jeton</span>
+                    {% endif %}
+                </div>
+                <div class="card-body">
+                    {% if formUser.apiToken %}
+                        <div class="token-box">
+                            <i data-lucide="key" style="width:16px;height:16px;color:#64748b;flex-shrink:0"></i>
+                            <code id="apiTokenValue">{{ formUser.apiToken }}</code>
+                            <button type="button" class="btn btn-secondary btn-sm" data-copy-target="#apiTokenValue"><i data-lucide="copy"></i>Copier</button>
+                        </div>
+                    {% else %}
+                        <div class="note-box">Aucun jeton API n’est associé à votre compte. Générez-en un pour utiliser l’API REST.</div>
+                    {% endif %}
+
+                    <div class="d-flex justify-between align-center gap-2 flex-wrap" style="margin-top:12px">
+                        <span class="text-xs text-muted">Le jeton a les mêmes droits que votre compte. Ne le partagez pas et régénérez-le en cas de doute.</span>
+                        <form method="post" action="{{ path('app_profile_token') }}" data-confirm="Régénérer votre jeton API ? L’ancien jeton sera immédiatement révoqué pour toutes vos intégrations.">
+                            {{ ui.csrf() }}
+                            <button type="submit" class="btn {{ formUser.apiToken ? 'btn-danger-soft' : 'btn-primary' }} btn-sm"><i data-lucide="refresh-cw"></i>{{ formUser.apiToken ? 'Régénérer le jeton' : 'Générer un jeton' }}</button>
+                        </form>
+                    </div>
+
+                    <div class="divider"></div>
+                    <div class="section-title" style="margin-top:0"><i data-lucide="terminal"></i>Exemple d’appel</div>
+                    <pre class="code-tag" style="display:block;padding:12px;white-space:pre-wrap;word-break:break-word;line-height:1.6">curl -H "Authorization: Bearer {{ formUser.apiToken ?: 'VOTRE_JETON' }}" -H "Accept: application/json" {{ app.request.schemeAndHttpHost }}{{ path('api_me') }}
+
+# Créer un règlement avec clé d'idempotence
+curl -X POST -H "Authorization: Bearer {{ formUser.apiToken ?: 'VOTRE_JETON' }}" -H "Content-Type: application/json" -H "Idempotency-Key: regl-2026-001" -d '{"third_party_id": 1, "amount": 1200, "method": "virement", "date": "{{ 'now'|date('Y-m-d') }}"}' {{ app.request.schemeAndHttpHost }}{{ path('api_payments_create') }}</pre>
+                </div>
+            </div>
+
+            {# Activité récente #}
+            <div class="card profile-anchor" id="profil-activite">
+                <div class="card-head">
+                    <div>
+                        <h3 class="card-title"><i data-lucide="history"></i>Mon activité récente</h3>
+                        <p class="card-subtitle">Vos {{ myStats.recent_logs|length }} dernière{{ myStats.recent_logs|length > 1 ? 's' : '' }} action{{ myStats.recent_logs|length > 1 ? 's' : '' }} enregistrée{{ myStats.recent_logs|length > 1 ? 's' : '' }} dans le journal d’audit.</p>
+                    </div>
+                    {% if can('admin.audit') %}<a href="{{ path('app_admin_audit', {user: formUser.id}) }}" class="btn btn-secondary btn-sm"><i data-lucide="scroll-text"></i>Tout mon journal</a>{% endif %}
+                </div>
+                <div class="card-body">
+                    {% if myStats.recent_logs is empty %}
+                        <div class="empty-mini">Aucune activité enregistrée pour le moment.</div>
+                    {% else %}
+                        <div class="timeline">
+                            {% for log in myStats.recent_logs %}
+                                <div class="timeline-item">
+                                    <div class="timeline-summary">{{ log.summary }}</div>
+                                    <div class="timeline-meta">
+                                        <span class="badge badge-muted">{{ log.getActionLabel() }}</span>
+                                        {{ datetime_fr(log.createdAt) }}{% if log.ip %} · {{ log.ip }}{% endif %}
+                                    </div>
+                                </div>
+                            {% endfor %}
+                        </div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+
+        <div class="stack">
+            {# Permissions #}
+            <div class="card side-card profile-anchor" id="profil-permissions">
+                <div class="card-head">
+                    <div>
+                        <h3 class="card-title"><i data-lucide="shield-check"></i>Mes permissions</h3>
+                        <p class="card-subtitle">Droits effectifs du rôle « {{ formUser.getRoleLabel() }} ».</p>
+                    </div>
+                    <span class="badge badge-primary">{{ permissions|length }}</span>
+                </div>
+                <div class="card-body">
+                    {% if permissions is empty %}
+                        <div class="empty-mini">Aucune permission spécifique accordée.</div>
+                    {% else %}
+                        <div class="perm-list">
+                            {% for label in permissions %}
+                                <span class="chip chip-active"><i data-lucide="check"></i>{{ label }}</span>
+                            {% endfor %}
+                        </div>
+                    {% endif %}
+                    {% if formUser.role == 'commercial' %}
+                        <div class="note-box" style="margin-top:12px">
+                            <strong>Portefeuille personnel.</strong> En tant que commercial, vos accès sont en outre limités aux tiers, documents, opportunités et règlements dont vous êtes le responsable.
+                        </div>
+                    {% endif %}
+                </div>
+            </div>
+
+            {# Sécurité & compte #}
+            <div class="card side-card">
+                <div class="card-head"><h3 class="card-title"><i data-lucide="info"></i>Mon compte</h3></div>
+                <div class="card-body">
+                    <dl class="detail-list">
+                        <div class="row"><dt>Identifiant</dt><dd><span class="code-tag">#{{ formUser.id }}</span></dd></div>
+                        <div class="row"><dt>Rôle</dt><dd>{{ formUser.getRoleLabel() }}</dd></div>
+                        <div class="row"><dt>Société</dt><dd>{{ app.user.company.name }}</dd></div>
+                        <div class="row"><dt>Devise</dt><dd>{{ app.user.company.currency }}</dd></div>
+                        <div class="row"><dt>Créé le</dt><dd>{{ date_fr(formUser.createdAt) }}</dd></div>
+                        <div class="row"><dt>Dernière connexion</dt><dd>{{ formUser.lastLoginAt ? datetime_fr(formUser.lastLoginAt) : '—' }}</dd></div>
+                        <div class="row"><dt>Jeton API</dt><dd>{{ formUser.apiToken ? 'Actif' : 'Aucun' }}</dd></div>
+                    </dl>
+                </div>
+            </div>
+
+            <div class="card side-card">
+                <div class="card-head"><h3 class="card-title"><i data-lucide="lightbulb"></i>Bonnes pratiques</h3></div>
+                <div class="card-body">
+                    <ul class="stack-sm text-sm text-muted" style="padding-left:16px;margin:0;list-style:disc">
+                        <li>Choisissez un mot de passe unique, différent de vos autres outils.</li>
+                        <li>Ne communiquez jamais votre jeton API par e-mail ou messagerie.</li>
+                        <li>Régénérez-le dès qu’un accès est partagé ou suspect.</li>
+                        <li>Les actions sensibles sont conservées dans le journal d’audit.</li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+    </div>
+{% endblock %}
+
+{% block scripts %}
+    <script>
+        (function () {
+            const input = document.getElementById('profileColor');
+            const out = document.getElementById('profileColorValue');
+            if (input && out) input.addEventListener('input', () => { out.textContent = input.value; });
+        })();
+    </script>
+{% endblock %}

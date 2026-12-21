@@ -1,0 +1,196 @@
+{% extends 'base.html.twig' %}
+{% import '_macros.html.twig' as ui %}
+
+{% block title %}{{ isNew ? 'Nouvel article' : 'Modifier ' ~ product.name }}{% endblock %}
+{% block page_title %}{{ isNew ? 'Nouvel article' : 'Modifier l’article' }}{% endblock %}
+{% block page_subtitle %}{{ isNew ? 'Ajoutez un article stockable ou une prestation à votre catalogue.' : 'Mettez à jour ' ~ product.name ~ ' (' ~ product.sku ~ ').' }}{% endblock %}
+
+{% block breadcrumb %}
+    <ol class="breadcrumb">
+        <li><a href="{{ path('app_products') }}">Catalogue</a></li>
+        {% if not isNew %}<li><a href="{{ path('app_product_show', {id: product.id}) }}">{{ product.name }}</a></li>{% endif %}
+        <li class="current">{{ isNew ? 'Nouveau' : 'Modifier' }}</li>
+    </ol>
+{% endblock %}
+
+{% block page_actions %}
+    <a href="{{ isNew ? path('app_products') : path('app_product_show', {id: product.id}) }}" class="btn btn-secondary"><i data-lucide="arrow-left"></i>Annuler</a>
+{% endblock %}
+
+{% block content %}
+    <form method="post" action="{{ isNew ? path('app_product_new') : path('app_product_edit', {id: product.id}) }}" class="stack" novalidate>
+        {{ ui.csrf() }}
+        {% if errors._global is defined %}<div class="alert alert-danger"><i data-lucide="alert-circle"></i><div>{{ errors._global }}</div></div>{% endif %}
+
+        <div class="grid grid-2-1">
+            <div class="stack">
+                <div class="card">
+                    <div class="card-head"><h3 class="card-title"><i data-lucide="package"></i>Informations générales</h3></div>
+                    <div class="card-body">
+                        <div class="form-grid">
+                            <div class="form-group">
+                                <label class="form-label" for="sku">Code article (SKU) <span class="req">*</span></label>
+                                <input type="text" id="sku" name="sku" value="{{ form.sku }}" class="form-control{{ errors.sku is defined ? ' is-invalid' }}" required maxlength="40" placeholder="ART-001" autocomplete="off">
+                                <span class="form-hint">Lettres, chiffres, tirets, points et underscores uniquement.</span>
+                                {{ ui.error('sku', errors) }}
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label" for="name">Désignation <span class="req">*</span></label>
+                                <input type="text" id="name" name="name" value="{{ form.name }}" class="form-control{{ errors.name is defined ? ' is-invalid' }}" required maxlength="200" placeholder="Ex. Capteur de température connecté">
+                                {{ ui.error('name', errors) }}
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label" for="type">Type <span class="req">*</span></label>
+                                <select id="type" name="type" class="form-select{{ errors.type is defined ? ' is-invalid' }}">
+                                    {% for key, label in constant('App\\Entity\\Product::TYPES') %}
+                                        <option value="{{ key }}"{{ form.type == key ? ' selected' }}>{{ label }}</option>
+                                    {% endfor %}
+                                </select>
+                                <span class="form-hint">Un article stockable est suivi en stock et réservé à la confirmation des commandes.</span>
+                                {{ ui.error('type', errors) }}
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label" for="category">Catégorie</label>
+                                <input type="text" id="category" name="category" value="{{ form.category }}" class="form-control" maxlength="80" list="categoryList" placeholder="Capteurs, Services, Consommables…">
+                                <datalist id="categoryList">
+                                    {% for c in product.category ? [product.category] : [] %}<option value="{{ c }}">{% endfor %}
+                                </datalist>
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label" for="unit">Unité <span class="req">*</span></label>
+                                <input type="text" id="unit" name="unit" value="{{ form.unit }}" class="form-control{{ errors.unit is defined ? ' is-invalid' }}" required maxlength="20" placeholder="u, kg, h, jour…">
+                                {{ ui.error('unit', errors) }}
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label" for="barcode">Code-barres / EAN</label>
+                                <input type="text" id="barcode" name="barcode" value="{{ form.barcode }}" class="form-control" maxlength="80" placeholder="Optionnel">
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label" for="supplierId">Fournisseur principal</label>
+                                <select id="supplierId" name="supplierId" class="form-select{{ errors.supplierId is defined ? ' is-invalid' }}">
+                                    <option value="">Aucun fournisseur</option>
+                                    {% for supplier in suppliers %}
+                                        <option value="{{ supplier.id }}"{{ form.supplierId == supplier.id ? ' selected' }}>{{ supplier.name }}</option>
+                                    {% endfor %}
+                                </select>
+                                {{ ui.error('supplierId', errors) }}
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label" for="active">Disponibilité</label>
+                                <label class="switch" style="margin-top:6px">
+                                    <input type="checkbox" id="active" name="active" value="1"{{ form.active ? ' checked' }}>
+                                    <span>Article actif et proposé dans les documents</span>
+                                </label>
+                            </div>
+                            <div class="form-group" style="grid-column: 1 / -1">
+                                <label class="form-label" for="description">Description</label>
+                                <textarea id="description" name="description" rows="3" class="form-control" placeholder="Caractéristiques, usage, précisions commerciales…">{{ form.description }}</textarea>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <div class="card-head">
+                        <div>
+                            <h3 class="card-title"><i data-lucide="badge-euro"></i>Tarifs & TVA</h3>
+                            <p class="card-subtitle">Les remises contractuelles et promotions sont appliquées automatiquement sur les documents.</p>
+                        </div>
+                    </div>
+                    <div class="card-body">
+                        <div class="form-grid form-grid-3">
+                            <div class="form-group">
+                                <label class="form-label" for="purchaseCost">Coût d’achat HT <span class="req">*</span></label>
+                                <input type="text" inputmode="decimal" id="purchaseCost" name="purchaseCost" value="{{ form.purchaseCost }}" class="form-control{{ errors.purchaseCost is defined ? ' is-invalid' }}" required placeholder="0.00">
+                                {{ ui.error('purchaseCost', errors) }}
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label" for="salePrice">Prix de vente HT <span class="req">*</span></label>
+                                <input type="text" inputmode="decimal" id="salePrice" name="salePrice" value="{{ form.salePrice }}" class="form-control{{ errors.salePrice is defined ? ' is-invalid' }}" required placeholder="0.00">
+                                {{ ui.error('salePrice', errors) }}
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label" for="taxRate">TVA (%) <span class="req">*</span></label>
+                                <input type="text" inputmode="decimal" id="taxRate" name="taxRate" value="{{ form.taxRate }}" class="form-control{{ errors.taxRate is defined ? ' is-invalid' }}" required placeholder="20">
+                                {{ ui.error('taxRate', errors) }}
+                                <span class="form-hint">Le prix unitaire TTC (fiche article et documents) est calculé automatiquement : prix HT × (1 + TVA).</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <div class="card-head">
+                        <div>
+                            <h3 class="card-title"><i data-lucide="boxes"></i>Stock, valorisation & variantes</h3>
+                            <p class="card-subtitle">Choisissez la méthode de valorisation (standard, FIFO, CUMP), le suivi par lot/série et les attributs de variantes (taille, couleur…).</p>
+                        </div>
+                    </div>
+                    <div class="card-body">
+                        <div class="form-grid">
+                            <div class="form-group">
+                                <label class="form-label" for="valuationMethod">Méthode de valorisation</label>
+                                <select id="valuationMethod" name="valuationMethod" class="form-select{{ errors.valuationMethod is defined ? ' is-invalid' }}">
+                                    {% for key, label in constant('App\\Entity\\Product::VALUATION_METHODS') %}
+                                        <option value="{{ key }}"{{ form.valuationMethod == key ? ' selected' }}>{{ label }}</option>
+                                    {% endfor %}
+                                </select>
+                                <span class="form-hint">FIFO sort les lots les plus anciens (ou les plus proches de la péremption). CUMP recalcule le coût moyen à chaque entrée.</span>
+                                {{ ui.error('valuationMethod', errors) }}
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label" for="tracking">Suivi des entrées</label>
+                                <select id="tracking" name="tracking" class="form-select{{ errors.tracking is defined ? ' is-invalid' }}">
+                                    {% for key, label in constant('App\\Entity\\Product::TRACKING_MODES') %}
+                                        <option value="{{ key }}"{{ form.tracking == key ? ' selected' }}>{{ label }}</option>
+                                    {% endfor %}
+                                </select>
+                                <span class="form-hint">Avec suivi lot ou série, un numéro de lot et une date de péremption sont demandés à chaque entrée.</span>
+                                {{ ui.error('tracking', errors) }}
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label" for="hasVariants">Variantes</label>
+                                <label class="switch" style="margin-top:6px">
+                                    <input type="checkbox" id="hasVariants" name="hasVariants" value="1"{{ form.hasVariants ? ' checked' }}>
+                                    <span>Article décliné en variantes (taille, couleur, série…)</span>
+                                </label>
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label" for="variantAttributes">Attributs de variantes</label>
+                                <input type="text" id="variantAttributes" name="variantAttributes" value="{{ form.variantAttributes }}" class="form-control" placeholder="Taille, Couleur">
+                                <span class="form-hint">Noms séparés par des virgules (ex. Taille, Couleur). Les variantes se gèrent depuis la fiche article.</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="stack">
+                <div class="card">
+                    <div class="card-head"><h3 class="card-title"><i data-lucide="warehouse"></i>Seuil de réapprovisionnement</h3></div>
+                    <div class="card-body">
+                        <div class="form-group">
+                            <label class="form-label" for="minStock">Stock minimum d’alerte</label>
+                            <input type="text" inputmode="decimal" id="minStock" name="minStock" value="{{ form.minStock }}" class="form-control{{ errors.minStock is defined ? ' is-invalid' }}" placeholder="0">
+                            <span class="form-hint">Une alerte est levée dès que le disponible (tous dépôts) est inférieur ou égal à ce seuil. Sans effet sur les services.</span>
+                            {{ ui.error('minStock', errors) }}
+                        </div>
+                        {% if not isNew %}
+                            <div class="note-box mt-2">La quantité en stock ne se modifie pas ici : utilisez les <strong>transferts</strong> ou l’<strong>ajustement d’inventaire</strong> pour garantir la traçabilité des mouvements.</div>
+                        {% endif %}
+                    </div>
+                </div>
+                <div class="card">
+                    <div class="card-head"><h3 class="card-title"><i data-lucide="check-circle-2"></i>Enregistrement</h3></div>
+                    <div class="card-body">
+                        <p class="text-sm text-muted">Les champs marqués d’un astérisque sont obligatoires. Toute création ou modification est tracée dans le journal d’audit.</p>
+                        <div class="action-stack mt-2">
+                            <button type="submit" class="btn btn-primary"><i data-lucide="save"></i>{{ isNew ? 'Créer l’article' : 'Enregistrer les modifications' }}</button>
+                            <a href="{{ isNew ? path('app_products') : path('app_product_show', {id: product.id}) }}" class="btn btn-secondary">Annuler</a>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </form>
+{% endblock %}

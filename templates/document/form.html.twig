@@ -1,0 +1,360 @@
+{% extends 'base.html.twig' %}
+{% import '_macros.html.twig' as ui %}
+
+{% macro lineRow(i, item, products) %}
+    <tr data-line-row>
+        <td class="col-product">
+            <select data-line-product name="items[{{ i }}][product_id]" class="form-select form-control-sm" aria-label="Article">
+                <option value="">— Article libre —</option>
+                {% for p in products %}
+                    <option value="{{ p.id }}"{{ item.product_id == p.id ? ' selected' }}>{{ p.name }} ({{ p.sku }})</option>
+                {% endfor %}
+            </select>
+            <input type="hidden" name="items[{{ i }}][source_line_id]" value="{{ item.source_line_id }}">
+            <input type="hidden" name="items[{{ i }}][description]" value="{{ item.description }}">
+        </td>
+        <td class="col-designation">
+            <input type="text" data-line-designation name="items[{{ i }}][designation]" value="{{ item.designation }}" class="form-control form-control-sm" placeholder="Désignation de la ligne" maxlength="255" aria-label="Désignation">
+            <span class="line-stock-hint" data-line-stock></span>
+            <div class="line-trace" data-line-trace>
+                <select data-line-variant name="items[{{ i }}][variant_id]" class="form-select form-control-sm line-trace-variant" aria-label="Variante" hidden>
+                    <option value="">— Variante —</option>
+                    {% for p in products %}
+                        {% if item.product_id == p.id and p.variants is not empty %}
+                            {% for v in p.variants %}
+                                <option value="{{ v.id }}"{{ item.variant_id == v.id ? ' selected' }}>{{ v.label }} ({{ v.sku }})</option>
+                            {% endfor %}
+                        {% endif %}
+                    {% endfor %}
+                </select>
+                <input type="text" data-line-lot name="items[{{ i }}][lot_number]" value="{{ item.lot_number ?? '' }}" class="form-control form-control-sm line-trace-lot" placeholder="N° lot / série" maxlength="60" aria-label="Numéro de lot ou de série" hidden>
+                <input type="date" data-line-expiry name="items[{{ i }}][expiry_date]" value="{{ item.expiry_date ?? '' }}" class="form-control form-control-sm line-trace-expiry" aria-label="Date de péremption" title="Date de péremption" hidden>
+            </div>
+        </td>
+        <td class="col-num">
+            <input type="text" inputmode="decimal" data-line-qty name="items[{{ i }}][quantity]" value="{{ item.quantity }}" class="form-control form-control-sm text-right" aria-label="Quantité">
+        </td>
+        <td class="col-unit">
+            <input type="text" data-line-unit name="items[{{ i }}][unit]" value="{{ item.unit }}" class="form-control form-control-sm" maxlength="20" aria-label="Unité">
+        </td>
+        <td class="col-num">
+            <input type="text" inputmode="decimal" data-line-price name="items[{{ i }}][unit_price]" value="{{ item.unit_price }}" class="form-control form-control-sm text-right" aria-label="Prix unitaire HT">
+        </td>
+        <td class="col-num">
+            <span class="line-price-ttc" data-line-price-ttc>—</span>
+        </td>
+        <td class="col-num">
+            <input type="text" inputmode="decimal" data-line-discount name="items[{{ i }}][discount_percent]" value="{{ item.discount_percent }}" class="form-control form-control-sm text-right" aria-label="Remise en pourcentage">
+        </td>
+        <td class="col-tax">
+            <input type="text" inputmode="decimal" data-line-tax name="items[{{ i }}][tax_rate]" value="{{ item.tax_rate }}" class="form-control form-control-sm text-right" aria-label="Taux de TVA">
+        </td>
+        <td class="col-total">
+            <div class="line-total">
+                <strong data-line-total>—</strong>
+                <small data-line-subtotal></small>
+            </div>
+        </td>
+        <td class="col-action">
+            <button type="button" class="line-remove" data-line-remove title="Supprimer la ligne" aria-label="Supprimer la ligne"><i data-lucide="trash-2"></i></button>
+        </td>
+    </tr>
+{% endmacro %}
+
+{% set typeLabel = constant('App\\Entity\\CommercialDocument::TYPE_LABELS')[type] ?? type %}
+{% set isPurchase = type == 'purchase_order' %}
+{% set isRoot = doc.parent is null %}
+{% set backUrl = isNew ? path('app_documents', {type: type}) : path('app_document_show', {id: doc.id}) %}
+
+{% set emptyItem = {
+    product_id: null,
+    source_line_id: null,
+    designation: '',
+    description: '',
+    quantity: '1',
+    unit: 'u',
+    unit_price: '0',
+    discount_percent: '0',
+    tax_rate: app.user.company.defaultTaxRate,
+    variant_id: null,
+    lot_number: '',
+    expiry_date: ''
+} %}
+{% set items = form.items|length > 0 ? form.items : [emptyItem] %}
+
+{% block title %}{{ isNew ? 'Nouveau ' ~ typeLabel|lower : 'Modifier ' ~ doc.number }}{% endblock %}
+{% block page_title %}{{ isNew ? 'Nouveau ' ~ typeLabel|lower : 'Modifier le brouillon' }}{% endblock %}
+{% block page_subtitle %}
+    {% if isNew %}
+        Créez un brouillon de {{ typeLabel|lower }} : ajoutez les lignes, puis enregistrez. Vous pourrez le valider ensuite.
+    {% else %}
+        {{ doc.getTypeLabel() }} {{ doc.number }} · {{ doc.thirdParty ? doc.thirdParty.name : '' }}
+        {% if editableLines %}· toutes les lignes sont modifiables tant que le document reste en brouillon.{% else %}· les lignes proviennent du document source et ne sont pas modifiables.{% endif %}
+    {% endif %}
+{% endblock %}
+
+{% block breadcrumb %}
+    <ol class="breadcrumb">
+        <li><a href="{{ path('app_documents', {type: type}) }}">{{ constant('App\\Entity\\CommercialDocument::TYPE_LABELS_PLURAL')[type] ?? type }}</a></li>
+        {% if not isNew %}<li><a href="{{ path('app_document_show', {id: doc.id}) }}">{{ doc.number }}</a></li>{% endif %}
+        <li class="current">{{ isNew ? 'Nouveau' : 'Modifier' }}</li>
+    </ol>
+{% endblock %}
+
+{% block page_actions %}
+    <a href="{{ backUrl }}" class="btn btn-secondary"><i data-lucide="arrow-left"></i>Annuler</a>
+{% endblock %}
+
+{% block content %}
+    <form method="post" action="{{ isNew ? path('app_document_new', {type: type}) : path('app_document_edit', {id: doc.id}) }}"
+          data-doc-form data-doc-type="{{ type }}" data-editable-lines="{{ editableLines ? '1' : '0' }}" data-default-tax="{{ app.user.company.defaultTaxRate }}" class="stack" novalidate>
+        {{ ui.csrf() }}
+
+        {% if errors._global is defined %}
+            <div class="alert alert-danger"><i data-lucide="alert-circle"></i><div>{{ errors._global }}</div></div>
+        {% endif %}
+        {% if errors.items is defined %}
+            <div class="alert alert-danger"><i data-lucide="alert-circle"></i><div>{{ errors.items }}</div></div>
+        {% endif %}
+
+        <div class="grid grid-2-1">
+            <div class="stack">
+                {# En-tête #}
+                <div class="card">
+                    <div class="card-head">
+                        <div>
+                            <h3 class="card-title"><i data-lucide="file-text"></i>Informations du document</h3>
+                            <p class="card-subtitle">Tiers, dates et conditions commerciales.</p>
+                        </div>
+                    </div>
+                    <div class="card-body">
+                        <div class="form-grid">
+                            <div class="form-group span-2">
+                                <label class="form-label" for="thirdParty">{{ isPurchase ? 'Fournisseur' : 'Client / prospect' }} <span class="req">*</span></label>
+                                <select id="thirdParty" name="third_party_id" class="form-select{{ errors.third_party_id is defined ? ' is-invalid' }}" required>
+                                    <option value="">Sélectionnez {{ isPurchase ? 'un fournisseur' : 'un client ou prospect' }}…</option>
+                                    {% for tp in thirdParties %}
+                                        <option value="{{ tp.id }}"{{ form.third_party_id == tp.id ? ' selected' }}>{{ tp.name }}{% if tp.status == 'blocked' %} — bloqué{% elseif tp.status == 'inactive' %} — inactif{% endif %}</option>
+                                    {% endfor %}
+                                </select>
+                                <span class="form-hint">{{ isPurchase ? 'Seuls les fournisseurs de votre société sont proposés.' : 'Seuls les clients et prospects de votre portefeuille sont proposés.' }}</span>
+                                {{ ui.error('third_party_id', errors) }}
+                                <div class="tag-list mt-2" data-third-party-info hidden></div>
+                            </div>
+
+                            <div class="form-group">
+                                <label class="form-label" for="issueDate">Date du document <span class="req">*</span></label>
+                                <input type="date" id="issueDate" name="issue_date" value="{{ form.issue_date }}" class="form-control{{ errors.issue_date is defined ? ' is-invalid' }}" required>
+                                {{ ui.error('issue_date', errors) }}
+                            </div>
+
+                            <div class="form-group">
+                                <label class="form-label" for="dueDate">Date d’échéance</label>
+                                <input type="date" id="dueDate" name="due_date" value="{{ form.due_date }}" class="form-control{{ errors.due_date is defined ? ' is-invalid' }}">
+                                <span class="form-hint">Optionnelle à ce stade (calculée à la validation de la facture).</span>
+                                {{ ui.error('due_date', errors) }}
+                            </div>
+
+                            <div class="form-group">
+                                <label class="form-label" for="deliveryDate">{{ isPurchase ? 'Réception prévue' : 'Livraison prévue' }}</label>
+                                <input type="date" id="deliveryDate" name="delivery_date" value="{{ form.delivery_date }}" class="form-control{{ errors.delivery_date is defined ? ' is-invalid' }}">
+                                {{ ui.error('delivery_date', errors) }}
+                            </div>
+
+                            <div class="form-group">
+                                <label class="form-label" for="warehouseId">Dépôt {{ isPurchase ? 'de destination' : 'd’expédition' }}</label>
+                                <select id="warehouseId" name="warehouse_id" class="form-select{{ errors.warehouse_id is defined ? ' is-invalid' }}">
+                                    <option value="">Aucun dépôt</option>
+                                    {% for w in warehouses %}
+                                        <option value="{{ w.id }}"{{ form.warehouse_id == w.id ? ' selected' }}>{{ w.name }} ({{ w.code }})</option>
+                                    {% endfor %}
+                                </select>
+                                <span class="form-hint">Le stock est réservé à la confirmation et sort à la validation de la livraison.</span>
+                                {{ ui.error('warehouse_id', errors) }}
+                            </div>
+
+                            <div class="form-group">
+                                <label class="form-label" for="paymentTerms">Délai de règlement (jours)</label>
+                                <input type="number" id="paymentTerms" name="payment_terms" value="{{ form.payment_terms }}" class="form-control{{ errors.payment_terms is defined ? ' is-invalid' }}" min="0" max="365" placeholder="30">
+                                {{ ui.error('payment_terms', errors) }}
+                            </div>
+
+                            {% if canChooseOwner %}
+                                <div class="form-group">
+                                    <label class="form-label" for="ownerId">Responsable</label>
+                                    <select id="ownerId" name="owner_id" class="form-select">
+                                        {% for owner in owners %}
+                                            <option value="{{ owner.id }}"{{ form.owner_id == owner.id ? ' selected' }}>{{ owner.name }} — {{ owner.roleLabel }}</option>
+                                        {% endfor %}
+                                    </select>
+                                </div>
+                            {% else %}
+                                <div class="form-group">
+                                    <label class="form-label">Responsable</label>
+                                    <input type="text" class="form-control" value="{{ app.user.name }}" readonly>
+                                    <span class="form-hint">Les documents que vous créez sont rattachés à votre portefeuille.</span>
+                                </div>
+                            {% endif %}
+
+                            <div class="form-group">
+                                <label class="form-label" for="reference">Référence externe</label>
+                                <input type="text" id="reference" name="reference" value="{{ form.reference }}" class="form-control" maxlength="80" placeholder="N° de bon de commande client, référence fournisseur…">
+                            </div>
+
+                            <div class="form-group span-2">
+                                <label class="form-label" for="notes">Notes</label>
+                                <textarea id="notes" name="notes" rows="2" class="form-control" placeholder="Conditions particulières, précisions de livraison…">{{ form.notes }}</textarea>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                {# Lignes #}
+                {% if editableLines %}
+                    <div class="card lines-editor" data-lines-editor>
+                        <div class="lines-editor-head">
+                            <div>
+                                <h3><i data-lucide="list"></i> Lignes du document</h3>
+                                <span class="text-sm text-muted">Sélectionnez un article pour appliquer automatiquement le tarif résolu (promotions et remise contractuelle) et la TVA.</span>
+                            </div>
+                            <button type="button" class="btn btn-secondary btn-sm" data-add-line><i data-lucide="plus"></i>Ajouter une ligne</button>
+                        </div>
+                        <div class="lines-scroll">
+                            <table class="table lines-table">
+                                <thead>
+                                    <tr>
+                                        <th class="col-product">Article</th>
+                                        <th class="col-designation">Désignation</th>
+                                        <th class="col-num">Qté</th>
+                                        <th class="col-unit">Unité</th>
+                                        <th class="col-num">P.U. HT</th>
+                                        <th class="col-num">P.U. TTC</th>
+                                        <th class="col-num">Remise %</th>
+                                        <th class="col-tax">TVA %</th>
+                                        <th class="col-total">Total TTC</th>
+                                        <th class="col-action"></th>
+                                    </tr>
+                                </thead>
+                                <tbody id="linesBody">
+                                    {% for i, item in items %}
+                                        {{ _self.lineRow(i, item, productData) }}
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                        <div class="lines-foot">
+                            <span class="text-sm text-muted"><i data-lucide="info" style="width:14px;height:14px;vertical-align:-2px"></i> Les lignes entièrement vides sont ignorées à l’enregistrement.</span>
+                            <div class="doc-total-preview">
+                                <span>Total HT : <strong data-total-ht>{{ isNew ? '0,00' : money(doc.subtotal, doc.currency) }}</strong></span>
+                                <span data-total-discount-row{{ doc.discountTotal > 0 or isNew ? '' : ' hidden' }}>Remises : <strong data-total-discount>{{ money(doc.discountTotal, doc.currency) }}</strong></span>
+                                <span>TVA : <strong data-total-tax>{{ isNew ? '0,00' : money(doc.taxTotal, doc.currency) }}</strong></span>
+                                <span class="grand">Total TTC : <strong data-total-ttc>{{ isNew ? '0,00' : money(doc.total, doc.currency) }}</strong></span>
+                            </div>
+                        </div>
+                        <template id="lineRowTemplate">
+                            {{ _self.lineRow('__INDEX__', emptyItem, productData) }}
+                        </template>
+                    </div>
+                {% else %}
+                    <div class="card">
+                        <div class="card-head">
+                            <div>
+                                <h3 class="card-title"><i data-lucide="list"></i>Lignes du document</h3>
+                                <p class="card-subtitle">Ce document a été généré depuis {{ doc.parent ? doc.parent.getTypeLabel()|lower ~ ' ' ~ doc.parent.number : 'un document source' }}. Ses lignes et quantités sont figées ; vous pouvez seulement ajuster l’en-tête.</p>
+                            </div>
+                        </div>
+                        <div class="table-wrap">
+                            <table class="table doc-lines-table">
+                                <thead>
+                                    <tr>
+                                        <th>Désignation</th>
+                                        <th class="num">Qté</th>
+                                        <th class="num">P.U. HT</th>
+                                        <th class="num">P.U. TTC</th>
+                                        <th class="num">Remise</th>
+                                        <th class="num">TVA</th>
+                                        <th class="num">Total HT</th>
+                                        <th class="num">Total TTC</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {% for line in doc.lines %}
+                                        <tr>
+                                            <td>
+                                                <div class="cell-title">{{ line.designation }}</div>
+                                                {% if line.product %}<span class="cell-sub"><span class="code-tag">{{ line.product.sku }}</span></span>{% endif %}
+                                            </td>
+                                            <td class="num">{{ qty(line.quantity) }} <span class="text-muted text-xs">{{ line.unit }}</span></td>
+                                            <td class="num">{{ money(line.unitPrice, doc.currency) }}</td>
+                                            <td class="num">{{ money(line.unitPriceTtc, doc.currency) }}</td>
+                                            <td class="num">{{ line.discountPercent > 0 ? pct(line.discountPercent) : '—' }}</td>
+                                            <td class="num">{{ qty(line.taxRate) }} %</td>
+                                            <td class="num">{{ money(line.totalHt, doc.currency) }}</td>
+                                            <td class="num font-semibold">{{ money(line.totalTtc, doc.currency) }}</td>
+                                        </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                        <div class="doc-totals-wrap">
+                            <div class="doc-totals">
+                                <div class="row"><span>Sous-total HT</span><span>{{ money(doc.subtotal, doc.currency) }}</span></div>
+                                {% if doc.discountTotal > 0 %}<div class="row muted"><span>Remises</span><span>−{{ money(doc.discountTotal, doc.currency) }}</span></div>{% endif %}
+                                <div class="row muted"><span>TVA</span><span>{{ money(doc.taxTotal, doc.currency) }}</span></div>
+                                <div class="row total"><span>Total TTC</span><span>{{ money(doc.total, doc.currency) }}</span></div>
+                            </div>
+                        </div>
+                    </div>
+                {% endif %}
+            </div>
+
+            <div class="stack">
+                <div class="card side-card">
+                    <div class="card-head"><h3 class="card-title"><i data-lucide="save"></i>Enregistrement</h3></div>
+                    <div class="card-body">
+                        <p class="text-sm text-muted">Le document est enregistré en <strong>brouillon</strong> : il reste entièrement modifiable et n’a aucun effet sur le stock ni sur la comptabilité tant qu’il n’est pas validé.</p>
+                        <div class="action-stack mt-2">
+                            <button type="submit" class="btn btn-primary"><i data-lucide="save"></i>{{ isNew ? 'Créer le brouillon' : 'Enregistrer les modifications' }}</button>
+                            <a href="{{ backUrl }}" class="btn btn-secondary">Annuler</a>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="card side-card">
+                    <div class="card-head"><h3 class="card-title"><i data-lucide="workflow"></i>Étapes suivantes</h3></div>
+                    <div class="card-body">
+                        <div class="workflow-steps">
+                            {% if type == 'quote' %}
+                                <div class="wf-step is-current"><span class="wf-dot"><i data-lucide="file-pen-line"></i></span><div class="wf-body"><div class="wf-title">Brouillon</div><div class="wf-meta">Complétez et enregistrez</div></div></div>
+                                <div class="wf-step"><span class="wf-dot"><i data-lucide="send"></i></span><div class="wf-body"><div class="wf-title">Envoi au client</div><div class="wf-meta">Puis acceptation ou refus</div></div></div>
+                                <div class="wf-step"><span class="wf-dot"><i data-lucide="clipboard-list"></i></span><div class="wf-body"><div class="wf-title">Transformation en commande</div><div class="wf-meta">Partielle ou totale</div></div></div>
+                                <div class="wf-step"><span class="wf-dot"><i data-lucide="receipt-text"></i></span><div class="wf-body"><div class="wf-title">Livraison & facturation</div><div class="wf-meta">Stock et encaissement</div></div></div>
+                            {% elseif type == 'order' %}
+                                <div class="wf-step is-current"><span class="wf-dot"><i data-lucide="file-pen-line"></i></span><div class="wf-body"><div class="wf-title">Brouillon</div><div class="wf-meta">Complétez et enregistrez</div></div></div>
+                                <div class="wf-step"><span class="wf-dot"><i data-lucide="shield-check"></i></span><div class="wf-body"><div class="wf-title">Confirmation</div><div class="wf-meta">Contrôles encours & stock, réservation</div></div></div>
+                                <div class="wf-step"><span class="wf-dot"><i data-lucide="truck"></i></span><div class="wf-body"><div class="wf-title">Bons de livraison</div><div class="wf-meta">Partiels ou complets</div></div></div>
+                                <div class="wf-step"><span class="wf-dot"><i data-lucide="receipt-text"></i></span><div class="wf-body"><div class="wf-title">Facturation</div><div class="wf-meta">Depuis les livraisons validées</div></div></div>
+                            {% else %}
+                                <div class="wf-step is-current"><span class="wf-dot"><i data-lucide="file-pen-line"></i></span><div class="wf-body"><div class="wf-title">Brouillon</div><div class="wf-meta">Complétez et enregistrez</div></div></div>
+                                <div class="wf-step"><span class="wf-dot"><i data-lucide="shield-check"></i></span><div class="wf-body"><div class="wf-title">Confirmation</div><div class="wf-meta">Validation de l’engagement fournisseur</div></div></div>
+                                <div class="wf-step"><span class="wf-dot"><i data-lucide="package-check"></i></span><div class="wf-body"><div class="wf-title">Bons de réception</div><div class="wf-meta">Entrée en stock à la validation</div></div></div>
+                            {% endif %}
+                        </div>
+                    </div>
+                </div>
+
+                {% if editableLines %}
+                    <div class="card side-card">
+                        <div class="card-head"><h3 class="card-title"><i data-lucide="percent"></i>Tarification</h3></div>
+                        <div class="card-body">
+                            <p class="text-sm text-muted mb-0">
+                                Le prix appliqué à la sélection d’un article est le meilleur entre la remise contractuelle du client et les promotions en cours. Vous pouvez ensuite ajuster manuellement le prix, la remise et la TVA ligne par ligne.
+                            </p>
+                        </div>
+                    </div>
+                {% endif %}
+            </div>
+        </div>
+    </form>
+    <script type="application/json" id="productCatalogData">{{ productData|json_encode|raw }}</script>
+{% endblock %}

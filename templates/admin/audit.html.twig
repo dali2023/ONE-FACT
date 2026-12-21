@@ -1,0 +1,156 @@
+{% extends 'base.html.twig' %}
+{% import '_macros.html.twig' as ui %}
+
+{% block title %}Journal d’audit{% endblock %}
+{% block page_title %}Journal d’audit{% endblock %}
+{% block page_subtitle %}Traçabilité complète des actions sensibles : créations, validations, transformations, règlements, connexions, exports et dérogations.{% endblock %}
+
+{% block page_actions %}
+    <a href="{{ path('app_reports') }}" class="btn btn-secondary"><i data-lucide="bar-chart-3"></i>Rapports</a>
+    {% if can('admin.users') %}<a href="{{ path('app_admin_users') }}" class="btn btn-secondary"><i data-lucide="users"></i>Utilisateurs</a>{% endif %}
+{% endblock %}
+
+{% block content %}
+    {% set actionIcons = {
+        create: 'plus-circle', update: 'pencil', delete: 'trash-2', validate: 'badge-check', cancel: 'x-circle',
+        convert: 'git-branch', payment: 'banknote', stock: 'boxes', login: 'log-in', login_failed: 'shield-alert',
+        export: 'download', reminder: 'bell-ring', override: 'shield-alert', api: 'plug'
+    } %}
+    {% set actionTones = {
+        create: 'success', update: 'info', delete: 'danger', validate: 'success', cancel: 'danger',
+        convert: 'violet', payment: 'success', stock: 'warning', login: 'muted', login_failed: 'danger',
+        export: 'neutral', reminder: 'warning', override: 'danger', api: 'primary'
+    } %}
+
+    <div class="card filter-card">
+        <form method="get" action="{{ path('app_admin_audit') }}" class="filter-form">
+            <div class="filter-field grow">
+                <label for="auditSearch">Rechercher</label>
+                <div class="input-icon">
+                    <i data-lucide="search"></i>
+                    <input type="search" id="auditSearch" name="q" value="{{ q }}" class="form-control" placeholder="Résumé, utilisateur, e-mail, entité…">
+                </div>
+            </div>
+            <div class="filter-field">
+                <label for="auditAction">Action</label>
+                <select id="auditAction" name="action" class="form-select" data-auto-submit>
+                    <option value="">Toutes les actions</option>
+                    {% for a in actions %}
+                        <option value="{{ a }}"{{ action == a ? ' selected' }}>{{ actionLabels[a] ?? a|capitalize }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="filter-field">
+                <label for="auditEntity">Entité</label>
+                <select id="auditEntity" name="entity_type" class="form-select" data-auto-submit>
+                    <option value="">Toutes les entités</option>
+                    {% for et in entityTypes %}
+                        <option value="{{ et }}"{{ entityType == et ? ' selected' }}>{{ et }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="filter-field">
+                <label for="auditUser">Utilisateur</label>
+                <select id="auditUser" name="user" class="form-select" data-auto-submit>
+                    <option value="">Tous les utilisateurs</option>
+                    {% for u in users %}
+                        <option value="{{ u.id }}"{{ userId == u.id ? ' selected' }}>{{ u.name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="filter-field">
+                <label for="auditFrom">Du</label>
+                <input type="date" id="auditFrom" name="date_from" value="{{ dateFrom }}" class="form-control">
+            </div>
+            <div class="filter-field">
+                <label for="auditTo">Au</label>
+                <input type="date" id="auditTo" name="date_to" value="{{ dateTo }}" class="form-control">
+            </div>
+            <div class="filter-actions">
+                <button type="submit" class="btn btn-primary btn-sm"><i data-lucide="filter"></i>Filtrer</button>
+                {% if q or action or entityType or userId or dateFrom or dateTo %}
+                    <a href="{{ path('app_admin_audit') }}" class="btn btn-ghost btn-sm"><i data-lucide="x"></i>Réinitialiser</a>
+                {% endif %}
+            </div>
+        </form>
+    </div>
+
+    <div class="card">
+        <div class="card-head">
+            <div>
+                <h3 class="card-title"><i data-lucide="scroll-text"></i>{{ total }} événement{{ total > 1 ? 's' : '' }}</h3>
+                <p class="card-subtitle">Les entrées sont immuables et horodatées. Les détails techniques sont disponibles en fin de ligne.</p>
+            </div>
+            <span class="badge badge-muted"><i data-lucide="shield-check"></i>Journal immuable</span>
+        </div>
+
+        {% if logs is empty %}
+            {{ ui.empty('scroll-text', 'Aucun événement', q or action or entityType or userId or dateFrom or dateTo ? 'Aucune entrée d’audit ne correspond à ces critères. Élargissez la période ou réinitialisez les filtres.' : 'Les actions réalisées dans l’application seront tracées ici.', null, null, 'scroll-text') }}
+        {% else %}
+            <div class="table-wrap">
+                <table class="table">
+                    <thead>
+                        <tr>
+                            <th>Date</th>
+                            <th>Utilisateur</th>
+                            <th>Action</th>
+                            <th>Entité</th>
+                            <th>Résumé</th>
+                            <th>IP</th>
+                            <th class="num">Détails</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for log in logs %}
+                            <tr>
+                                <td class="nowrap">
+                                    <span class="text-sm font-semibold">{{ log.createdAt|date('d/m/Y') }}</span>
+                                    <span class="cell-sub">{{ log.createdAt|date('H:i:s') }}</span>
+                                </td>
+                                <td>
+                                    {% if log.user %}
+                                        <div class="cell-main">
+                                            <span class="avatar avatar-sm" style="background: {{ log.user.color }}">{{ initials(log.user.name) }}</span>
+                                            <span>
+                                                <span class="cell-title">{{ log.user.name }}</span>
+                                                <span class="cell-sub">{{ log.user.getRoleLabel() }}</span>
+                                            </span>
+                                        </div>
+                                    {% else %}
+                                        <span class="badge badge-muted">Système</span>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    <span class="badge badge-{{ actionTones[log.action] ?? 'neutral' }}">
+                                        <i data-lucide="{{ actionIcons[log.action] ?? 'activity' }}"></i>{{ log.getActionLabel() }}
+                                    </span>
+                                </td>
+                                <td>
+                                    <span class="code-tag">{{ log.entityType }}</span>
+                                    {% if log.entityId %}<span class="cell-sub">#{{ log.entityId }}</span>{% endif %}
+                                </td>
+                                <td>
+                                    <div class="audit-summary">{{ log.summary }}</div>
+                                </td>
+                                <td class="nowrap">
+                                    {% if log.ip %}<span class="code-tag">{{ log.ip }}</span>{% else %}<span class="text-muted">—</span>{% endif %}
+                                </td>
+                                <td class="num">
+                                    {% if log.details is not empty %}
+                                        <details style="text-align:left;display:inline-block;max-width:260px">
+                                            <summary class="btn btn-ghost btn-sm" style="height:28px;padding:0 8px;font-size:12px;list-style:none">Voir</summary>
+                                            <pre class="code-tag" style="display:block;margin-top:6px;padding:8px;white-space:pre-wrap;word-break:break-word;max-height:180px;overflow:auto">{{ log.details|json_encode(constant('JSON_PRETTY_PRINT')) }}</pre>
+                                        </details>
+                                    {% else %}
+                                        <span class="text-muted">—</span>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {{ ui.pagination(page, pages, total, app.request.query.all) }}
+        {% endif %}
+    </div>
+{% endblock %}

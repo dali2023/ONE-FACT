@@ -1,0 +1,169 @@
+{% extends 'base.html.twig' %}
+{% import '_macros.html.twig' as ui %}
+
+{% block title %}{{ opp.title }}{% endblock %}
+{% block page_title %}{{ opp.title }}{% endblock %}
+{% block page_subtitle %}Opportunité commerciale · {{ opp.getStageLabel() }} · {{ money(opp.amount) }}{% endblock %}
+
+{% block breadcrumb %}
+    <ol class="breadcrumb">
+        <li><a href="{{ path('app_opportunities') }}">Pipeline commercial</a></li>
+        <li class="current">{{ opp.title }}</li>
+    </ol>
+{% endblock %}
+
+{% block page_actions %}
+    {% if can('crm.manage') %}
+        <a href="{{ path('app_activity_new', {opportunity: opp.id}) }}" class="btn btn-secondary"><i data-lucide="calendar-plus"></i>Planifier une activité</a>
+        <a href="{{ path('app_opportunity_edit', {id: opp.id}) }}" class="btn btn-secondary"><i data-lucide="pencil"></i>Modifier</a>
+    {% endif %}
+    {% if can('sales.manage') and opp.thirdParty and opp.thirdParty.isCustomer() %}
+        <a href="{{ path('app_document_new', {type: 'quote', third_party: opp.thirdParty.id}) }}" class="btn btn-primary"><i data-lucide="file-plus"></i>Créer un devis</a>
+    {% endif %}
+{% endblock %}
+
+{% block content %}
+    {% set meta = constant('App\\Entity\\Opportunity::STAGES')[opp.stage] %}
+    <div class="card mb-3">
+        <div class="profile-head">
+            <span class="profile-avatar" style="background: {{ meta.color }}">{{ (meta.label|slice(0, 1))|upper }}</span>
+            <div class="profile-main">
+                <div class="profile-name">
+                    {{ opp.title }}
+                    <span class="stage-badge" style="background: {{ meta.color }}1a; color: {{ meta.color }}"><span class="kanban-dot" style="background: {{ meta.color }}"></span>{{ meta.label }}</span>
+                    {% if opp.isClosed() %}<span class="badge badge-{{ opp.stage == 'won' ? 'success' : 'danger' }}">{{ opp.stage == 'won' ? 'Affaire gagnée' : 'Affaire perdue' }}</span>{% endif %}
+                </div>
+                <div class="profile-meta">
+                    {% if opp.thirdParty %}<span><i data-lucide="building-2" style="width:14px;height:14px;vertical-align:-2px"></i> <a href="{{ path('app_thirdparty_show', {id: opp.thirdParty.id}) }}" class="text-primary">{{ opp.thirdParty.name }}</a></span>{% endif %}
+                    <span class="sep">·</span>
+                    <span>Créée le {{ date_fr(opp.createdAt) }}</span>
+                    {% if opp.expectedCloseDate %}<span class="sep">·</span><span>Clôture prévue le {{ date_fr(opp.expectedCloseDate) }}</span>{% endif %}
+                </div>
+                {% if opp.source %}<div class="tag-list mt-2"><span class="chip"><i data-lucide="radio"></i>Source : {{ opp.source }}</span></div>{% endif %}
+            </div>
+            {% if opp.owner %}
+                <div class="d-flex align-center gap-1">
+                    <span class="avatar avatar-sm" style="background: {{ opp.owner.color }}">{{ initials(opp.owner.name) }}</span>
+                    <div><strong class="text-sm">{{ opp.owner.name }}</strong><div class="cell-sub">{{ opp.owner.roleLabel }}</div></div>
+                </div>
+            {% endif %}
+        </div>
+        <div class="stat-strip">
+            <div class="stat-cell">
+                <div class="stat-label">Montant estimé</div>
+                <div class="stat-value">{{ money(opp.amount) }}</div>
+                <div class="stat-sub">Valeur de l’affaire</div>
+            </div>
+            <div class="stat-cell">
+                <div class="stat-label">Probabilité</div>
+                <div class="stat-value">{{ opp.probability }} %</div>
+                <div class="stat-sub">Montant pondéré : {{ money(opp.getWeightedAmount()) }}</div>
+            </div>
+            <div class="stat-cell">
+                <div class="stat-label">Prochaine action</div>
+                <div class="stat-value" style="font-size:14px">{{ opp.nextAction ?: '—' }}</div>
+                <div class="stat-sub">{{ opp.nextActionDate ? 'Échéance ' ~ date_fr(opp.nextActionDate) : 'Aucune date planifiée' }}</div>
+            </div>
+            <div class="stat-cell">
+                <div class="stat-label">Activités liées</div>
+                <div class="stat-value">{{ activities|length }}</div>
+                <div class="stat-sub">{{ activities|filter(a => not a.done)|length }} à faire</div>
+            </div>
+        </div>
+    </div>
+
+    <div class="doc-layout">
+        <div class="stack">
+            <div class="card">
+                <div class="card-head">
+                    <h3 class="card-title"><i data-lucide="calendar-check"></i>Activités & suivi</h3>
+                    {% if can('crm.manage') %}
+                        <a href="{{ path('app_activity_new', {opportunity: opp.id}) }}" class="btn btn-secondary btn-sm"><i data-lucide="plus"></i>Ajouter</a>
+                    {% endif %}
+                </div>
+                {% if activities is empty %}
+                    {{ ui.empty('calendar-check', 'Aucune activité planifiée', 'Planifiez un appel, un rendez-vous ou une tâche pour faire avancer cette opportunité.', can('crm.manage') ? path('app_activity_new', {opportunity: opp.id}) : null, can('crm.manage') ? 'Planifier une activité' : null, 'calendar-plus') }}
+                {% else %}
+                    <div>
+                        {% for a in activities %}
+                            <div class="activity-row{{ a.done ? ' is-done' }}">
+                                {% if can('crm.manage') %}
+                                    <form method="post" action="{{ path('app_activity_toggle', {id: a.id}) }}">
+                                        {{ ui.csrf() }}
+                                        <button type="submit" class="activity-check{{ a.done ? ' is-done' }}" aria-label="{{ a.done ? 'Rouvrir' : 'Marquer terminée' }}" title="{{ a.done ? 'Rouvrir' : 'Marquer terminée' }}"><i data-lucide="check"></i></button>
+                                    </form>
+                                {% else %}
+                                    <span class="activity-check{{ a.done ? ' is-done' }}"><i data-lucide="check"></i></span>
+                                {% endif %}
+                                <span class="activity-icon{{ a.isOverdue() ? ' tone-danger' : (a.done ? ' tone-success' : '') }}"><i data-lucide="{{ a.getTypeIcon() }}"></i></span>
+                                <div class="activity-body">
+                                    <span class="activity-subject">{{ a.subject }}</span>
+                                    <div class="activity-meta">
+                                        <span>{{ a.getTypeLabel() }}</span>
+                                        {% if a.dueAt %}
+                                            <span>·</span>
+                                            <span class="{{ a.isOverdue() ? 'text-danger font-semibold' }}"><i data-lucide="clock" style="width:12px;height:12px;vertical-align:-2px"></i> {{ datetime_fr(a.dueAt) }}</span>
+                                        {% endif %}
+                                        {% if a.owner %}<span>· {{ a.owner.name }}</span>{% endif %}
+                                        {% if a.done %}<span class="badge badge-success">Terminée</span>{% elseif a.isOverdue() %}<span class="badge badge-danger">En retard</span>{% endif %}
+                                    </div>
+                                    {% if a.notes %}<div class="activity-notes">{{ a.notes }}</div>{% endif %}
+                                </div>
+                                {% if can('crm.manage') %}
+                                    <a href="{{ path('app_activity_edit', {id: a.id}) }}" class="icon-btn" title="Modifier" aria-label="Modifier {{ a.subject }}"><i data-lucide="pencil"></i></a>
+                                {% endif %}
+                            </div>
+                        {% endfor %}
+                    </div>
+                {% endif %}
+            </div>
+
+            {% if opp.notes %}
+                <div class="card">
+                    <div class="card-head"><h3 class="card-title"><i data-lucide="sticky-note"></i>Notes</h3></div>
+                    <div class="card-body"><p class="text-sm mb-0" style="white-space: pre-line">{{ opp.notes }}</p></div>
+                </div>
+            {% endif %}
+        </div>
+
+        <div class="stack">
+            <div class="card">
+                <div class="card-head"><h3 class="card-title"><i data-lucide="git-branch"></i>Avancement du pipeline</h3></div>
+                <div class="card-body">
+                    <div class="workflow-steps">
+                        {% set reached = false %}
+                        {% for key, s in constant('App\\Entity\\Opportunity::STAGES') %}
+                            {% set isCurrent = key == opp.stage %}
+                            {% if isCurrent %}{% set reached = true %}{% endif %}
+                            <div class="wf-step{{ isCurrent ? ' is-current' : (reached ? ' is-done' : '') }}">
+                                <span class="wf-dot" style="{{ isCurrent ? 'background:' ~ s.color ~ ';border-color:' ~ s.color ~ ';color:#fff' : (reached ? 'background:#e8f7f0;border-color:#a7e3c8;color:#0f8a5f' : '') }}"><i data-lucide="{{ reached and not isCurrent ? 'check' : (isCurrent ? 'dot' : 'circle') }}"></i></span>
+                                <div>
+                                    <div class="wf-title" style="{{ isCurrent ? 'color:' ~ s.color : '' }}">{{ s.label }}</div>
+                                    <div class="wf-meta">Probabilité {{ s.probability }} %{% if isCurrent %} · étape actuelle{% endif %}</div>
+                                </div>
+                            </div>
+                        {% endfor %}
+                    </div>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="card-head"><h3 class="card-title"><i data-lucide="info"></i>Détails</h3></div>
+                <div class="card-body">
+                    <dl class="detail-list">
+                        <div class="row"><dt>Client</dt><dd>{% if opp.thirdParty %}<a href="{{ path('app_thirdparty_show', {id: opp.thirdParty.id}) }}" class="text-primary">{{ opp.thirdParty.name }}</a>{% else %}—{% endif %}</dd></div>
+                        <div class="row"><dt>Étape</dt><dd>{{ opp.getStageLabel() }}</dd></div>
+                        <div class="row"><dt>Probabilité</dt><dd>{{ opp.probability }} %</dd></div>
+                        <div class="row"><dt>Montant</dt><dd>{{ money(opp.amount) }}</dd></div>
+                        <div class="row"><dt>Source</dt><dd>{{ opp.source ?: '—' }}</dd></div>
+                        <div class="row"><dt>Prochaine action</dt><dd>{{ opp.nextAction ?: '—' }}</dd></div>
+                        <div class="row"><dt>Date d’action</dt><dd>{{ date_fr(opp.nextActionDate) }}</dd></div>
+                        {% if opp.lostReason %}<div class="row"><dt>Motif de perte</dt><dd class="text-danger">{{ opp.lostReason }}</dd></div>{% endif %}
+                        <div class="row"><dt>Responsable</dt><dd>{{ opp.owner ? opp.owner.name : 'Non assigné' }}</dd></div>
+                        <div class="row"><dt>Dernière mise à jour</dt><dd>{{ datetime_fr(opp.updatedAt) }}</dd></div>
+                    </dl>
+                </div>
+            </div>
+        </div>
+    </div>
+{% endblock %}

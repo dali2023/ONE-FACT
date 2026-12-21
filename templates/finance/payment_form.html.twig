@@ -1,0 +1,223 @@
+{% extends 'base.html.twig' %}
+{% import '_macros.html.twig' as ui %}
+
+{% block title %}Nouveau règlement{% endblock %}
+{% block page_title %}Nouveau règlement client{% endblock %}
+{% block page_subtitle %}Enregistrez un encaissement et affectez-le aux factures ouvertes et/ou aux bons de livraison validés non facturés du client.{% endblock %}
+
+{% block breadcrumb %}
+    <ol class="breadcrumb">
+        <li><a href="{{ path('app_thirdparties') }}">Clients & prospects</a></li>
+        <li><a href="{{ path('app_finance_payments') }}">Règlements</a></li>
+        <li class="current">Nouveau</li>
+    </ol>
+{% endblock %}
+
+{% block page_actions %}
+    <a href="{{ path('app_finance_payments') }}" class="btn btn-secondary"><i data-lucide="arrow-left"></i>Retour aux règlements</a>
+{% endblock %}
+
+{% block content %}
+    {% set currency = app.user.company.currency %}
+    {% set symbol = currency == 'EUR' ? '€' : (currency == 'USD' ? '$' : (currency == 'GBP' ? '£' : (currency == 'TND' ? 'DT' : (currency == 'MAD' ? 'DH' : (currency == 'XOF' or currency == 'XAF' ? 'FCFA' : currency))))) %}
+    {% set allocatedTotal = 0 %}
+    {% for inv in openInvoices %}
+        {% if form.allocations[inv.invoice.id] is defined and form.allocations[inv.invoice.id] != '' %}
+            {% set allocatedTotal = allocatedTotal + form.allocations[inv.invoice.id] %}
+        {% endif %}
+    {% endfor %}
+    {% for row in openDeliveries %}
+        {% if form.allocations[row.delivery.id] is defined and form.allocations[row.delivery.id] != '' %}
+            {% set allocatedTotal = allocatedTotal + form.allocations[row.delivery.id] %}
+        {% endif %}
+    {% endfor %}
+
+    <form method="post" action="{{ path('app_finance_payment_new') }}" data-payment-form class="stack" novalidate>
+        {{ ui.csrf() }}
+        {% if errors._global is defined %}
+            <div class="alert alert-danger"><i data-lucide="alert-circle"></i><div><strong>Enregistrement impossible.</strong> {{ errors._global }}</div></div>
+        {% endif %}
+
+        <div class="grid grid-2-1">
+            <div class="stack">
+                <div class="card">
+                    <div class="card-head">
+                        <div>
+                            <h3 class="card-title"><i data-lucide="banknote"></i>Informations du règlement</h3>
+                            <p class="card-subtitle">Le numéro de règlement est généré automatiquement à l’enregistrement.</p>
+                        </div>
+                    </div>
+                    <div class="card-body">
+                        <div class="form-grid">
+                            <div class="form-group span-full">
+                                <label class="form-label" for="third_party_id">Client <span class="req">*</span></label>
+                                <select id="third_party_id" name="third_party_id" class="form-select{{ errors.third_party_id is defined ? ' is-invalid' }}" required>
+                                    <option value="">— Sélectionner un client —</option>
+                                    {% for tp in thirdParties %}
+                                        <option value="{{ tp.id }}"{{ form.third_party_id == tp.id ? ' selected' }}>{{ tp.name }} ({{ tp.code }}){{ tp.isBlocked() ? ' — bloqué' : '' }}</option>
+                                    {% endfor %}
+                                </select>
+                                <span class="form-hint">Les factures ouvertes et les bons de livraison validés non facturés du client s’affichent automatiquement pour affecter le règlement.</span>
+                                {{ ui.error('third_party_id', errors) }}
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label" for="amount">Montant reçu ({{ currency }}) <span class="req">*</span></label>
+                                <div class="input-group">
+                                    <input type="text" inputmode="decimal" id="amount" name="amount" value="{{ form.amount }}" class="form-control{{ errors.amount is defined ? ' is-invalid' }}" required placeholder="0,00" autocomplete="off">
+                                    <span class="input-addon">{{ symbol }}</span>
+                                </div>
+                                {{ ui.error('amount', errors) }}
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label" for="date">Date du règlement <span class="req">*</span></label>
+                                <input type="date" id="date" name="date" value="{{ form.date }}" class="form-control{{ errors.date is defined ? ' is-invalid' }}" required>
+                                {{ ui.error('date', errors) }}
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label" for="method">Mode de règlement <span class="req">*</span></label>
+                                <select id="method" name="method" class="form-select{{ errors.method is defined ? ' is-invalid' }}">
+                                    {% for key, label in methods %}
+                                        <option value="{{ key }}"{{ form.method == key ? ' selected' }}>{{ label }}</option>
+                                    {% endfor %}
+                                </select>
+                                {{ ui.error('method', errors) }}
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label" for="reference">Référence</label>
+                                <input type="text" id="reference" name="reference" value="{{ form.reference }}" class="form-control" maxlength="100" placeholder="N° de virement, chèque, transaction…">
+                            </div>
+                            <div class="form-group span-full">
+                                <label class="form-label" for="notes">Notes internes</label>
+                                <textarea id="notes" name="notes" rows="3" class="form-control" placeholder="Commentaire, rapprochement bancaire…">{{ form.notes }}</textarea>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <div class="card-head">
+                        <div>
+                            <h3 class="card-title"><i data-lucide="list-checks"></i>Affectation aux factures et bons de livraison</h3>
+                            <p class="card-subtitle">Double-cliquez sur un montant pour solder la ligne. Laisser vide pour un acompte non affecté.</p>
+                        </div>
+                        {% if selectedThirdParty %}
+                            <a href="{{ path('app_thirdparty_show', {id: selectedThirdParty.id}) }}" class="chip"><i data-lucide="user"></i>{{ selectedThirdParty.name }}</a>
+                        {% endif %}
+                    </div>
+                    <div class="card-body">
+                        <div class="alloc-box" id="allocationsBox">
+                            {% if openInvoices is not empty or openDeliveries is not empty %}
+                                <div class="alloc-box-head">
+                                    <span><i data-lucide="list-checks" style="width:15px;height:15px;vertical-align:middle"></i> Documents ouverts</span>
+                                    <span>
+                                        {% if openInvoices is not empty %}
+                                            {% set balanceTotal = 0 %}
+                                            {% for inv in openInvoices %}{% set balanceTotal = balanceTotal + inv.balance %}{% endfor %}
+                                            Factures : <strong>{{ money(balanceTotal) }}</strong>
+                                        {% endif %}
+                                        {% if openInvoices is not empty and openDeliveries is not empty %} · {% endif %}
+                                        {% if openDeliveries is not empty %}
+                                            {% set deliveryTotal = 0 %}
+                                            {% for row in openDeliveries %}{% set deliveryTotal = deliveryTotal + row.payable %}{% endfor %}
+                                            BL : <strong>{{ money(deliveryTotal) }}</strong>
+                                        {% endif %}
+                                    </span>
+                                </div>
+                                {% if openInvoices is not empty %}
+                                    <div class="alloc-group-label"><i data-lucide="receipt-text" style="width:14px;height:14px;vertical-align:-2px"></i> Factures ouvertes</div>
+                                    {% for inv in openInvoices %}
+                                        <div class="alloc-row">
+                                            <div class="alloc-info">
+                                                <strong>
+                                                    <a href="{{ path('app_document_show', {id: inv.invoice.id}) }}" target="_blank" rel="noopener">{{ inv.invoice.number }}</a>
+                                                    {% if inv.daysOverdue > 0 %}
+                                                        <span class="badge badge-danger" style="margin-left:6px">Échue {{ inv.daysOverdue }} j</span>
+                                                    {% elseif inv.daysOverdue == 0 %}
+                                                        <span class="badge badge-warning" style="margin-left:6px">Échéance aujourd’hui</span>
+                                                    {% endif %}
+                                                </strong>
+                                                <small>Émise le {{ date_fr(inv.invoice.issueDate) }} · Échéance {{ inv.invoice.dueDate ? date_fr(inv.invoice.dueDate) : '—' }} · Solde {{ money(inv.balance) }}</small>
+                                            </div>
+                                            <div class="input-group">
+                                                <input type="text" inputmode="decimal" name="allocations[{{ inv.invoice.id }}]" value="{{ form.allocations[inv.invoice.id] ?? '' }}" class="form-control form-control-sm text-right" placeholder="0,00" data-alloc-input data-doc-kind="invoice" data-balance="{{ inv.balance }}" aria-label="Montant affecté à la facture {{ inv.invoice.number }}">
+                                                <span class="input-addon">{{ symbol }}</span>
+                                            </div>
+                                        </div>
+                                    {% endfor %}
+                                {% endif %}
+                                {% if openDeliveries is not empty %}
+                                    <div class="alloc-group-label"><i data-lucide="truck" style="width:14px;height:14px;vertical-align:-2px"></i> Bons de livraison validés à encaisser</div>
+                                    {% for row in openDeliveries %}
+                                        {% set d = row.delivery %}
+                                        <div class="alloc-row">
+                                            <div class="alloc-info">
+                                                <strong>
+                                                    <a href="{{ path('app_document_show', {id: d.id}) }}" target="_blank" rel="noopener">{{ d.number }}</a>
+                                                    {% if d.parent %}<span class="text-xs text-muted" style="margin-left:6px">Commande {{ d.parent.number }}</span>{% endif %}
+                                                </strong>
+                                                <small>Livré le {{ date_fr(d.issueDate) }} · Reste à facturer {{ money(row.remaining) }}{% if row.paid > 0 %} · déjà encaissé {{ money(row.paid) }}{% endif %} · encaissable {{ money(row.payable) }}</small>
+                                            </div>
+                                            <div class="input-group">
+                                                <input type="text" inputmode="decimal" name="allocations[{{ d.id }}]" value="{{ form.allocations[d.id] ?? '' }}" class="form-control form-control-sm text-right" placeholder="0,00" data-alloc-input data-doc-kind="delivery" data-balance="{{ row.payable }}" aria-label="Montant affecté au bon de livraison {{ d.number }}">
+                                                <span class="input-addon">{{ symbol }}</span>
+                                            </div>
+                                        </div>
+                                    {% endfor %}
+                                {% endif %}
+                                <div class="alloc-total"><span>Total affecté</span><span id="allocationsTotal">{{ money(allocatedTotal) }}</span></div>
+                            {% elseif selectedThirdParty %}
+                                <div class="alloc-empty"><i data-lucide="check-circle-2" style="width:18px;height:18px;color:#10b981;vertical-align:middle"></i> Aucune facture ouverte ni bon de livraison à encaisser pour ce client. Le règlement sera enregistré comme acompte non affecté.</div>
+                            {% else %}
+                                <div class="alloc-empty">Sélectionnez un client pour afficher ses factures ouvertes et bons de livraison à encaisser.</div>
+                            {% endif %}
+                        </div>
+                        <div class="form-hint" id="allocationsHint" style="margin-top:8px">Saisissez un montant ou affectez les factures et bons de livraison.</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="stack">
+                <div class="card side-card">
+                    <div class="card-head"><h3 class="card-title"><i data-lucide="info"></i>Règles d’encaissement</h3></div>
+                    <div class="card-body">
+                        <ul class="stack-sm text-sm text-muted" style="padding-left:16px;margin:0;list-style:disc">
+                            <li>Le montant affecté ne peut pas dépasser le montant du règlement, le solde de chaque facture ni le reste à encaisser de chaque bon de livraison.</li>
+                            <li>Un règlement partiel laisse la facture au statut « Partiellement réglée » ; un acompte sur BL est transféré automatiquement à la facture issue de ces BL lors de sa validation.</li>
+                            <li>Le solde d’une facture est automatiquement réduit des avoirs qui lui sont imputés.</li>
+                            <li>Un trop-perçu ou un règlement sans affectation est conservé comme acompte du client.</li>
+                        </ul>
+                    </div>
+                </div>
+
+                {% if selectedThirdParty %}
+                    <div class="card side-card">
+                        <div class="card-head"><h3 class="card-title"><i data-lucide="user"></i>Client sélectionné</h3></div>
+                        <div class="card-body">
+                            <dl class="detail-list">
+                                <div class="row"><dt>Raison sociale</dt><dd>{{ selectedThirdParty.name }}</dd></div>
+                                <div class="row"><dt>Code</dt><dd><span class="code-tag">{{ selectedThirdParty.code }}</span></dd></div>
+                                <div class="row"><dt>Type</dt><dd>{{ selectedThirdParty.getTypeLabel() }}</dd></div>
+                                <div class="row"><dt>Statut</dt><dd><span class="badge badge-{{ status_class(selectedThirdParty.status) }}">{{ selectedThirdParty.getStatusLabel() }}</span></dd></div>
+                                {% if selectedThirdParty.email %}<div class="row"><dt>E-mail</dt><dd>{{ selectedThirdParty.email }}</dd></div>{% endif %}
+                                <div class="row"><dt>Factures ouvertes</dt><dd>{{ openInvoices|length }}</dd></div>
+                                <div class="row"><dt>BL à encaisser</dt><dd>{{ openDeliveries|length }}</dd></div>
+                            </dl>
+                            <div class="divider"></div>
+                            <a href="{{ path('app_thirdparty_show', {id: selectedThirdParty.id, tab: 'factures'}) }}" class="btn btn-secondary btn-sm btn-block"><i data-lucide="external-link"></i>Ouvrir la fiche client</a>
+                        </div>
+                    </div>
+                {% endif %}
+
+                <div class="card side-card">
+                    <div class="card-head"><h3 class="card-title"><i data-lucide="check"></i>Enregistrement</h3></div>
+                    <div class="card-body">
+                        <div class="action-stack">
+                            <button type="submit" class="btn btn-success"><i data-lucide="save"></i>Enregistrer le règlement</button>
+                            <a href="{{ path('app_finance_payments') }}" class="btn btn-secondary">Annuler</a>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </form>
+{% endblock %}

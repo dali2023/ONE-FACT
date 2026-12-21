@@ -1,0 +1,162 @@
+{% extends 'base.html.twig' %}
+{% import '_macros.html.twig' as ui %}
+
+{% block title %}État des stocks{% endblock %}
+{% block page_title %}État des stocks{% endblock %}
+{% block page_subtitle %}
+    {% if selectedWarehouse %}Stock du dépôt « {{ selectedWarehouse.name }} » ({{ selectedWarehouse.code }}).{% else %}Vue consolidée de tous les dépôts : quantités physiques, réservées et disponibles.{% endif %}
+    Le disponible correspond au physique diminué des réservations de commandes confirmées.
+{% endblock %}
+
+{% block page_actions %}
+    {% if can('stock.manage') %}
+        <a href="{{ path('app_stock_movements') }}" class="btn btn-secondary"><i data-lucide="history"></i>Mouvements</a>
+        <a href="{{ path('app_stock_transfer') }}" class="btn btn-secondary"><i data-lucide="arrow-left-right"></i>Transfert</a>
+        <a href="{{ path('app_stock_adjust') }}" class="btn btn-primary"><i data-lucide="clipboard-check"></i>Ajustement d’inventaire</a>
+    {% endif %}
+{% endblock %}
+
+{% block content %}
+    <div class="kpi-grid">
+        <div class="kpi-card">
+            <div class="kpi-top"><span class="kpi-label">Valeur du stock (coût d’achat)</span><span class="kpi-icon"><i data-lucide="wallet"></i></span></div>
+            <div class="kpi-value">{{ money(kpis.value) }}</div>
+            <div class="kpi-meta"><span>{{ qty(kpis.units) }} unité{{ kpis.units > 1 ? 's' : '' }} en stock physique</span></div>
+        </div>
+        <div class="kpi-card">
+            <div class="kpi-top"><span class="kpi-label">Valeur de revente potentielle</span><span class="kpi-icon tone-info"><i data-lucide="trending-up"></i></span></div>
+            <div class="kpi-value">{{ money(kpis.sale_value) }}</div>
+            <div class="kpi-meta"><span>Marge potentielle : {{ money(kpis.sale_value - kpis.value) }}</span></div>
+        </div>
+        <div class="kpi-card">
+            <div class="kpi-top"><span class="kpi-label">Quantités réservées</span><span class="kpi-icon tone-violet"><i data-lucide="lock"></i></span></div>
+            <div class="kpi-value">{{ qty(kpis.reserved) }}</div>
+            <div class="kpi-meta"><span>Commandes clients confirmées en attente de livraison</span></div>
+        </div>
+        <div class="kpi-card">
+            <div class="kpi-top"><span class="kpi-label">Alertes de stock bas</span><span class="kpi-icon tone-{{ kpis.low > 0 ? 'danger' : 'success' }}"><i data-lucide="{{ kpis.low > 0 ? 'alert-triangle' : 'check-circle-2' }}"></i></span></div>
+            <div class="kpi-value">{{ kpis.low }} <small>sur {{ kpis.references }} référence{{ kpis.references > 1 ? 's' : '' }}</small></div>
+            <div class="kpi-meta"><span>Articles dont le disponible est inférieur ou égal au seuil minimum</span></div>
+        </div>
+    </div>
+
+    <div class="card filter-card">
+        <form method="get" action="{{ path('app_stock_levels') }}" class="filter-form">
+            <div class="filter-field grow">
+                <label for="stockSearch">Rechercher</label>
+                <div class="input-icon">
+                    <i data-lucide="search"></i>
+                    <input type="search" id="stockSearch" name="q" value="{{ q }}" class="form-control" placeholder="Article, SKU, catégorie, code-barres…">
+                </div>
+            </div>
+            <div class="filter-field">
+                <label for="stockWarehouse">Dépôt</label>
+                <select id="stockWarehouse" name="warehouse" class="form-select" data-auto-submit>
+                    <option value="">Tous les dépôts</option>
+                    {% for w in warehouses %}
+                        <option value="{{ w.id }}"{{ warehouseId == w.id ? ' selected' }}>{{ w.name }}{{ w.active ? '' : ' (inactif)' }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="filter-field">
+                <label for="stockCategory">Catégorie</label>
+                <select id="stockCategory" name="category" class="form-select" data-auto-submit>
+                    <option value="">Toutes les catégories</option>
+                    {% for c in categories %}
+                        <option value="{{ c }}"{{ category == c ? ' selected' }}>{{ c }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="filter-field">
+                <label for="stockLow">Filtre</label>
+                <label class="switch" style="margin-top:6px;height:34px">
+                    <input type="checkbox" id="stockLow" name="low" value="1"{{ onlyLow ? ' checked' }} data-auto-submit>
+                    <span>Stock bas uniquement</span>
+                </label>
+            </div>
+            <div class="filter-actions">
+                <button type="submit" class="btn btn-primary btn-sm"><i data-lucide="filter"></i>Filtrer</button>
+                {% if q or warehouseId or category or onlyLow %}
+                    <a href="{{ path('app_stock_levels') }}" class="btn btn-ghost btn-sm"><i data-lucide="x"></i>Réinitialiser</a>
+                {% endif %}
+            </div>
+        </form>
+    </div>
+
+    <div class="card">
+        <div class="card-head">
+            <div>
+                <h3 class="card-title"><i data-lucide="boxes"></i>{{ total }} référence{{ total > 1 ? 's' : '' }} {{ selectedWarehouse ? 'dans ' ~ selectedWarehouse.name : 'en stock' }}</h3>
+                <p class="card-subtitle">Les mouvements sont créés uniquement par les validations de documents, les transferts et les ajustements d’inventaire — jamais directement.</p>
+            </div>
+            <div class="stock-legend">
+                <span><i data-lucide="circle" style="width:9px;height:9px;fill:#10b981;color:#10b981;vertical-align:0"></i> Disponible</span>
+                <span><i data-lucide="circle" style="width:9px;height:9px;fill:#f59e0b;color:#f59e0b;vertical-align:0"></i> Sous le seuil</span>
+                <span><i data-lucide="circle" style="width:9px;height:9px;fill:#ef4444;color:#ef4444;vertical-align:0"></i> Épuisé</span>
+            </div>
+        </div>
+
+        {% if rows is empty %}
+            {{ ui.empty('boxes', 'Aucun article stockable', q or category or onlyLow or warehouseId ? 'Aucun résultat pour ces critères. Essayez un autre filtre ou réinitialisez la recherche.' : 'Ajoutez des articles stockables dans le catalogue pour suivre leur stock.', can('product.manage') and not q and not category and not onlyLow and not warehouseId ? path('app_product_new') : null, can('product.manage') and not q and not category and not onlyLow and not warehouseId ? 'Nouvel article' : null, 'package-plus') }}
+        {% else %}
+            <div class="table-wrap">
+                <table class="table">
+                    <thead>
+                        <tr>
+                            <th>Article</th>
+                            {% for col in columns %}
+                                <th class="num">{{ col.name }}{% if not col.active %} <span class="badge badge-muted">inactif</span>{% endif %}</th>
+                            {% endfor %}
+                            <th class="num">Total {{ selectedWarehouse ? 'dépôt' : 'tous dépôts' }}</th>
+                            <th class="num">Seuil min.</th>
+                            <th class="num">Valeur achat</th>
+                            <th class="num">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for row in rows %}
+                            {% set p = row.product %}
+                            <tr>
+                                <td>
+                                    <div class="cell-main">
+                                        <span class="product-thumb" style="width:34px;height:34px;border-radius:9px"><i data-lucide="package"></i></span>
+                                        <span>
+                                            <a href="{{ path('app_product_show', {id: p.id}) }}" class="cell-title">{{ p.name }}</a>
+                                            <span class="cell-sub"><span class="code-tag">{{ p.sku }}</span>{% if p.category %} · {{ p.category }}{% endif %}</span>
+                                        </span>
+                                    </div>
+                                </td>
+                                {% for col in columns %}
+                                    {% set lvl = row.levels[col.id] ?? null %}
+                                    <td class="num">
+                                        {% if lvl %}
+                                            <strong class="{{ lvl.available <= 0 ? 'text-danger' : (lvl.available <= p.minStock ? 'text-warning' : 'text-success') }}">{{ qty(lvl.available) }}</strong>
+                                            <span class="cell-sub">phys. {{ qty(lvl.physical) }} · rés. {{ qty(lvl.reserved) }}</span>
+                                        {% else %}—{% endif %}
+                                    </td>
+                                {% endfor %}
+                                <td class="num">
+                                    <strong class="{{ row.available <= 0 ? 'text-danger' : (row.low ? 'text-warning' : 'text-success') }}">{{ qty(row.available) }} {{ p.unit }}</strong>
+                                    <span class="cell-sub">phys. {{ qty(row.physical) }} · rés. {{ qty(row.reserved) }}</span>
+                                    {% if row.low %}<span class="badge badge-warning" style="margin-left:4px"><i data-lucide="alert-triangle"></i>Bas</span>{% endif %}
+                                </td>
+                                <td class="num text-muted">{{ qty(p.minStock) }} {{ p.unit }}</td>
+                                <td class="num font-semibold">{{ money(row.value) }}</td>
+                                <td class="num">
+                                    <div class="d-inline-flex gap-1">
+                                        <a href="{{ path('app_product_show', {id: p.id}) }}" class="icon-btn" title="Fiche article" aria-label="Voir {{ p.name }}"><i data-lucide="eye"></i></a>
+                                        {% if can('stock.manage') %}
+                                            <a href="{{ path('app_stock_transfer', {product_id: p.id, from_id: selectedWarehouse ? selectedWarehouse.id : null}) }}" class="icon-btn" title="Transférer" aria-label="Transférer {{ p.name }}"><i data-lucide="arrow-left-right"></i></a>
+                                            <a href="{{ path('app_stock_adjust', {product_id: p.id, warehouse_id: selectedWarehouse ? selectedWarehouse.id : null}) }}" class="icon-btn" title="Ajuster le stock" aria-label="Ajuster {{ p.name }}"><i data-lucide="clipboard-check"></i></a>
+                                        {% endif %}
+                                    </div>
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {{ ui.pagination(page, pages, total, app.request.query.all) }}
+        {% endif %}
+    </div>
+{% endblock %}

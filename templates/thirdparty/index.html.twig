@@ -1,0 +1,169 @@
+{% extends 'base.html.twig' %}
+{% import '_macros.html.twig' as ui %}
+
+{% block title %}Clients & prospects{% endblock %}
+{% block page_title %}Clients & prospects{% endblock %}
+{% block page_subtitle %}Pilotez votre portefeuille : coordonnées, encours, chiffre d’affaires et historique commercial de chaque tiers.{% endblock %}
+
+{% block page_actions %}
+    {% if can('thirdparty.manage') %}
+        <div class="dropdown" data-dropdown>
+            <button type="button" class="btn btn-primary dropdown-toggle" data-dropdown-toggle><i data-lucide="plus"></i>Nouveau tiers <i data-lucide="chevron-down"></i></button>
+            <div class="dropdown-menu dropdown-menu-right">
+                <a href="{{ path('app_thirdparty_new', {type: 'customer'}) }}" class="dropdown-item"><i data-lucide="user-plus"></i><span><strong>Client</strong><small>Compte client actif</small></span></a>
+                <a href="{{ path('app_thirdparty_new', {type: 'prospect'}) }}" class="dropdown-item"><i data-lucide="user-search"></i><span><strong>Prospect</strong><small>Piste commerciale</small></span></a>
+                <a href="{{ path('app_thirdparty_new', {type: 'supplier'}) }}" class="dropdown-item"><i data-lucide="factory"></i><span><strong>Fournisseur</strong><small>Partenaire d’approvisionnement</small></span></a>
+            </div>
+        </div>
+    {% endif %}
+{% endblock %}
+
+{% block content %}
+    {# Onglets par type #}
+    <div class="tabs-bar">
+        {% set typeTabs = {all: 'Tous les tiers', customer: 'Clients', prospect: 'Prospects', supplier: 'Fournisseurs'} %}
+        {% for key, label in typeTabs %}
+            <a href="{{ path('app_thirdparties', app.request.query.all|merge({type: key == 'all' ? null : key, page: null})) }}" class="tab{{ (type == '' and key == 'all') or type == key ? ' active' }}">
+                {{ label }} <span class="tab-count">{{ counts[key] ?? 0 }}</span>
+            </a>
+        {% endfor %}
+    </div>
+
+    <div class="card filter-card">
+        <form method="get" action="{{ path('app_thirdparties') }}" class="filter-form">
+            {% if type %}<input type="hidden" name="type" value="{{ type }}">{% endif %}
+            <div class="filter-field grow">
+                <label for="tpSearch">Rechercher</label>
+                <div class="input-icon">
+                    <i data-lucide="search"></i>
+                    <input type="search" id="tpSearch" name="q" value="{{ q }}" class="form-control" placeholder="Raison sociale, code, e-mail, ville, contact…">
+                </div>
+            </div>
+            <div class="filter-field">
+                <label for="tpStatus">Statut</label>
+                <select id="tpStatus" name="status" class="form-select" data-auto-submit>
+                    <option value="">Tous les statuts</option>
+                    {% for key, label in constant('App\\Entity\\ThirdParty::STATUSES') %}
+                        <option value="{{ key }}"{{ status == key ? ' selected' }}>{{ label }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="filter-actions">
+                <button type="submit" class="btn btn-primary btn-sm"><i data-lucide="filter"></i>Filtrer</button>
+                {% if q or status or type %}
+                    <a href="{{ path('app_thirdparties') }}" class="btn btn-ghost btn-sm"><i data-lucide="x"></i>Réinitialiser</a>
+                {% endif %}
+            </div>
+        </form>
+    </div>
+
+    <div class="card">
+        <div class="card-head">
+            <div>
+                <h3 class="card-title"><i data-lucide="users"></i>{{ total }} tiers{{ total > 1 ? 's' : '' }}</h3>
+                <p class="card-subtitle">{{ type ? typeTabs[type] : 'Tous les types confondus' }}{% if status %} · statut « {{ constant('App\\Entity\\ThirdParty::STATUSES')[status] ?? status }} »{% endif %}</p>
+            </div>
+            <div class="stock-legend">
+                <span><span class="legend-dot" style="background: #3b5bfd"></span>Client</span>
+                <span><span class="legend-dot" style="background: #f59e0b"></span>Prospect</span>
+                <span><span class="legend-dot" style="background: #0f766e"></span>Fournisseur</span>
+            </div>
+        </div>
+
+        {% if thirdParties is empty %}
+            {{ ui.empty('users', 'Aucun tiers trouvé', q or status or type ? 'Aucun résultat pour ces critères de recherche. Essayez une autre recherche ou réinitialisez les filtres.' : 'Ajoutez vos clients, prospects et fournisseurs pour démarrer.', can('thirdparty.manage') and not q and not status ? path('app_thirdparty_new', {type: 'customer'}) : null, can('thirdparty.manage') and not q and not status ? 'Nouveau client' : null, 'user-plus') }}
+        {% else %}
+            <div class="table-wrap">
+                <table class="table">
+                    <thead>
+                        <tr>
+                            <th>Tiers</th>
+                            <th>Type / statut</th>
+                            <th>Coordonnées</th>
+                            <th>Responsable</th>
+                            <th class="num">CA / achats</th>
+                            <th class="num">Encours</th>
+                            <th class="num">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for tp in thirdParties %}
+                            {% set st = stats[tp.id] ?? {revenue: 0, outstanding: 0, overdue: 0, quotes: 0, orders: 0, purchases: 0, open_quotes: 0} %}
+                            <tr>
+                                <td>
+                                    <div class="cell-main">
+                                        <span class="avatar avatar-sm" style="background: {{ tp.type == 'supplier' ? '#0f766e' : (tp.type == 'prospect' ? '#d97706' : '#3b5bfd') }}">{{ initials(tp.name) }}</span>
+                                        <div>
+                                            <a href="{{ path('app_thirdparty_show', {id: tp.id}) }}" class="cell-title">{{ tp.name }}</a>
+                                            <span class="cell-sub"><span class="code-tag">{{ tp.code }}</span>{% if tp.city %} · {{ tp.city }}{% endif %}</span>
+                                        </div>
+                                    </div>
+                                </td>
+                                <td>
+                                    <span class="badge badge-{{ tp.type == 'supplier' ? 'info' : (tp.type == 'prospect' ? 'warning' : 'primary') }}">{{ tp.getTypeLabel() }}</span>
+                                    <span class="badge badge-{{ status_class(tp.status) }}">{{ tp.getStatusLabel() }}</span>
+                                </td>
+                                <td>
+                                    {% if tp.contactName %}<span class="cell-title text-sm">{{ tp.contactName }}</span>{% endif %}
+                                    {% if tp.email %}<span class="cell-sub">{{ tp.email }}</span>{% endif %}
+                                    {% if tp.phone %}<span class="cell-sub">{{ tp.phone }}</span>{% endif %}
+                                    {% if not tp.contactName and not tp.email and not tp.phone %}<span class="text-muted">—</span>{% endif %}
+                                </td>
+                                <td>
+                                    {% if tp.owner %}
+                                        <div class="cell-main">
+                                            <span class="avatar avatar-sm" style="background: {{ tp.owner.color }}">{{ initials(tp.owner.name) }}</span>
+                                            <span class="text-sm">{{ tp.owner.name }}</span>
+                                        </div>
+                                    {% else %}
+                                        <span class="text-muted">Non assigné</span>
+                                    {% endif %}
+                                </td>
+                                <td class="num">
+                                    {% if tp.type == 'supplier' %}
+                                        <span class="font-semibold">{{ money(st.purchases) }}</span>
+                                        <span class="cell-sub">Achats</span>
+                                    {% else %}
+                                        <span class="font-semibold">{{ money(st.revenue) }}</span>
+                                        <span class="cell-sub">{{ st.orders }} commande{{ st.orders > 1 ? 's' : '' }} · {{ st.quotes }} devis</span>
+                                    {% endif %}
+                                </td>
+                                <td class="num">
+                                    {% if tp.type == 'supplier' %}
+                                        <span class="text-muted">—</span>
+                                    {% else %}
+                                        {% if st.outstanding > 0 %}
+                                            <span class="font-semibold">{{ money(st.outstanding) }}</span>
+                                            {% if st.overdue > 0 %}
+                                                <span class="cell-sub text-danger">dont {{ money(st.overdue) }} échu</span>
+                                            {% else %}
+                                                <span class="cell-sub text-success">à jour</span>
+                                            {% endif %}
+                                        {% else %}
+                                            <span class="badge badge-success">Soldé</span>
+                                        {% endif %}
+                                        {% if st.open_quotes > 0 %}<span class="cell-sub">{{ st.open_quotes }} devis en cours</span>{% endif %}
+                                    {% endif %}
+                                </td>
+                                <td class="num">
+                                    <div class="d-inline-flex gap-1">
+                                        <a href="{{ path('app_thirdparty_show', {id: tp.id}) }}" class="icon-btn" title="Voir la fiche" aria-label="Voir la fiche de {{ tp.name }}"><i data-lucide="eye"></i></a>
+                                        {% if can('thirdparty.manage') %}
+                                            <a href="{{ path('app_thirdparty_edit', {id: tp.id}) }}" class="icon-btn" title="Modifier" aria-label="Modifier {{ tp.name }}"><i data-lucide="pencil"></i></a>
+                                        {% endif %}
+                                        {% if can('sales.manage') and tp.isCustomer() %}
+                                            <a href="{{ path('app_document_new', {type: 'quote', third_party: tp.id}) }}" class="icon-btn" title="Nouveau devis" aria-label="Nouveau devis pour {{ tp.name }}"><i data-lucide="file-plus"></i></a>
+                                        {% elseif can('purchase.manage') and tp.isSupplier() %}
+                                            <a href="{{ path('app_document_new', {type: 'purchase_order', third_party: tp.id}) }}" class="icon-btn" title="Nouvelle commande fournisseur" aria-label="Nouvelle commande fournisseur pour {{ tp.name }}"><i data-lucide="shopping-bag"></i></a>
+                                        {% endif %}
+                                    </div>
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {{ ui.pagination(page, pages, total, app.request.query.all) }}
+        {% endif %}
+    </div>
+{% endblock %}

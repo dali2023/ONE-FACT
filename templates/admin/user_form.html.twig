@@ -1,0 +1,179 @@
+{% extends 'base.html.twig' %}
+{% import '_macros.html.twig' as ui %}
+
+{% block title %}{{ isNew ? 'Nouvel utilisateur' : 'Modifier ' ~ target.name }}{% endblock %}
+{% block page_title %}{{ isNew ? 'Nouvel utilisateur' : 'Modifier l’utilisateur' }}{% endblock %}
+{% block page_subtitle %}{{ isNew ? 'Créez un compte et attribuez-lui un rôle pour accéder à l’ERP.' : 'Mettez à jour le compte de ' ~ target.name ~ ' (' ~ target.getRoleLabel() ~ ').' }}{% endblock %}
+
+{% block breadcrumb %}
+    <ol class="breadcrumb">
+        <li><a href="{{ path('app_admin_users') }}">Utilisateurs & rôles</a></li>
+        <li class="current">{{ isNew ? 'Nouveau' : target.name }}</li>
+    </ol>
+{% endblock %}
+
+{% block page_actions %}
+    <a href="{{ path('app_admin_users') }}" class="btn btn-secondary"><i data-lucide="arrow-left"></i>Retour</a>
+{% endblock %}
+
+{% block content %}
+    <form method="post" action="{{ isNew ? path('app_admin_user_new') : path('app_admin_user_edit', {id: target.id}) }}" class="stack" novalidate>
+        {{ ui.csrf() }}
+        {% if errors._global is defined %}
+            <div class="alert alert-danger"><i data-lucide="alert-circle"></i><div>{{ errors._global }}</div></div>
+        {% endif %}
+        {% if isSelf %}
+            <div class="alert alert-info">
+                <i data-lucide="info"></i>
+                <div><strong>Vous modifiez votre propre compte.</strong> Votre rôle administrateur et votre statut actif ne peuvent pas être retirés afin de garantir l’accès à l’administration.</div>
+            </div>
+        {% endif %}
+
+        <div class="grid grid-2-1">
+            <div class="stack">
+                <div class="card">
+                    <div class="card-head">
+                        <div>
+                            <h3 class="card-title"><i data-lucide="user"></i>Identité du compte</h3>
+                            <p class="card-subtitle">Le nom et la couleur servent à identifier l’utilisateur dans les documents et le journal d’audit.</p>
+                        </div>
+                    </div>
+                    <div class="card-body">
+                        <div class="form-grid">
+                            <div class="form-group">
+                                <label class="form-label" for="name">Nom complet <span class="req">*</span></label>
+                                <input type="text" id="name" name="name" value="{{ form.name }}" class="form-control{{ errors.name is defined ? ' is-invalid' }}" required maxlength="120" placeholder="Prénom Nom" autocomplete="off">
+                                {{ ui.error('name', errors) }}
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label" for="email">Adresse e-mail <span class="req">*</span></label>
+                                <input type="email" id="email" name="email" value="{{ form.email }}" class="form-control{{ errors.email is defined ? ' is-invalid' }}" required maxlength="180" placeholder="prenom.nom@societe.fr" autocomplete="off">
+                                <span class="form-hint">Identifiant de connexion, unique toutes sociétés confondues.</span>
+                                {{ ui.error('email', errors) }}
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label" for="color">Couleur d’identification</label>
+                                <div class="color-input">
+                                    <input type="color" id="color" name="color" value="{{ form.color ?: '#3b5bfd' }}" aria-label="Couleur de l’avatar">
+                                    <span class="code-tag" id="colorValue">{{ form.color ?: '#3b5bfd' }}</span>
+                                    <span class="form-hint">Utilisée pour l’avatar et les graphiques.</span>
+                                </div>
+                                {{ ui.error('color', errors) }}
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label" for="active">Statut du compte</label>
+                                <label class="switch" style="height:40px">
+                                    <input type="checkbox" id="active" name="active" value="1"{{ form.active ? ' checked' }} aria-label="Compte actif">
+                                    <span>{{ form.active ? 'Compte actif — peut se connecter' : 'Compte désactivé — connexion refusée' }}</span>
+                                </label>
+                                {{ ui.error('active', errors) }}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <div class="card-head">
+                        <div>
+                            <h3 class="card-title"><i data-lucide="shield-check"></i>Rôle & permissions</h3>
+                            <p class="card-subtitle">Le rôle détermine les fonctionnalités accessibles. Les permissions sont contrôlées côté serveur.</p>
+                        </div>
+                    </div>
+                    <div class="card-body">
+                        <div class="radio-cards">
+                            {% for key, meta in roleChoices %}
+                                <label class="radio-card">
+                                    <input type="radio" name="role" value="{{ key }}"{{ form.role == key ? ' checked' }}>
+                                    <span>
+                                        <strong>{{ meta.label }}</strong>
+                                        <small>{{ meta.description }}</small>
+                                    </span>
+                                </label>
+                            {% endfor %}
+                        </div>
+                        {{ ui.error('role', errors) }}
+                        {% if isSelf %}
+                            <div class="note-box" style="margin-top:12px">Votre propre compte doit conserver le rôle <strong>Administrateur</strong>.</div>
+                        {% endif %}
+                    </div>
+                </div>
+
+                <div class="card">
+                    <div class="card-head">
+                        <div>
+                            <h3 class="card-title"><i data-lucide="key-round"></i>{{ isNew ? 'Mot de passe initial' : 'Réinitialiser le mot de passe' }}</h3>
+                            <p class="card-subtitle">{{ isNew ? 'Le mot de passe doit contenir au moins 8 caractères, dont une lettre et un chiffre.' : 'Laissez vide pour conserver le mot de passe actuel.' }}</p>
+                        </div>
+                    </div>
+                    <div class="card-body">
+                        <div class="form-grid">
+                            <div class="form-group">
+                                <label class="form-label" for="password">{{ isNew ? 'Mot de passe' : 'Nouveau mot de passe' }}{% if isNew %} <span class="req">*</span>{% endif %}</label>
+                                <input type="password" id="password" name="password" class="form-control{{ errors.password is defined ? ' is-invalid' }}"{{ isNew ? ' required' }} minlength="8" autocomplete="new-password" placeholder="8 caractères minimum">
+                                {{ ui.error('password', errors) }}
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label" for="password_confirm">Confirmation du mot de passe{% if isNew %} <span class="req">*</span>{% endif %}</label>
+                                <input type="password" id="password_confirm" name="password_confirm" class="form-control{{ errors.password_confirm is defined ? ' is-invalid' }}"{{ isNew ? ' required' }} autocomplete="new-password" placeholder="Ressaisir le mot de passe">
+                                {{ ui.error('password_confirm', errors) }}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="stack">
+                <div class="card side-card">
+                    <div class="card-head"><h3 class="card-title"><i data-lucide="save"></i>Enregistrement</h3></div>
+                    <div class="card-body">
+                        <div class="action-stack">
+                            <button type="submit" class="btn btn-primary"><i data-lucide="save"></i>{{ isNew ? 'Créer le compte' : 'Enregistrer les modifications' }}</button>
+                            <a href="{{ path('app_admin_users') }}" class="btn btn-secondary">Annuler</a>
+                        </div>
+                    </div>
+                </div>
+
+                {% if not isNew %}
+                    <div class="card side-card">
+                        <div class="card-head"><h3 class="card-title"><i data-lucide="info"></i>Informations du compte</h3></div>
+                        <div class="card-body">
+                            <dl class="detail-list">
+                                <div class="row"><dt>Identifiant</dt><dd><span class="code-tag">#{{ target.id }}</span></dd></div>
+                                <div class="row"><dt>Rôle actuel</dt><dd>{{ target.getRoleLabel() }}</dd></div>
+                                <div class="row"><dt>Créé le</dt><dd>{{ date_fr(target.createdAt) }}</dd></div>
+                                <div class="row"><dt>Dernière connexion</dt><dd>{{ target.lastLoginAt ? datetime_fr(target.lastLoginAt) : 'Jamais' }}</dd></div>
+                                <div class="row"><dt>Jeton API</dt><dd>{{ target.apiToken ? 'Actif' : 'Aucun' }}</dd></div>
+                            </dl>
+                            {% if target.apiToken %}
+                                <div class="divider"></div>
+                                <p class="text-xs text-muted mb-0">Le jeton API se régénère depuis la liste des utilisateurs (l’ancien est alors révoqué).</p>
+                            {% endif %}
+                        </div>
+                    </div>
+                {% endif %}
+
+                <div class="card side-card">
+                    <div class="card-head"><h3 class="card-title"><i data-lucide="briefcase"></i>Portée du rôle commercial</h3></div>
+                    <div class="card-body">
+                        <p class="text-sm text-muted mb-0">Un utilisateur avec le rôle <strong>Commercial</strong> ne voit que les tiers, documents, opportunités et règlements dont il est le responsable. Les autres rôles ont une vision société complète selon leurs permissions.</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </form>
+{% endblock %}
+
+{% block scripts %}
+    <script>
+        (function () {
+            const input = document.getElementById('color');
+            const out = document.getElementById('colorValue');
+            if (input && out) input.addEventListener('input', () => { out.textContent = input.value; });
+            const active = document.getElementById('active');
+            if (active) active.addEventListener('change', () => {
+                const label = active.closest('.switch')?.querySelector('span');
+                if (label) label.textContent = active.checked ? 'Compte actif — peut se connecter' : 'Compte désactivé — connexion refusée';
+            });
+        })();
+    </script>
+{% endblock %}

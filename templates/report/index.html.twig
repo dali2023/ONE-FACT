@@ -1,0 +1,472 @@
+{% extends 'base.html.twig' %}
+{% import '_macros.html.twig' as ui %}
+
+{% block title %}Rapports & états{% endblock %}
+{% block page_title %}Rapports & états{% endblock %}
+{% block page_subtitle %}Analysez l’activité commerciale du {{ from|date('d/m/Y') }} au {{ to|date('d/m/Y') }} : ventes, marges, encours, stocks et performance par commercial.{% endblock %}
+
+{% block page_actions %}
+    {% if canExport %}
+        <div class="dropdown" data-dropdown>
+            <button type="button" class="btn btn-primary dropdown-toggle" data-dropdown-toggle><i data-lucide="download"></i>Exporter en CSV</button>
+            <div class="dropdown-menu dropdown-menu-right dropdown-menu-wide">
+                <div class="dropdown-header">Exports de la période</div>
+                {% set exportMeta = {
+                    ventes: {label: 'Synthèse des ventes', desc: 'Indicateurs, évolution mensuelle et documents', icon: 'file-spreadsheet'},
+                    clients: {label: 'Classement clients', desc: 'CA TTC, factures, avoirs et encours', icon: 'users'},
+                    produits: {label: 'Ventes par article', desc: 'Quantités, CA HT, marge et taux', icon: 'package'},
+                    stock: {label: 'État des stocks', desc: 'Physique, réservé, disponible et valeur', icon: 'boxes'},
+                    balance: {label: 'Balance âgée', desc: 'Factures ouvertes, soldes et retards', icon: 'alarm-clock'},
+                    commercial: {label: 'Performance commerciale', desc: 'Devis, conversion, commandes et CA', icon: 'target'}
+                } %}
+                {% for type in exports %}
+                    <a href="{{ path('app_reports', {from: from, to: to, export: type}) }}" class="dropdown-item">
+                        <i data-lucide="{{ exportMeta[type].icon ?? 'file-down' }}"></i>
+                        <span><strong>{{ exportMeta[type].label ?? type|capitalize }}</strong><small>{{ exportMeta[type].desc ?? 'Export CSV' }}</small></span>
+                    </a>
+                {% endfor %}
+            </div>
+        </div>
+    {% endif %}
+{% endblock %}
+
+{% block content %}
+    {% set company = app.user.company %}
+    {% set reportLogo = logo_url(company) %}
+    <div class="report-brand">
+        {% if reportLogo %}
+            <img src="{{ reportLogo }}" alt="Logo {{ company.name }}" class="report-brand-logo">
+        {% endif %}
+        <div class="report-brand-text">
+            <div class="report-brand-title">{{ company.name }} — Rapports &amp; états</div>
+            <div class="report-brand-sub">Période analysée : du {{ from|date('d/m/Y') }} au {{ to|date('d/m/Y') }}{% if company.taxId %} · N° {{ company.taxId }}{% endif %}</div>
+        </div>
+    </div>
+
+    <div class="card filter-card">
+        <form method="get" action="{{ path('app_reports') }}" class="filter-form">
+            <div class="filter-field">
+                <label for="reportFrom">Du</label>
+                <input type="date" id="reportFrom" name="from" value="{{ from }}" class="form-control" max="{{ today|date('Y-m-d') }}">
+            </div>
+            <div class="filter-field">
+                <label for="reportTo">Au</label>
+                <input type="date" id="reportTo" name="to" value="{{ to }}" class="form-control" max="{{ today|date('Y-m-d') }}">
+            </div>
+            <div class="filter-field grow" style="min-width:220px">
+                <label>Période analysée</label>
+                <div class="d-flex align-center gap-1 flex-wrap" style="height:36px">
+                    <span class="chip chip-active"><i data-lucide="calendar-range"></i>{{ from|date('d/m/Y') }} → {{ to|date('d/m/Y') }}</span>
+                    <span class="text-xs text-muted">{{ months|length }} mois</span>
+                </div>
+            </div>
+            <div class="filter-actions">
+                <button type="submit" class="btn btn-primary btn-sm"><i data-lucide="refresh-cw"></i>Actualiser</button>
+                {% if from != today|date_modify('first day of -5 months')|date('Y-m-d') or to != today|date('Y-m-d') %}
+                    <a href="{{ path('app_reports') }}" class="btn btn-ghost btn-sm"><i data-lucide="x"></i>Période par défaut</a>
+                {% endif %}
+            </div>
+        </form>
+    </div>
+
+    {# Indicateurs clés #}
+    <div class="report-kpis">
+        <div class="report-kpi">
+            <div class="rk-label">Chiffre d’affaires HT</div>
+            <div class="rk-value">{{ money(kpis.ca_ht) }}</div>
+            <div class="rk-sub">{{ kpis.invoice_count }} facture{{ kpis.invoice_count > 1 ? 's' : '' }}{% if kpis.credit_count > 0 %} · {{ kpis.credit_count }} avoir{{ kpis.credit_count > 1 ? 's' : '' }}{% endif %}</div>
+        </div>
+        <div class="report-kpi">
+            <div class="rk-label">Chiffre d’affaires TTC</div>
+            <div class="rk-value">{{ money(kpis.ca_ttc) }}</div>
+            <div class="rk-sub">TVA collectée : {{ money(kpis.tax) }}</div>
+        </div>
+        <div class="report-kpi">
+            <div class="rk-label">Marge brute HT</div>
+            <div class="rk-value {{ kpis.margin >= 0 ? 'text-success' : 'text-danger' }}">{{ money(kpis.margin) }}</div>
+            <div class="rk-sub">Taux de marge : {{ pct(kpis.margin_rate) }}</div>
+        </div>
+        <div class="report-kpi">
+            <div class="rk-label">Panier moyen TTC</div>
+            <div class="rk-value">{{ money(kpis.average_invoice) }}</div>
+            <div class="rk-sub">Par facture sur la période</div>
+        </div>
+        {% if canPurchase %}
+            <div class="report-kpi">
+                <div class="rk-label">Achats fournisseurs</div>
+                <div class="rk-value">{{ money(kpis.purchases) }}</div>
+                <div class="rk-sub">{{ kpis.purchase_count }} commande{{ kpis.purchase_count > 1 ? 's' : '' }} confirmée{{ kpis.purchase_count > 1 ? 's' : '' }} ou reçue{{ kpis.purchase_count > 1 ? 's' : '' }}</div>
+            </div>
+        {% endif %}
+        {% if canFinance %}
+            <div class="report-kpi">
+                <div class="rk-label">Encaissements</div>
+                <div class="rk-value text-success">{{ money(kpis.payments) }}</div>
+                <div class="rk-sub">{{ kpis.payments_count }} règlement{{ kpis.payments_count > 1 ? 's' : '' }} sur la période</div>
+            </div>
+            <div class="report-kpi">
+                <div class="rk-label">Encours clients</div>
+                <div class="rk-value {{ kpis.outstanding is not null and kpis.outstanding > 0 ? 'text-warning' : '' }}">{{ kpis.outstanding is not null ? money(kpis.outstanding) : '—' }}</div>
+                <div class="rk-sub">Solde dû des factures ouvertes à date</div>
+            </div>
+        {% endif %}
+        {% if canStock and stock %}
+            <div class="report-kpi">
+                <div class="rk-label">Valeur du stock</div>
+                <div class="rk-value">{{ money(stock.value) }}</div>
+                <div class="rk-sub">Marge potentielle : {{ money(stock.potential_margin) }}</div>
+            </div>
+        {% endif %}
+    </div>
+
+    {# Évolution mensuelle #}
+    <div class="card chart-card mb-3">
+        <div class="card-head">
+            <div>
+                <h3 class="card-title"><i data-lucide="line-chart"></i>Évolution des ventes, achats et marges</h3>
+                <p class="card-subtitle">Ventes TTC nettes d’avoirs, commandes fournisseurs et marge brute HT par mois.</p>
+            </div>
+            <div class="chart-legend">
+                <span><span class="legend-dot" style="background: rgba(59, 91, 253, .85)"></span>Ventes TTC</span>
+                <span><span class="legend-dot" style="background: rgba(148, 163, 184, .55)"></span>Achats</span>
+                <span><span class="legend-dot" style="background: #10b981"></span>Marge HT</span>
+            </div>
+        </div>
+        <div class="card-body">
+            {% if salesBase == 0 and kpis.purchases == 0 and kpis.margin == 0 %}
+                <div class="empty-mini">Aucune vente ni achat enregistré sur la période sélectionnée.</div>
+            {% endif %}
+            <div class="chart-box"><canvas id="chartReport" aria-label="Évolution mensuelle des ventes, achats et marges" role="img"></canvas></div>
+            <script type="application/json" id="reportChartData">{{ chart|json_encode|raw }}</script>
+        </div>
+    </div>
+
+    {# Classements #}
+    <div class="grid grid-2 mb-3">
+        <div class="card">
+            <div class="card-head">
+                <div>
+                    <h3 class="card-title"><i data-lucide="trophy"></i>Top clients</h3>
+                    <p class="card-subtitle">Par chiffre d’affaires TTC sur la période, avoirs déduits.</p>
+                </div>
+                <span class="badge badge-muted">{{ clientRows|length }} client{{ clientRows|length > 1 ? 's' : '' }}</span>
+            </div>
+            {% if topClients is empty %}
+                <div class="empty-mini">Aucune facturation sur cette période.</div>
+            {% else %}
+                <div class="table-wrap">
+                    <table class="table table-compact">
+                        <thead>
+                            <tr>
+                                <th>#</th>
+                                <th>Client</th>
+                                <th class="num">Factures</th>
+                                <th class="num">CA TTC</th>
+                                {% if canFinance %}<th class="num">Encours</th>{% endif %}
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for c in topClients %}
+                                <tr>
+                                    <td class="text-muted font-semibold">{{ loop.index }}</td>
+                                    <td>
+                                        {% if c.thirdParty %}
+                                            <a href="{{ path('app_thirdparty_show', {id: c.thirdParty.id}) }}" class="cell-title">{{ c.name }}</a>
+                                            <span class="cell-sub">{{ c.code }}</span>
+                                        {% else %}
+                                            <span class="cell-title">{{ c.name }}</span>
+                                        {% endif %}
+                                    </td>
+                                    <td class="num">{{ c.invoices }}{% if c.credits > 0 %}<span class="cell-sub">−{{ c.credits }} avoir{{ c.credits > 1 ? 's' : '' }}</span>{% endif %}</td>
+                                    <td class="num font-semibold">{{ money(c.revenue) }}</td>
+                                    {% if canFinance %}
+                                        <td class="num">
+                                            {% if c.outstanding is not null %}
+                                                <span class="{{ c.outstanding > 0 ? 'text-warning font-semibold' : 'text-muted' }}">{{ money(c.outstanding) }}</span>
+                                            {% else %}—{% endif %}
+                                        </td>
+                                    {% endif %}
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            {% endif %}
+        </div>
+
+        <div class="card">
+            <div class="card-head">
+                <div>
+                    <h3 class="card-title"><i data-lucide="package"></i>Top articles</h3>
+                    <p class="card-subtitle">Par chiffre d’affaires HT, marges calculées sur le coût d’achat catalogue.</p>
+                </div>
+                <span class="badge badge-muted">{{ productRows|length }} article{{ productRows|length > 1 ? 's' : '' }}</span>
+            </div>
+            {% if topProducts is empty %}
+                <div class="empty-mini">Aucune ligne facturée sur cette période.</div>
+            {% else %}
+                <div class="table-wrap">
+                    <table class="table table-compact">
+                        <thead>
+                            <tr>
+                                <th>Article</th>
+                                <th class="num">Quantité</th>
+                                <th class="num">CA HT</th>
+                                <th class="num">Marge HT</th>
+                                <th class="num">Taux</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for p in topProducts %}
+                                <tr>
+                                    <td>
+                                        <span class="cell-title">{{ p.name }}</span>
+                                        <span class="cell-sub"><span class="code-tag">{{ p.sku }}</span>{% if p.category and p.category != '—' %} · {{ p.category }}{% endif %}</span>
+                                    </td>
+                                    <td class="num">{{ qty(p.quantity) }} <span class="text-muted">{{ p.unit }}</span></td>
+                                    <td class="num font-semibold">{{ money(p.net_ht) }}</td>
+                                    <td class="num {{ p.margin >= 0 ? 'text-success' : 'text-danger' }}">{{ money(p.margin) }}</td>
+                                    <td class="num"><span class="badge {{ p.margin_rate >= 25 ? 'badge-success' : (p.margin_rate >= 0 ? 'badge-warning' : 'badge-danger') }}">{{ pct(p.margin_rate) }}</span></td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            {% endif %}
+        </div>
+    </div>
+
+    {# Performance commerciale & achats #}
+    <div class="grid {{ canPurchase ? 'grid-2' : '' }} mb-3">
+        <div class="card">
+            <div class="card-head">
+                <div>
+                    <h3 class="card-title"><i data-lucide="target"></i>Performance commerciale</h3>
+                    <p class="card-subtitle">Devis émis, taux de conversion, commandes et CA TTC par responsable.</p>
+                </div>
+            </div>
+            {% if commercials is empty %}
+                <div class="empty-mini">Aucun devis, commande ou facture sur la période.</div>
+            {% else %}
+                <div class="table-wrap">
+                    <table class="table table-compact">
+                        <thead>
+                            <tr>
+                                <th>Commercial</th>
+                                <th class="num">Devis</th>
+                                <th class="num">Gagnés</th>
+                                <th class="num">Conversion</th>
+                                <th class="num">Commandes</th>
+                                <th class="num">CA TTC</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for owner in commercials %}
+                                <tr>
+                                    <td>
+                                        <div class="cell-main">
+                                            <span class="avatar avatar-sm" style="background: {{ owner.color }}">{{ initials(owner.name) }}</span>
+                                            <span>
+                                                <span class="cell-title">{{ owner.name }}</span>
+                                                <span class="cell-sub">{{ owner.role }}</span>
+                                            </span>
+                                        </div>
+                                    </td>
+                                    <td class="num">{{ owner.quotes }}</td>
+                                    <td class="num">{{ owner.quotes_won }}</td>
+                                    <td class="num">
+                                        {% if owner.quotes > 0 %}
+                                            <span class="badge {{ owner.conversion >= 50 ? 'badge-success' : (owner.conversion > 0 ? 'badge-warning' : 'badge-muted') }}">{{ pct(owner.conversion) }}</span>
+                                        {% else %}<span class="text-muted">—</span>{% endif %}
+                                    </td>
+                                    <td class="num">{{ owner.orders }}</td>
+                                    <td class="num font-semibold">{{ money(owner.revenue) }}</td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            {% endif %}
+        </div>
+
+        {% if canPurchase %}
+            <div class="card">
+                <div class="card-head">
+                    <div>
+                        <h3 class="card-title"><i data-lucide="shopping-bag"></i>Achats de la période</h3>
+                        <p class="card-subtitle">Commandes fournisseurs confirmées, partiellement ou totalement reçues.</p>
+                    </div>
+                    <span class="badge badge-muted">{{ purchases|length }}</span>
+                </div>
+                {% if purchases is empty %}
+                    <div class="empty-mini">Aucune commande fournisseur sur la période.</div>
+                {% else %}
+                    <div class="table-wrap">
+                        <table class="table table-compact">
+                            <thead>
+                                <tr>
+                                    <th>Commande</th>
+                                    <th>Fournisseur</th>
+                                    <th>Date</th>
+                                    <th>Statut</th>
+                                    <th class="num">Total TTC</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for po in purchases %}
+                                    <tr>
+                                        <td>
+                                            <a href="{{ path('app_document_show', {id: po.id}) }}" class="cell-title">{{ po.number }}</a>
+                                            {% if po.reference %}<span class="cell-sub">Réf. {{ po.reference }}</span>{% endif %}
+                                        </td>
+                                        <td>{{ po.thirdParty ? po.thirdParty.name : '—' }}</td>
+                                        <td class="nowrap">{{ date_fr(po.issueDate) }}</td>
+                                        <td><span class="badge badge-{{ status_class(po.status) }}">{{ po.getStatusLabel() }}</span></td>
+                                        <td class="num font-semibold">{{ money(po.total, po.currency) }}</td>
+                                    </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                {% endif %}
+            </div>
+        {% endif %}
+    </div>
+
+    {# Encours & stocks #}
+    {% if (canFinance and aging) or (canStock and stock) %}
+        <div class="grid grid-2 mb-3">
+            {% if canFinance and aging %}
+                {% set agingValues = [aging.buckets.not_due, aging.buckets['1_30'], aging.buckets['31_60'], aging.buckets['61_90'], aging.buckets['90_plus']] %}
+                {% set agingLabels = ['Non échues', '1-30 j', '31-60 j', '61-90 j', '> 90 j'] %}
+                {% set agingColors = ['#10b981', '#0ea5e9', '#f59e0b', '#f97316', '#ef4444'] %}
+                <div class="card chart-card">
+                    <div class="card-head">
+                        <div>
+                            <h3 class="card-title"><i data-lucide="alarm-clock"></i>Balance âgée de l’encours</h3>
+                            <p class="card-subtitle">Encours total à date : {{ money(aging.total) }} sur {{ aging.invoices|length }} facture{{ aging.invoices|length > 1 ? 's' : '' }} ouverte{{ aging.invoices|length > 1 ? 's' : '' }}.</p>
+                        </div>
+                        <a href="{{ path('app_finance_receivables') }}" class="btn btn-secondary btn-sm"><i data-lucide="arrow-up-right"></i>Échéances</a>
+                    </div>
+                    <div class="card-body">
+                        {% if aging.total > 0 %}
+                            <div class="grid grid-2" style="align-items:center;gap:14px">
+                                <div class="chart-box chart-box-sm"><canvas id="chartAging" aria-label="Répartition de l’encours par ancienneté" role="img"></canvas></div>
+                                <div class="stack-sm">
+                                    {% for i in 0..4 %}
+                                        <div class="progress-head">
+                                            <span><span class="legend-dot" style="background: {{ agingColors[i] }}"></span>{{ agingLabels[i] }}</span>
+                                            <strong class="tabular">{{ money(agingValues[i]) }}</strong>
+                                        </div>
+                                    {% endfor %}
+                                    <div class="divider"></div>
+                                    <div class="progress-head"><span class="font-semibold">Total encours</span><strong class="tabular">{{ money(aging.total) }}</strong></div>
+                                </div>
+                            </div>
+                            <script type="application/json" id="agingChartData">{{ {labels: agingLabels, values: agingValues, colors: agingColors}|json_encode|raw }}</script>
+                        {% else %}
+                            <div class="empty-mini">Aucune facture ouverte : l’encours client est nul.</div>
+                        {% endif %}
+                    </div>
+                </div>
+            {% endif %}
+
+            {% if canStock and stock %}
+                <div class="card">
+                    <div class="card-head">
+                        <div>
+                            <h3 class="card-title"><i data-lucide="boxes"></i>Stocks & alertes</h3>
+                            <p class="card-subtitle">Valorisation au coût d’achat et articles sous le seuil minimum.</p>
+                        </div>
+                        <a href="{{ path('app_stock_levels') }}" class="btn btn-secondary btn-sm"><i data-lucide="arrow-up-right"></i>État des stocks</a>
+                    </div>
+                    <div class="card-body">
+                        <div class="settlement-box" style="margin-bottom:14px">
+                            <div class="row"><span>Valeur du stock (coût d’achat)</span><strong>{{ money(stock.value) }}</strong></div>
+                            <div class="row"><span>Valeur de revente potentielle</span><strong>{{ money(stock.sale_value) }}</strong></div>
+                            <div class="row balance"><span>Marge potentielle</span><span class="tabular {{ stock.potential_margin >= 0 ? 'text-success' : 'text-danger' }}">{{ money(stock.potential_margin) }}</span></div>
+                        </div>
+                        {% if stock.low_count > 0 %}
+                            <div class="alert alert-warning" style="margin-bottom:12px">
+                                <i data-lucide="alert-triangle"></i>
+                                <div><strong>{{ stock.low_count }} article{{ stock.low_count > 1 ? 's' : '' }} sous le seuil minimum.</strong> Pensez à réapprovisionner ou à transférer du stock entre dépôts.</div>
+                            </div>
+                            <div class="progress-list">
+                                {% for item in stock.low_stock %}
+                                    <div class="progress-row">
+                                        <div class="progress-head">
+                                            <strong>{{ item.product.name }} <span class="text-muted">· {{ item.product.sku }}</span></strong>
+                                            <span class="tabular {{ item.available <= 0 ? 'text-danger' : 'text-warning' }}">{{ qty(item.available) }} / {{ qty(item.min) }} {{ item.product.unit }}</span>
+                                        </div>
+                                        {% set width = item.ratio > 1 ? 100 : (item.ratio < 0 ? 0 : (item.ratio * 100)|round(1)) %}
+                                        <div class="progress-track"><div class="progress-bar tone-{{ item.available <= 0 ? 'danger' : 'warning' }}" style="width: {{ width }}%"></div></div>
+                                    </div>
+                                {% endfor %}
+                            </div>
+                        {% else %}
+                            <div class="note-box"><i data-lucide="check-circle-2" style="width:15px;height:15px;vertical-align:-2px;color:#059669"></i> Tous les articles stockables sont au-dessus de leur seuil minimum.</div>
+                        {% endif %}
+                    </div>
+                </div>
+            {% endif %}
+        </div>
+    {% endif %}
+
+    {# Détail des factures et avoirs #}
+    <div class="card">
+        <div class="card-head">
+            <div>
+                <h3 class="card-title"><i data-lucide="receipt-text"></i>Factures et avoirs de la période</h3>
+                <p class="card-subtitle">{{ finDocs|length }} document{{ finDocs|length > 1 ? 's' : '' }} validé{{ finDocs|length > 1 ? 's' : '' }} · les avoirs viennent en déduction du chiffre d’affaires.</p>
+            </div>
+        </div>
+        {% if finDocs is empty %}
+            {{ ui.empty('receipt-text', 'Aucune facture sur la période', 'Modifiez les dates du rapport ou validez de nouvelles factures pour alimenter cette analyse.', null, null, 'calendar-range') }}
+        {% else %}
+            <div class="table-wrap">
+                <table class="table">
+                    <thead>
+                        <tr>
+                            <th>Type</th>
+                            <th>Numéro</th>
+                            <th>Date</th>
+                            <th>Client</th>
+                            <th>Statut</th>
+                            <th>Responsable</th>
+                            <th class="num">Total HT</th>
+                            <th class="num">TVA</th>
+                            <th class="num">Total TTC</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for doc in finDocs %}
+                            <tr>
+                                <td>
+                                    <span class="badge badge-{{ doc.type == 'invoice' ? 'primary' : 'violet' }}">
+                                        <i data-lucide="{{ constant('App\\Entity\\CommercialDocument::TYPE_ICONS')[doc.type] ?? 'file-text' }}"></i>{{ doc.getTypeLabel() }}
+                                    </span>
+                                </td>
+                                <td><a href="{{ path('app_document_show', {id: doc.id}) }}" class="cell-title">{{ doc.number }}</a></td>
+                                <td class="nowrap">{{ date_fr(doc.issueDate) }}</td>
+                                <td>
+                                    {% if doc.thirdParty %}
+                                        <a href="{{ path('app_thirdparty_show', {id: doc.thirdParty.id}) }}" class="text-primary">{{ doc.thirdParty.name }}</a>
+                                    {% else %}—{% endif %}
+                                </td>
+                                <td><span class="badge badge-{{ status_class(doc.status) }}">{{ doc.getStatusLabel() }}</span></td>
+                                <td>
+                                    {% if doc.owner %}
+                                        <span class="text-sm">{{ doc.owner.name }}</span>
+                                    {% else %}<span class="text-muted">—</span>{% endif %}
+                                </td>
+                                <td class="num">{{ doc.type == 'credit_note' ? '− ' : '' }}{{ money(doc.subtotal, doc.currency) }}</td>
+                                <td class="num">{{ money(doc.taxTotal, doc.currency) }}</td>
+                                <td class="num font-semibold">{{ doc.type == 'credit_note' ? '− ' : '' }}{{ money(doc.total, doc.currency) }}</td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% endif %}
+    </div>
+{% endblock %}

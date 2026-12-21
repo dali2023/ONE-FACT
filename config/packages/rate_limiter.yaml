@@ -1,0 +1,7 @@
+framework:
+    rate_limiter:
+        # Limitation de débit de l'API v1 : 60 requêtes par minute et par jeton (ou par IP à défaut de jeton).
+        api:
+            policy: 'sliding_window'
+            limit: 60
+            interval: '1 minute'

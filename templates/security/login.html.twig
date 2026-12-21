@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="csrf-token" content="{{ csrf_token('app_csrf') }}">
+    <meta name="app-currency" content="EUR">
+    <title>Connexion · ONE FACT</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+    <link rel="preload" href="/fonts/inter-400-latin.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="stylesheet" href="/css/app.css">
+</head>
+<body class="login-page">
+<aside class="login-hero">
+    <div>
+        <span class="brand-link">
+            <span class="brand-mark" aria-hidden="true">
+                <svg viewBox="0 0 32 32" width="30" height="30"><defs><linearGradient id="brandGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6d8bff"/><stop offset="1" stop-color="#3b5bfd"/></linearGradient></defs><rect x="2" y="2" width="28" height="28" rx="9" fill="url(#brandGrad)"/><path d="M10 10h12v3.2h-8.3v3h7v3.1h-7V22H10z" fill="#fff"/></svg>
+            </span>
+            <span class="brand-text">
+                <strong>ONE FACT</strong>
+                <small>ERP commercial full web</small>
+            </span>
+        </span>
+    </div>
+    <div>
+        <h1>Pilotez tout votre cycle commercial <span>dans une seule plateforme.</span></h1>
+        <p class="lead">Du prospect au règlement : devis, commandes, livraisons, factures, avoirs, achats, stocks, CRM et recouvrement — avec contrôle des encours, traçabilité complète et API ouverte.</p>
+        <div class="login-features">
+            <div class="login-feature">
+                <span class="lf-icon"><i data-lucide="workflow"></i></span>
+                <span><strong>Cycle de vente sans rupture</strong><small>Transformations partielles, reliquats et réservation de stock automatiques.</small></span>
+            </div>
+            <div class="login-feature">
+                <span class="lf-icon"><i data-lucide="shield-check"></i></span>
+                <span><strong>Contrôles & conformité</strong><small>Plafond d’encours, dérogation direction, pièces validées verrouillées, audit.</small></span>
+            </div>
+            <div class="login-feature">
+                <span class="lf-icon"><i data-lucide="bar-chart-3"></i></span>
+                <span><strong>Pilotage en temps réel</strong><small>Tableau de bord, balance âgée, marges, pipeline et exports CSV.</small></span>
+            </div>
+            <div class="login-feature">
+                <span class="lf-icon"><i data-lucide="plug"></i></span>
+                <span><strong>API REST sécurisée</strong><small>Jetons Bearer, idempotence des règlements, documentation OpenAPI.</small></span>
+            </div>
+        </div>
+    </div>
+    <div class="login-hero-foot">© {{ 'now'|date('Y') }} ONE FACT · Gestion commerciale full web · Symfony 7.4</div>
+</aside>
+
+<main class="login-panel">
+    <div class="login-card">
+        <div class="card">
+            <h2>Bienvenue</h2>
+            <p class="sub">Connectez-vous à votre espace de gestion commerciale.</p>
+
+            {% if error %}
+                <div class="alert alert-danger" role="alert">
+                    <i data-lucide="x-circle"></i>
+                    <div><strong>Connexion impossible.</strong> {{ error.messageKey|trans(error.messageData, 'security') }}</div>
+                </div>
+            {% endif %}
+
+            <form method="post" action="{{ path('app_login') }}" autocomplete="on" novalidate>
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token('authenticate') }}">
+                <div class="form-group">
+                    <label class="form-label" for="username">Adresse e-mail <span class="req">*</span></label>
+                    <div class="input-icon">
+                        <i data-lucide="mail"></i>
+                        <input type="email" id="username" name="_username" class="form-control" value="{{ last_username }}" placeholder="prenom.nom@onefact.app" required autofocus autocomplete="username">
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="password">Mot de passe <span class="req">*</span></label>
+                    <div class="input-icon" style="position:relative">
+                        <i data-lucide="lock"></i>
+                        <input type="password" id="password" name="_password" class="form-control" placeholder="••••••••" required autocomplete="current-password">
+                        <button type="button" class="icon-btn login-password-toggle" data-password-toggle="password" aria-label="Afficher / masquer le mot de passe"><i data-lucide="eye"></i></button>
+                    </div>
+                </div>
+                <div class="d-flex align-center justify-between gap-2 mb-3">
+                    <label class="checkbox" for="remember_me">
+                        <input type="checkbox" id="remember_me" name="_remember_me" value="on">
+                        <span>Se souvenir de moi</span>
+                    </label>
+                    <span class="text-xs text-soft">Accès protégé · anti-force brute</span>
+                </div>
+                <button type="submit" class="btn btn-primary btn-lg btn-block">
+                    <i data-lucide="log-in"></i> Se connecter
+                </button>
+            </form>
+
+            <div class="demo-accounts">
+                <div class="demo-accounts-title"><i data-lucide="sparkles"></i> Comptes de démonstration — cliquez pour pré-remplir</div>
+                <div class="demo-grid">
+                    <button type="button" class="demo-account" data-demo-email="admin@onefact.app" data-demo-password="Admin123!">
+                        <strong>Administrateur</strong><small>admin@onefact.app · Admin123!</small>
+                    </button>
+                    <button type="button" class="demo-account" data-demo-email="direction@onefact.app" data-demo-password="Demo123!">
+                        <strong>Direction</strong><small>direction@onefact.app · Demo123!</small>
+                    </button>
+                    <button type="button" class="demo-account" data-demo-email="commercial@onefact.app" data-demo-password="Demo123!">
+                        <strong>Commercial</strong><small>commercial@onefact.app · Demo123!</small>
+                    </button>
+                    <button type="button" class="demo-account" data-demo-email="achat@onefact.app" data-demo-password="Demo123!">
+                        <strong>Achats</strong><small>achat@onefact.app · Demo123!</small>
+                    </button>
+                    <button type="button" class="demo-account" data-demo-email="stock@onefact.app" data-demo-password="Demo123!">
+                        <strong>Stock & logistique</strong><small>stock@onefact.app · Demo123!</small>
+                    </button>
+                    <button type="button" class="demo-account" data-demo-email="facturier@onefact.app" data-demo-password="Demo123!">
+                        <strong>Facturation & finance</strong><small>facturier@onefact.app · Demo123!</small>
+                    </button>
+                </div>
+                <p class="demo-note">Environnement de démonstration : les données sont fictives et réinitialisables.</p>
+            </div>
+        </div>
+    </div>
+</main>
+
+<div class="toast-stack" id="toastStack" aria-live="polite"></div>
+<script src="/vendor/lucide.min.js"></script>
+<script src="/js/app.js"></script>
+</body>
+</html>

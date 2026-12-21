@@ -1,0 +1,188 @@
+{% extends 'base.html.twig' %}
+{% import '_macros.html.twig' as ui %}
+
+{% block title %}Échéances & relances{% endblock %}
+{% block page_title %}Échéances & relances clients{% endblock %}
+{% block page_subtitle %}Balance âgée des factures ouvertes : identifiez les retards, relancez les clients et encaissez les règlements.{% endblock %}
+
+{% block page_actions %}
+    <a href="{{ path('app_finance_payments') }}" class="btn btn-secondary"><i data-lucide="banknote"></i>Tous les règlements</a>
+    {% if can('finance.manage') %}
+        <a href="{{ path('app_finance_payment_new') }}" class="btn btn-primary"><i data-lucide="plus"></i>Nouveau règlement</a>
+    {% endif %}
+{% endblock %}
+
+{% block content %}
+    {% set toneMap = {'not_due': 'success', '1_30': 'info', '31_60': 'warning', '61_90': 'warning', '90_plus': 'danger', 'overdue': 'danger', 'all': 'muted'} %}
+    {% set segColors = {'not_due': '#10b981', '1_30': '#0ea5e9', '31_60': '#f59e0b', '61_90': '#f97316', '90_plus': '#ef4444'} %}
+
+    <div class="kpi-grid">
+        <div class="kpi-card">
+            <div class="kpi-top"><span class="kpi-label">Encours total à recouvrer</span><span class="kpi-icon tone-info"><i data-lucide="wallet"></i></span></div>
+            <div class="kpi-value">{{ money(kpis.total) }}</div>
+            <div class="kpi-meta"><span>Solde dû sur l’ensemble des factures ouvertes</span></div>
+        </div>
+        <div class="kpi-card">
+            <div class="kpi-top"><span class="kpi-label">Montant échu</span><span class="kpi-icon tone-danger"><i data-lucide="alarm-clock"></i></span></div>
+            <div class="kpi-value text-danger">{{ money(kpis.overdue_total) }}</div>
+            <div class="kpi-meta"><span>Échéance dépassée, tous retards confondus</span></div>
+        </div>
+        <div class="kpi-card">
+            <div class="kpi-top"><span class="kpi-label">Factures échues</span><span class="kpi-icon tone-warning"><i data-lucide="file-warning"></i></span></div>
+            <div class="kpi-value">{{ kpis.overdue_count }} <small>facture{{ kpis.overdue_count > 1 ? 's' : '' }}</small></div>
+            <div class="kpi-meta"><span>Sur {{ bucketCounts.all }} facture{{ bucketCounts.all > 1 ? 's' : '' }} ouverte{{ bucketCounts.all > 1 ? 's' : '' }}</span></div>
+        </div>
+        <div class="kpi-card">
+            <div class="kpi-top"><span class="kpi-label">Taux de retard</span><span class="kpi-icon tone-{{ kpis.overdue_rate > 25 ? 'danger' : (kpis.overdue_rate > 0 ? 'warning' : 'success') }}"><i data-lucide="percent"></i></span></div>
+            <div class="kpi-value">{{ pct(kpis.overdue_rate) }}</div>
+            <div class="kpi-meta"><span>Part de l’encours dont l’échéance est dépassée</span></div>
+        </div>
+    </div>
+
+    {# Balance âgée visuelle #}
+    {% if agingTotal > 0 %}
+        <div class="card mb-3">
+            <div class="card-head">
+                <div>
+                    <h3 class="card-title"><i data-lucide="bar-chart-3"></i>Balance âgée de l’encours</h3>
+                    <p class="card-subtitle">Répartition du solde dû de {{ money(agingTotal) }} selon l’ancienneté de l’échéance.</p>
+                </div>
+            </div>
+            <div class="card-body">
+                <div class="age-bar" role="img" aria-label="Répartition de l’encours par ancienneté">
+                    {% for key in ['not_due', '1_30', '31_60', '61_90', '90_plus'] %}
+                        {% set amount = buckets[key] ?? 0 %}
+                        {% if amount > 0 %}
+                            <div class="age-seg" style="width: {{ (amount / agingTotal * 100)|round(2) }}%; background: {{ segColors[key] }}" title="{{ bucketLabels[key] }} : {{ money(amount) }}"></div>
+                        {% endif %}
+                    {% endfor %}
+                </div>
+                <div class="chart-legend">
+                    {% for key in ['not_due', '1_30', '31_60', '61_90', '90_plus'] %}
+                        <span><span class="legend-dot" style="background: {{ segColors[key] }}"></span>{{ bucketLabels[key] }} : <strong>{{ money(buckets[key] ?? 0) }}</strong></span>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+    {% endif %}
+
+    {# Onglets par tranche d'ancienneté #}
+    <div class="tabs-bar">
+        {% for key, label in bucketLabels %}
+            <a href="{{ path('app_finance_receivables', {bucket: key, q: q ?: null}) }}" class="tab{{ bucket == key ? ' active' }}">
+                {{ label }}
+                <span class="tab-count{{ key == 'overdue' or key == '90_plus' ? ' tone-danger' : (key == '31_60' or key == '61_90' ? ' tone-warning' : '') }}">{{ bucketCounts[key] ?? 0 }}</span>
+            </a>
+        {% endfor %}
+    </div>
+
+    <div class="card filter-card">
+        <form method="get" action="{{ path('app_finance_receivables') }}" class="filter-form">
+            {% if bucket != 'all' %}<input type="hidden" name="bucket" value="{{ bucket }}">{% endif %}
+            <div class="filter-field grow">
+                <label for="receivableSearch">Rechercher</label>
+                <div class="input-icon">
+                    <i data-lucide="search"></i>
+                    <input type="search" id="receivableSearch" name="q" value="{{ q }}" class="form-control" placeholder="Numéro de facture, client, code client…">
+                </div>
+            </div>
+            <div class="filter-field">
+                <label for="receivableBucket">Tranche</label>
+                <select id="receivableBucket" name="bucket" class="form-select" data-auto-submit>
+                    {% for key, label in bucketLabels %}
+                        <option value="{{ key }}"{{ bucket == key ? ' selected' }}>{{ label }} ({{ bucketCounts[key] ?? 0 }})</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="filter-actions">
+                <button type="submit" class="btn btn-primary btn-sm"><i data-lucide="filter"></i>Filtrer</button>
+                {% if q or bucket != 'all' %}
+                    <a href="{{ path('app_finance_receivables') }}" class="btn btn-ghost btn-sm"><i data-lucide="x"></i>Réinitialiser</a>
+                {% endif %}
+            </div>
+        </form>
+    </div>
+
+    <div class="card">
+        <div class="card-head">
+            <div>
+                <h3 class="card-title"><i data-lucide="file-warning"></i>{{ total }} facture{{ total > 1 ? 's' : '' }} ouverte{{ total > 1 ? 's' : '' }} {{ bucket != 'all' ? '· ' ~ bucketLabels[bucket]|lower }}</h3>
+                <p class="card-subtitle">Les relances sont enregistrées dans le journal d’audit de chaque facture et le retard est calculé à date.</p>
+            </div>
+        </div>
+
+        {% if rows is empty %}
+            {{ ui.empty('party-popper', 'Aucune échéance à recouvrer', q or bucket != 'all' ? 'Aucune facture ouverte ne correspond à ces critères.' : 'Toutes les factures sont réglées ou aucune facture ouverte n’existe pour le moment.', null, null, 'check-circle-2') }}
+        {% else %}
+            <div class="table-wrap">
+                <table class="table">
+                    <thead>
+                        <tr>
+                            <th>Facture</th>
+                            <th>Client</th>
+                            <th>Émission</th>
+                            <th>Échéance</th>
+                            <th>Retard</th>
+                            <th>Tranche</th>
+                            <th class="num">Solde dû</th>
+                            <th>Relances</th>
+                            <th class="num">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for row in rows %}
+                            {% set inv = row.invoice %}
+                            {% set rem = reminders[inv.id] ?? null %}
+                            <tr>
+                                <td>
+                                    <a href="{{ path('app_document_show', {id: inv.id}) }}" class="cell-title"><i data-lucide="receipt-text" style="width:15px;height:15px;vertical-align:-2px"></i> {{ inv.number }}</a>
+                                    {% if inv.reference %}<span class="cell-sub">Réf. {{ inv.reference }}</span>{% endif %}
+                                </td>
+                                <td>
+                                    {% if inv.thirdParty %}
+                                        <a href="{{ path('app_thirdparty_show', {id: inv.thirdParty.id}) }}" class="text-primary">{{ inv.thirdParty.name }}</a>
+                                        <span class="cell-sub">{{ inv.thirdParty.code }}{% if inv.thirdParty.paymentTerms is not null %} · {{ inv.thirdParty.paymentTerms }} j{% endif %}</span>
+                                    {% else %}—{% endif %}
+                                </td>
+                                <td class="nowrap">{{ date_fr(inv.issueDate) }}</td>
+                                <td class="nowrap">{{ inv.dueDate ? date_fr(inv.dueDate) : '—' }}</td>
+                                <td class="nowrap">
+                                    {% if row.daysOverdue > 0 %}
+                                        <span class="badge badge-danger"><i data-lucide="clock"></i>+{{ row.daysOverdue }} j</span>
+                                    {% elseif row.daysOverdue == 0 %}
+                                        <span class="badge badge-warning">Aujourd’hui</span>
+                                    {% else %}
+                                        <span class="badge badge-success">Dans {{ 0 - row.daysOverdue }} j</span>
+                                    {% endif %}
+                                </td>
+                                <td><span class="badge badge-{{ toneMap[row.bucket] ?? 'muted' }}">{{ bucketLabels[row.bucket] ?? row.bucket }}</span></td>
+                                <td class="num font-semibold">{{ money(row.balance) }}</td>
+                                <td>
+                                    {% if rem %}
+                                        <span class="badge badge-neutral"><i data-lucide="bell-ring"></i>{{ rem.count }} relance{{ rem.count > 1 ? 's' : '' }}</span>
+                                        <span class="cell-sub">Dernière : {{ date_fr(rem.last) }}</span>
+                                    {% else %}
+                                        <span class="text-muted text-xs">Aucune relance</span>
+                                    {% endif %}
+                                </td>
+                                <td class="num">
+                                    <div class="d-inline-flex gap-1 align-center">
+                                        <a href="{{ path('app_document_show', {id: inv.id}) }}" class="icon-btn" title="Voir la facture" aria-label="Voir {{ inv.number }}"><i data-lucide="eye"></i></a>
+                                        {% if can('finance.manage') %}
+                                            <a href="{{ path('app_finance_payment_new', {invoice: inv.id}) }}" class="btn btn-success btn-sm" title="Encaisser un règlement"><i data-lucide="banknote"></i>Encaisser</a>
+                                            <form method="post" action="{{ path('app_document_reminder', {id: inv.id}) }}" data-confirm="Enregistrer une relance pour la facture {{ inv.number }} ?">
+                                                {{ ui.csrf() }}
+                                                <button type="submit" class="icon-btn" title="Enregistrer une relance" aria-label="Relancer {{ inv.number }}"><i data-lucide="bell-ring"></i></button>
+                                            </form>
+                                        {% endif %}
+                                    </div>
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {{ ui.pagination(page, pages, total, app.request.query.all) }}
+        {% endif %}
+    </div>
+{% endblock %}

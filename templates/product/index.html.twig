@@ -1,0 +1,164 @@
+{% extends 'base.html.twig' %}
+{% import '_macros.html.twig' as ui %}
+
+{% block title %}Catalogue produits{% endblock %}
+{% block page_title %}Catalogue produits & services{% endblock %}
+{% block page_subtitle %}Gérez vos articles stockables et prestations : tarifs, coûts, seuils d’alerte et disponibilités en temps réel.{% endblock %}
+
+{% block page_actions %}
+    {% if can('product.manage') %}
+        <a href="{{ path('app_product_new') }}" class="btn btn-primary"><i data-lucide="package-plus"></i>Nouvel article</a>
+    {% endif %}
+{% endblock %}
+
+{% block content %}
+    <div class="kpi-grid">
+        <div class="kpi-card">
+            <div class="kpi-top"><span class="kpi-label">Articles au catalogue</span><span class="kpi-icon"><i data-lucide="package"></i></span></div>
+            <div class="kpi-value">{{ kpis.products }}</div>
+            <div class="kpi-meta"><span>dont {{ kpis.services }} service{{ kpis.services > 1 ? 's' : '' }} / prestation{{ kpis.services > 1 ? 's' : '' }}</span></div>
+        </div>
+        <div class="kpi-card">
+            <div class="kpi-top"><span class="kpi-label">Alertes de stock</span><span class="kpi-icon tone-danger"><i data-lucide="package-x"></i></span></div>
+            <div class="kpi-value">{{ kpis.low }}</div>
+            <div class="kpi-meta"><span>Article{{ kpis.low > 1 ? 's' : '' }} sous le seuil minimum</span></div>
+        </div>
+        <div class="kpi-card">
+            <div class="kpi-top"><span class="kpi-label">Valeur du stock</span><span class="kpi-icon tone-teal"><i data-lucide="boxes"></i></span></div>
+            <div class="kpi-value">{{ money(kpis.stock_value) }}</div>
+            <div class="kpi-meta"><span>Valorisée au coût d’achat</span></div>
+        </div>
+        <div class="kpi-card">
+            <div class="kpi-top"><span class="kpi-label">Résultats affichés</span><span class="kpi-icon tone-info"><i data-lucide="list-filter"></i></span></div>
+            <div class="kpi-value">{{ total }}</div>
+            <div class="kpi-meta"><span>Selon les filtres en cours</span></div>
+        </div>
+    </div>
+
+    <div class="card filter-card">
+        <form method="get" action="{{ path('app_products') }}" class="filter-form">
+            <div class="filter-field grow">
+                <label for="productSearch">Rechercher</label>
+                <div class="input-icon">
+                    <i data-lucide="search"></i>
+                    <input type="search" id="productSearch" name="q" value="{{ q }}" class="form-control" placeholder="Désignation, SKU, code-barres, catégorie…">
+                </div>
+            </div>
+            <div class="filter-field">
+                <label for="productCategory">Catégorie</label>
+                <select id="productCategory" name="category" class="form-select" data-auto-submit>
+                    <option value="">Toutes les catégories</option>
+                    {% for c in categories %}
+                        <option value="{{ c }}"{{ category == c ? ' selected' }}>{{ c }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="filter-field">
+                <label for="productType">Type</label>
+                <select id="productType" name="type" class="form-select" data-auto-submit>
+                    <option value="">Tous les types</option>
+                    {% for key, label in constant('App\\Entity\\Product::TYPES') %}
+                        <option value="{{ key }}"{{ type == key ? ' selected' }}>{{ label }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="filter-field">
+                <label for="productLow">Seuil d’alerte</label>
+                <select id="productLow" name="low" class="form-select" data-auto-submit>
+                    <option value="">Tous les articles</option>
+                    <option value="1"{{ onlyLow ? ' selected' }}>Stock bas uniquement</option>
+                </select>
+            </div>
+            <div class="filter-actions">
+                <button type="submit" class="btn btn-primary btn-sm"><i data-lucide="filter"></i>Filtrer</button>
+                {% if q or category or type or onlyLow %}
+                    <a href="{{ path('app_products') }}" class="btn btn-ghost btn-sm"><i data-lucide="x"></i>Réinitialiser</a>
+                {% endif %}
+            </div>
+        </form>
+    </div>
+
+    <div class="card">
+        <div class="card-head">
+            <div>
+                <h3 class="card-title"><i data-lucide="package"></i>{{ total }} article{{ total > 1 ? 's' : '' }}</h3>
+                <p class="card-subtitle">Tarifs TTC calculés avec le taux de TVA de chaque article.</p>
+            </div>
+            {% if can('stock.view') %}
+                <a href="{{ path('app_stock_levels') }}" class="btn btn-ghost btn-sm"><i data-lucide="boxes"></i>État des stocks</a>
+            {% endif %}
+        </div>
+
+        {% if rows is empty %}
+            {{ ui.empty('package-search', 'Aucun article trouvé', q or category or type or onlyLow ? 'Aucun résultat pour ces critères. Modifiez ou réinitialisez les filtres.' : 'Créez votre premier article ou service pour construire vos devis.', can('product.manage') and not q and not category and not type and not onlyLow ? path('app_product_new') : null, can('product.manage') and not q and not category and not type and not onlyLow ? 'Nouvel article' : null, 'package-plus') }}
+        {% else %}
+            <div class="table-wrap">
+                <table class="table">
+                    <thead>
+                        <tr>
+                            <th>Article</th>
+                            <th>Type / catégorie</th>
+                            <th class="num">Prix de vente</th>
+                            <th class="num">Coût d’achat</th>
+                            <th class="num">Marge</th>
+                            <th class="num">Stock disponible</th>
+                            <th class="num">Valeur stock</th>
+                            <th class="num">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for row in rows %}
+                            {% set p = row.product %}
+                            {% set s = row.stock %}
+                            <tr>
+                                <td>
+                                    <div class="cell-main">
+                                        <span class="product-thumb"><i data-lucide="{{ p.isStockable() ? 'package' : 'sparkles' }}"></i></span>
+                                        <div>
+                                            <a href="{{ path('app_product_show', {id: p.id}) }}" class="cell-title">{{ p.name }}</a>
+                                            <span class="cell-sub"><span class="code-tag">{{ p.sku }}</span>{% if p.barcode %} · {{ p.barcode }}{% endif %}</span>
+                                        </div>
+                                    </div>
+                                </td>
+                                <td>
+                                    <span class="badge badge-{{ p.isStockable() ? 'primary' : 'violet' }}">{{ constant('App\\Entity\\Product::TYPES')[p.type] ?? p.type }}</span>
+                                    {% if p.category %}<span class="cell-sub">{{ p.category }}</span>{% endif %}
+                                    {% if not p.active %}<span class="badge badge-muted">Inactif</span>{% endif %}
+                                </td>
+                                <td class="num">
+                                    <span class="font-semibold">{{ money(p.salePrice) }} HT</span>
+                                    <span class="cell-sub">TTC {{ money(p.salePriceTtc) }} · / {{ p.unit }} · TVA {{ qty(p.taxRate) }} %</span>
+                                </td>
+                                <td class="num">{{ money(p.purchaseCost) }}</td>
+                                <td class="num">
+                                    <span class="font-semibold {{ p.getMargin() >= 30 ? 'text-success' : (p.getMargin() < 10 ? 'text-danger' : '') }}">{{ pct(p.getMargin()) }}</span>
+                                </td>
+                                <td class="num">
+                                    {% if p.isStockable() %}
+                                        <span class="font-semibold {{ s.low ? 'text-danger' : '' }}">{{ qty(s.available) }} {{ p.unit }}</span>
+                                        <span class="cell-sub">physique {{ qty(s.physical) }} · réservé {{ qty(s.reserved) }}</span>
+                                        {% if s.low %}<span class="badge badge-warning"><i data-lucide="alert-triangle"></i>Sous le seuil ({{ qty(p.minStock) }})</span>{% endif %}
+                                    {% else %}
+                                        <span class="badge badge-violet">Service</span>
+                                    {% endif %}
+                                </td>
+                                <td class="num">
+                                    {% if p.isStockable() %}{{ money(s.value) }}{% else %}<span class="text-muted">—</span>{% endif %}
+                                </td>
+                                <td class="num">
+                                    <div class="d-inline-flex gap-1">
+                                        <a href="{{ path('app_product_show', {id: p.id}) }}" class="icon-btn" title="Voir la fiche" aria-label="Voir {{ p.name }}"><i data-lucide="eye"></i></a>
+                                        {% if can('product.manage') %}
+                                            <a href="{{ path('app_product_edit', {id: p.id}) }}" class="icon-btn" title="Modifier" aria-label="Modifier {{ p.name }}"><i data-lucide="pencil"></i></a>
+                                        {% endif %}
+                                    </div>
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {{ ui.pagination(page, pages, total, app.request.query.all) }}
+        {% endif %}
+    </div>
+{% endblock %}

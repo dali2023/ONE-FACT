@@ -1,0 +1,112 @@
+{% extends 'base.html.twig' %}
+{% import '_macros.html.twig' as ui %}
+
+{% block title %}Lots & péremption{% endblock %}
+{% block page_title %}Lots, séries & péremption{% endblock %}
+{% block page_subtitle %}Suivi des lots FIFO, dates de péremption et valorisation du stock.{% endblock %}
+
+{% block breadcrumb %}
+    <ol class="breadcrumb">
+        <li><a href="{{ path('app_stock_levels') }}">Stocks</a></li>
+        <li class="current">Lots & péremption</li>
+    </ol>
+{% endblock %}
+
+{% block page_actions %}
+    {% if canManage %}<a href="{{ path('app_stock_receive') }}" class="btn btn-primary"><i data-lucide="package-plus"></i>Entrée de stock / lot</a>{% endif %}
+    <a href="{{ path('app_stock_levels') }}" class="btn btn-secondary"><i data-lucide="boxes"></i>État des stocks</a>
+{% endblock %}
+
+{% block content %}
+    <div class="kpi-grid">
+        <div class="kpi-card"><span class="kpi-label">Lots suivis</span><div class="kpi-value">{{ counts.all }}</div></div>
+        <div class="kpi-card"><span class="kpi-label">Périmés</span><div class="kpi-value text-danger">{{ counts.expired }}</div></div>
+        <div class="kpi-card"><span class="kpi-label">Péremption < {{ expiryAlertDays }} j</span><div class="kpi-value text-warning">{{ counts.soon }}</div></div>
+        <div class="kpi-card"><span class="kpi-label">Valeur des lots filtrés</span><div class="kpi-value">{{ money(totalValue) }}</div></div>
+    </div>
+
+    <div class="card mb-3">
+        <div class="card-body">
+            <form method="get" action="{{ path('app_stock_lots') }}" class="filter-bar">
+                <div class="filter-field">
+                    <label class="form-label" for="lotQ">Recherche</label>
+                    <input type="search" id="lotQ" name="q" value="{{ q }}" class="form-control" placeholder="Lot, article, SKU…">
+                </div>
+                <div class="filter-field">
+                    <label class="form-label" for="lotWarehouse">Dépôt</label>
+                    <select id="lotWarehouse" name="warehouse" class="form-select">
+                        <option value="">Tous</option>
+                        {% for w in warehouses %}<option value="{{ w.id }}" {{ warehouseId == w.id ? 'selected' }}>{{ w.name }}</option>{% endfor %}
+                    </select>
+                </div>
+                <div class="filter-field">
+                    <label class="form-label" for="lotEtat">État</label>
+                    <select id="lotEtat" name="etat" class="form-select">
+                        <option value="all" {{ filter == 'all' ? 'selected' }}>Tous</option>
+                        <option value="expired" {{ filter == 'expired' ? 'selected' }}>Périmés</option>
+                        <option value="soon" {{ filter == 'soon' ? 'selected' }}>Bientôt périmés</option>
+                        <option value="ok" {{ filter == 'ok' ? 'selected' }}>Valides</option>
+                        <option value="empty" {{ filter == 'empty' ? 'selected' }}>Épuisés</option>
+                    </select>
+                </div>
+                <div class="filter-actions">
+                    <button type="submit" class="btn btn-primary"><i data-lucide="filter"></i>Filtrer</button>
+                    <a href="{{ path('app_stock_lots') }}" class="btn btn-secondary">Réinitialiser</a>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div class="card">
+        {% if rows is empty %}
+            <div class="card-body"><div class="note-box">Aucun lot trouvé pour ces critères. Les articles avec suivi « lot » ou « série » créent un lot à chaque entrée en stock.</div></div>
+        {% else %}
+            <div class="table-wrap">
+                <table class="table">
+                    <thead>
+                        <tr>
+                            <th>Lot / série</th>
+                            <th>Article</th>
+                            <th>Dépôt</th>
+                            <th>Péremption</th>
+                            <th class="text-right">Quantité</th>
+                            <th class="text-right">Coût unitaire</th>
+                            <th class="text-right">Valeur</th>
+                            <th>État</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for row in rows %}
+                            {% set lot = row.lot %}
+                            <tr>
+                                <td><span class="code-tag">{{ lot.lotNumber }}</span></td>
+                                <td>
+                                    <a href="{{ path('app_product_show', {id: lot.product.id}) }}" class="text-primary font-semibold">{{ lot.product.name }}</a>
+                                    {% if lot.variant %}<small> · {{ lot.variant.getLabel() }}</small>{% endif %}
+                                    <div><small>{{ lot.product.sku }}</small></div>
+                                </td>
+                                <td>{{ lot.warehouse ? lot.warehouse.name : '—' }}</td>
+                                <td>
+                                    {% if lot.expiryDate %}
+                                        {{ date_fr(lot.expiryDate) }}
+                                        {% if row.state == 'expired' %}<span class="badge badge-danger">Périmé</span>
+                                        {% elseif row.state == 'soon' %}<span class="badge badge-warning">Bientôt</span>{% endif %}
+                                    {% else %}—{% endif %}
+                                </td>
+                                <td class="text-right tabular">{{ qty(lot.getQuantityFloat()) }}<small> / {{ qty(lot.initialQuantity) }}</small></td>
+                                <td class="text-right tabular">{{ money(lot.unitCost) }}</td>
+                                <td class="text-right tabular">{{ money(lot.getQuantityFloat() * lot.unitCost) }}</td>
+                                <td>
+                                    {% if row.state == 'empty' %}<span class="badge badge-muted">Épuisé</span>
+                                    {% elseif row.state == 'expired' %}<span class="badge badge-danger">Périmé</span>
+                                    {% elseif row.state == 'soon' %}<span class="badge badge-warning">Péremption proche</span>
+                                    {% else %}<span class="badge badge-success">Valide</span>{% endif %}
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% endif %}
+    </div>
+{% endblock %}

@@ -1,0 +1,151 @@
+{% extends 'base.html.twig' %}
+{% import '_macros.html.twig' as ui %}
+
+{% block title %}{{ isNew ? 'Nouvelle opportunité' : 'Modifier l’opportunité' }}{% endblock %}
+{% block page_title %}{{ isNew ? 'Nouvelle opportunité' : 'Modifier l’opportunité' }}{% endblock %}
+{% block page_subtitle %}{{ isNew ? 'Qualifiez une nouvelle affaire et estimez son potentiel.' : 'Actualisez l’avancement et les informations de l’opportunité.' }}{% endblock %}
+
+{% block breadcrumb %}
+    <ol class="breadcrumb">
+        <li><a href="{{ path('app_opportunities') }}">Pipeline commercial</a></li>
+        {% if not isNew %}<li><a href="{{ path('app_opportunity_show', {id: opp.id}) }}">{{ opp.title }}</a></li>{% endif %}
+        <li class="current">{{ isNew ? 'Nouvelle' : 'Modifier' }}</li>
+    </ol>
+{% endblock %}
+
+{% block page_actions %}
+    <a href="{{ isNew ? path('app_opportunities') : path('app_opportunity_show', {id: opp.id}) }}" class="btn btn-secondary"><i data-lucide="arrow-left"></i>Annuler</a>
+{% endblock %}
+
+{% block content %}
+    <form method="post" action="{{ isNew ? path('app_opportunity_new') : path('app_opportunity_edit', {id: opp.id}) }}" class="stack" novalidate>
+        {{ ui.csrf() }}
+        {% if errors._global is defined %}<div class="alert alert-danger"><i data-lucide="alert-circle"></i><div>{{ errors._global }}</div></div>{% endif %}
+
+        <div class="grid grid-2-1">
+            <div class="stack">
+                <div class="card">
+                    <div class="card-head"><h3 class="card-title"><i data-lucide="target"></i>Affaire commerciale</h3></div>
+                    <div class="card-body">
+                        <div class="form-grid">
+                            <div class="form-group" style="grid-column: 1 / -1">
+                                <label class="form-label" for="title">Objet de l’opportunité <span class="req">*</span></label>
+                                <input type="text" id="title" name="title" value="{{ form.title }}" class="form-control{{ errors.title is defined ? ' is-invalid' }}" required maxlength="180" placeholder="Ex. Renouvellement parc capteurs — site Lyon">
+                                {{ ui.error('title', errors) }}
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label" for="thirdParty_id">Client / prospect</label>
+                                <select id="thirdParty_id" name="thirdParty_id" class="form-select{{ errors.thirdParty_id is defined ? ' is-invalid' }}">
+                                    <option value="">Aucun tiers associé</option>
+                                    {% for tp in thirdParties %}
+                                        <option value="{{ tp.id }}"{{ form.thirdParty_id == tp.id ? ' selected' }}>{{ tp.name }} ({{ tp.code }})</option>
+                                    {% endfor %}
+                                </select>
+                                {{ ui.error('thirdParty_id', errors) }}
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label" for="amount">Montant estimé HT ({{ app.user.company.currency }}) <span class="req">*</span></label>
+                                <input type="text" inputmode="decimal" id="amount" name="amount" value="{{ form.amount }}" class="form-control{{ errors.amount is defined ? ' is-invalid' }}" required placeholder="0.00">
+                                {{ ui.error('amount', errors) }}
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label" for="stage">Étape du pipeline <span class="req">*</span></label>
+                                <select id="stage" name="stage" class="form-select{{ errors.stage is defined ? ' is-invalid' }}">
+                                    {% for key, meta in constant('App\\Entity\\Opportunity::STAGES') %}
+                                        <option value="{{ key }}" data-probability="{{ meta.probability }}"{{ form.stage == key ? ' selected' }}>{{ meta.label }} — {{ meta.probability }} %</option>
+                                    {% endfor %}
+                                </select>
+                                <span class="form-hint">Gagné force la probabilité à 100 %, Perdu à 0 %.</span>
+                                {{ ui.error('stage', errors) }}
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label" for="probability">Probabilité personnalisée (%)</label>
+                                <input type="number" id="probability" name="probability" value="{{ form.probability }}" class="form-control{{ errors.probability is defined ? ' is-invalid' }}" min="0" max="100" step="1" placeholder="Auto">
+                                <span class="form-hint">Laissez vide pour utiliser la probabilité par défaut de l’étape.</span>
+                                {{ ui.error('probability', errors) }}
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label" for="source">Source</label>
+                                <select id="source" name="source" class="form-select">
+                                    <option value="">Non renseignée</option>
+                                    {% for key, label in constant('App\\Entity\\Opportunity::SOURCES') %}
+                                        {% if form.source == key or form.source == label %}
+                                            <option value="{{ key }}" selected>{{ label }}</option>
+                                        {% else %}
+                                            <option value="{{ key }}">{{ label }}</option>
+                                        {% endif %}
+                                    {% endfor %}
+                                    {% if form.source and form.source not in constant('App\\Entity\\Opportunity::SOURCES')|keys and form.source not in constant('App\\Entity\\Opportunity::SOURCES') %}
+                                        <option value="{{ form.source }}" selected>{{ form.source }}</option>
+                                    {% endif %}
+                                </select>
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label" for="expectedCloseDate">Date de clôture prévisionnelle</label>
+                                <input type="date" id="expectedCloseDate" name="expectedCloseDate" value="{{ form.expectedCloseDate }}" class="form-control{{ errors.expectedCloseDate is defined ? ' is-invalid' }}">
+                                {{ ui.error('expectedCloseDate', errors) }}
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label" for="nextAction">Prochaine action</label>
+                                <input type="text" id="nextAction" name="nextAction" value="{{ form.nextAction }}" class="form-control" maxlength="255" placeholder="Ex. Envoyer la proposition commerciale">
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label" for="nextActionDate">Date de la prochaine action</label>
+                                <input type="date" id="nextActionDate" name="nextActionDate" value="{{ form.nextActionDate }}" class="form-control{{ errors.nextActionDate is defined ? ' is-invalid' }}">
+                                {{ ui.error('nextActionDate', errors) }}
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label" for="lostReason">Motif de perte</label>
+                                <input type="text" id="lostReason" name="lostReason" value="{{ form.lostReason }}" class="form-control{{ errors.lostReason is defined ? ' is-invalid' }}" maxlength="255" placeholder="Obligatoire si l’étape est « Perdu »">
+                                {{ ui.error('lostReason', errors) }}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <div class="card-head"><h3 class="card-title"><i data-lucide="sticky-note"></i>Notes</h3></div>
+                    <div class="card-body">
+                        <div class="form-group">
+                            <label class="form-label" for="notes">Contexte, besoins, points de vigilance</label>
+                            <textarea id="notes" name="notes" rows="4" class="form-control" placeholder="Détails de la discussion, concurrence, budget…">{{ form.notes }}</textarea>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="stack">
+                <div class="card">
+                    <div class="card-head"><h3 class="card-title"><i data-lucide="user"></i>Responsable</h3></div>
+                    <div class="card-body">
+                        {% if app.user.role == 'commercial' %}
+                            <div class="note-box">En tant que commercial, vous êtes automatiquement le responsable de vos opportunités.</div>
+                            <input type="hidden" name="owner_id" value="{{ app.user.id }}">
+                        {% else %}
+                            <div class="form-group">
+                                <label class="form-label" for="owner_id">Commercial en charge</label>
+                                <select id="owner_id" name="owner_id" class="form-select{{ errors.owner_id is defined ? ' is-invalid' }}">
+                                    <option value="">Non assigné</option>
+                                    {% for owner in owners %}
+                                        <option value="{{ owner.id }}"{{ form.owner_id == owner.id ? ' selected' }}>{{ owner.name }} — {{ owner.roleLabel }}</option>
+                                    {% endfor %}
+                                </select>
+                                {{ ui.error('owner_id', errors) }}
+                            </div>
+                        {% endif %}
+                        <div class="action-stack mt-2">
+                            <button type="submit" class="btn btn-primary"><i data-lucide="save"></i>{{ isNew ? 'Créer l’opportunité' : 'Enregistrer les modifications' }}</button>
+                            <a href="{{ isNew ? path('app_opportunities') : path('app_opportunity_show', {id: opp.id}) }}" class="btn btn-secondary">Annuler</a>
+                        </div>
+                    </div>
+                </div>
+                <div class="card">
+                    <div class="card-head"><h3 class="card-title"><i data-lucide="lightbulb"></i>Bonnes pratiques</h3></div>
+                    <div class="card-body">
+                        <p class="text-sm text-muted mb-0">Gardez une prochaine action datée pour chaque opportunité ouverte : elle remonte dans vos tâches à venir et dans le tableau de bord. Déplacez ensuite la carte dans le pipeline au fil des échanges.</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </form>
+{% endblock %}

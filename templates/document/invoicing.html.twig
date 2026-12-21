@@ -1,0 +1,323 @@
+{% extends 'base.html.twig' %}
+{% import '_macros.html.twig' as ui %}
+
+{% block title %}Facturation regroupée{% endblock %}
+{% block page_title %}Facturation regroupée{% endblock %}
+{% block page_subtitle %}Regroupez les bons de livraison validés non facturés par client, déduisez les avoirs disponibles et générez une facture brouillon unique par client.{% endblock %}
+
+{% block breadcrumb %}
+    <ol class="breadcrumb">
+        <li><a href="{{ path('app_documents', {type: 'invoice'}) }}">Factures</a></li>
+        <li class="current">Facturation regroupée</li>
+    </ol>
+{% endblock %}
+
+{% block page_actions %}
+    <a href="{{ path('app_documents', {type: 'invoice'}) }}" class="btn btn-secondary"><i data-lucide="receipt-text"></i>Liste des factures</a>
+    {% if can('finance.manage') %}
+        <a href="{{ path('app_finance_payment_new') }}" class="btn btn-secondary"><i data-lucide="banknote"></i>Nouveau règlement client</a>
+    {% endif %}
+{% endblock %}
+
+{% block content %}
+    {% set currency = app.user.company.currency %}
+    {% set symbol = currency == 'EUR' ? '€' : (currency == 'USD' ? '$' : (currency == 'GBP' ? '£' : (currency == 'TND' ? 'DT' : (currency == 'MAD' ? 'DH' : (currency == 'XOF' or currency == 'XAF' ? 'FCFA' : currency))))) %}
+
+    <div class="kpi-grid">
+        <div class="kpi-card">
+            <div class="kpi-top"><span class="kpi-label">BL à facturer</span><span class="kpi-icon"><i data-lucide="truck"></i></span></div>
+            <div class="kpi-value">{{ kpis.deliveries }}</div>
+            <div class="kpi-meta"><span>{{ kpis.clients }} client{{ kpis.clients > 1 ? 's' : '' }} sur la période</span></div>
+        </div>
+        <div class="kpi-card">
+            <div class="kpi-top"><span class="kpi-label">Reste à facturer</span><span class="kpi-icon tone-info"><i data-lucide="calculator"></i></span></div>
+            <div class="kpi-value">{{ money(kpis.remaining) }}</div>
+            <div class="kpi-meta"><span>Déjà encaissé sur BL : {{ money(kpis.paid) }}</span></div>
+        </div>
+        <div class="kpi-card">
+            <div class="kpi-top"><span class="kpi-label">Avoirs disponibles</span><span class="kpi-icon tone-warning"><i data-lucide="file-minus"></i></span></div>
+            <div class="kpi-value">{{ kpis.credits_count }}</div>
+            <div class="kpi-meta"><span>{{ money(kpis.credits_total) }} déductibles si cochés</span></div>
+        </div>
+        <div class="kpi-card">
+            <div class="kpi-top"><span class="kpi-label">Période analysée</span><span class="kpi-icon tone-success"><i data-lucide="calendar-range"></i></span></div>
+            <div class="kpi-value" style="font-size:16px">{{ dateFrom|date('d/m/Y') }} → {{ dateTo|date('d/m/Y') }}</div>
+            <div class="kpi-meta"><span>Date d’émission des bons de livraison</span></div>
+        </div>
+    </div>
+
+    <div class="card filter-card">
+        <form method="get" action="{{ path('app_sales_invoicing') }}" class="filter-form">
+            <div class="filter-field">
+                <label for="invThirdParty">Client</label>
+                <select id="invThirdParty" name="third_party" class="form-select" data-auto-submit>
+                    <option value="">Tous les clients</option>
+                    {% for tp in thirdParties %}
+                        <option value="{{ tp.id }}"{{ thirdPartyId == tp.id ? ' selected' }}>{{ tp.name }} ({{ tp.code }})</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="filter-field">
+                <label for="invDateFrom">Du</label>
+                <input type="date" id="invDateFrom" name="date_from" value="{{ dateFrom }}" class="form-control" max="{{ 'now'|date('Y-m-d') }}">
+            </div>
+            <div class="filter-field">
+                <label for="invDateTo">Au</label>
+                <input type="date" id="invDateTo" name="date_to" value="{{ dateTo }}" class="form-control" max="{{ 'now'|date('Y-m-d') }}">
+            </div>
+            <div class="filter-actions">
+                <button type="submit" class="btn btn-primary btn-sm"><i data-lucide="filter"></i>Filtrer</button>
+                {% if thirdPartyId or dateFrom != 'now'|date('Y-m-01') %}
+                    <a href="{{ path('app_sales_invoicing', {third_party: thirdPartyId ?: null}) }}" class="btn btn-ghost btn-sm"><i data-lucide="x"></i>Réinitialiser</a>
+                {% endif %}
+            </div>
+        </form>
+    </div>
+
+    {% if groups is empty %}
+        <div class="card">
+            <div class="card-body">
+                {{ ui.empty('receipt-text', 'Aucun bon de livraison à facturer', selectedThirdParty ? 'Aucun bon de livraison validé non facturé pour ' ~ selectedThirdParty.name ~ ' sur cette période. Élargissez la période ou vérifiez que les BL sont validés.' : 'Aucun bon de livraison validé non facturé sur cette période. Élargissez les dates ou changez de client.', path('app_documents', {type: 'delivery'}), 'Voir les bons de livraison', 'truck') }}
+            </div>
+        </div>
+    {% else %}
+        <form method="post" action="{{ path('app_sales_invoicing_generate') }}" id="invoicingForm" class="stack" data-invoicing-form>
+            {{ ui.csrf() }}
+            <input type="hidden" name="third_party_id" value="{{ thirdPartyId ?: '' }}">
+            <input type="hidden" name="date_from" value="{{ dateFrom }}">
+            <input type="hidden" name="date_to" value="{{ dateTo }}">
+
+            <div class="alert alert-info">
+                <i data-lucide="info"></i>
+                <div>
+                    <strong>Facture unique regroupée par client.</strong>
+                    Chaque BL coché est marqué facturé via ses reliquats et ne pourra plus être facturé une seconde fois. Les avoirs cochés sont imputés sur la nouvelle facture (la facture d’origine est recalculée) ; en cas d’annulation du brouillon, ils sont restaurés sur leur facture d’origine. Les acomptes déjà encaissés sur les BL seront transférés automatiquement à la facture lors de sa validation.
+                </div>
+            </div>
+
+            <div class="d-flex align-center justify-between flex-wrap gap-2">
+                <label class="switch" style="margin:0">
+                    <input type="checkbox" id="selectAllDeliveries">
+                    <span>Tout sélectionner (tous les clients)</span>
+                </label>
+                <span class="text-sm text-muted">Seuls les bons de livraison <strong>validés</strong> et non facturés apparaissent.</span>
+            </div>
+
+            {% for group in groups %}
+                {% set tp = group.thirdParty %}
+                <div class="card" data-client-group="{{ tp.id }}">
+                    <div class="card-head">
+                        <div>
+                            <h3 class="card-title">
+                                <i data-lucide="user"></i>
+                                <a href="{{ path('app_thirdparty_show', {id: tp.id, tab: 'factures'}) }}" class="text-primary">{{ tp.name }}</a>
+                                <span class="code-tag" style="margin-left:6px">{{ tp.code }}</span>
+                                {% if tp.isBlocked() %}<span class="badge badge-danger" style="margin-left:6px">Client bloqué</span>{% endif %}
+                            </h3>
+                            <p class="card-subtitle">{{ group.deliveries|length }} bon{{ group.deliveries|length > 1 ? 's' : '' }} de livraison · reste à facturer {{ money(group.remaining, currency) }}{% if group.paid > 0 %} · déjà encaissé {{ money(group.paid, currency) }}{% endif %}</p>
+                        </div>
+                        <label class="switch" style="margin:0">
+                            <input type="checkbox" class="js-group-all" data-client="{{ tp.id }}">
+                            <span>Ce client</span>
+                        </label>
+                    </div>
+
+                    <div class="table-wrap">
+                        <table class="table">
+                            <thead>
+                                <tr>
+                                    <th style="width:36px"></th>
+                                    <th>Bon de livraison</th>
+                                    <th>Date</th>
+                                    <th class="num">Lignes restantes</th>
+                                    <th class="num">Reste à facturer TTC</th>
+                                    <th class="num">Déjà encaissé sur BL</th>
+                                    <th class="num">Solde à encaisser</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for row in group.deliveries %}
+                                    {% set d = row.delivery %}
+                                    {% set remainingLines = 0 %}
+                                    {% for line in d.lines %}{% if line.quantity > 0 %}{% set remainingLines = remainingLines + 1 %}{% endif %}{% endfor %}
+                                    <tr>
+                                        <td>
+                                            <input type="checkbox" name="deliveries[]" value="{{ d.id }}" class="js-delivery-check" data-client="{{ tp.id }}" data-amount="{{ row.remaining }}" aria-label="Sélectionner le bon de livraison {{ d.number }}">
+                                        </td>
+                                        <td>
+                                            <a href="{{ path('app_document_show', {id: d.id}) }}" target="_blank" rel="noopener" class="cell-title"><i data-lucide="truck" style="width:15px;height:15px;vertical-align:-2px"></i> {{ d.number }}</a>
+                                            {% if d.parent %}<span class="cell-sub">Commande {{ d.parent.number }}</span>{% endif %}
+                                            {% if d.reference %}<span class="cell-sub">Réf. {{ d.reference }}</span>{% endif %}
+                                        </td>
+                                        <td class="nowrap">{{ date_fr(d.issueDate) }}</td>
+                                        <td class="num">{{ remainingLines }}</td>
+                                        <td class="num font-semibold">{{ money(row.remaining, d.currency) }}</td>
+                                        <td class="num {{ row.paid > 0 ? 'text-success' : 'text-muted' }}">{{ row.paid > 0 ? money(row.paid, d.currency) : '—' }}</td>
+                                        <td class="num">{{ money(row.payable, d.currency) }}</td>
+                                    </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+
+                    {% if group.credits is not empty %}
+                        <div class="card-body" style="border-top:1px solid var(--border-color, #e2e8f0)">
+                            <div class="d-flex align-center justify-between flex-wrap gap-2" style="margin-bottom:8px">
+                                <h4 class="card-title" style="font-size:14px;margin:0"><i data-lucide="file-minus"></i>Avoirs validés disponibles ({{ group.credits|length }})</h4>
+                                <span class="text-xs text-muted">Cocher pour déduire de la nouvelle facture et recalculer la facture d’origine.</span>
+                            </div>
+                            <div class="table-wrap">
+                                <table class="table">
+                                    <thead>
+                                        <tr>
+                                            <th style="width:36px"></th>
+                                            <th>Avoir</th>
+                                            <th>Date</th>
+                                            <th>Facture d’origine</th>
+                                            <th class="num">Montant TTC</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {% for credit in group.credits %}
+                                            <tr>
+                                                <td>
+                                                    <input type="checkbox" name="credit_notes[]" value="{{ credit.id }}" class="js-credit-check" data-client="{{ tp.id }}" data-amount="{{ credit.total }}" aria-label="Imputer l’avoir {{ credit.number }}">
+                                                </td>
+                                                <td>
+                                                    <a href="{{ path('app_document_show', {id: credit.id}) }}" target="_blank" rel="noopener" class="cell-title"><i data-lucide="file-minus" style="width:15px;height:15px;vertical-align:-2px"></i> {{ credit.number }}</a>
+                                                    {% if credit.reference %}<span class="cell-sub">Réf. {{ credit.reference }}</span>{% endif %}
+                                                </td>
+                                                <td class="nowrap">{{ date_fr(credit.issueDate) }}</td>
+                                                <td>
+                                                    {% if credit.parent %}
+                                                        <a href="{{ path('app_document_show', {id: credit.parent.id}) }}" target="_blank" rel="noopener" class="text-primary">{{ credit.parent.number }}</a>
+                                                    {% else %}—{% endif %}
+                                                </td>
+                                                <td class="num font-semibold text-success">− {{ money(credit.total, credit.currency) }}</td>
+                                            </tr>
+                                        {% endfor %}
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    {% endif %}
+                </div>
+            {% endfor %}
+
+            <div class="card">
+                <div class="card-head">
+                    <div>
+                        <h3 class="card-title"><i data-lucide="file-plus-2"></i>Génération des factures brouillon</h3>
+                        <p class="card-subtitle">Une facture brouillon regroupée est créée par client sélectionné. Vous pourrez la contrôler avant validation.</p>
+                    </div>
+                </div>
+                <div class="card-body">
+                    <div class="form-grid">
+                        <div class="form-group span-full">
+                            <label class="form-label" for="invoicingNotes">Notes internes (optionnel)</label>
+                            <textarea id="invoicingNotes" name="notes" rows="2" class="form-control" placeholder="Ex. Facturation mensuelle regroupée, accord client du…"></textarea>
+                        </div>
+                    </div>
+                    <div class="divider"></div>
+                    <div class="d-flex align-center justify-between flex-wrap gap-2">
+                        <div class="d-flex align-center gap-2 flex-wrap">
+                            <span class="chip chip-active"><i data-lucide="truck"></i><span id="selectedDeliveriesCount">0</span> BL sélectionné(s) · <span id="selectedDeliveriesTotal">{{ money(0, currency) }}</span></span>
+                            <span class="chip"><i data-lucide="file-minus"></i><span id="selectedCreditsCount">0</span> avoir(s) · <span id="selectedCreditsTotal">{{ money(0, currency) }}</span></span>
+                            <span class="chip"><i data-lucide="receipt-text"></i>Net facturé estimé : <strong id="selectedNetTotal">{{ money(0, currency) }}</strong></span>
+                        </div>
+                        <button type="submit" class="btn btn-primary" id="generateInvoicesBtn" disabled><i data-lucide="file-plus-2"></i>Générer les factures brouillon</button>
+                    </div>
+                    <div class="form-hint" id="invoicingHint" style="margin-top:8px">Cochez au moins un bon de livraison pour générer la facture.</div>
+                </div>
+            </div>
+        </form>
+    {% endif %}
+
+    <script>
+        (function () {
+            const form = document.querySelector('[data-invoicing-form]');
+            if (!form) return;
+            const deliveryChecks = Array.from(form.querySelectorAll('.js-delivery-check'));
+            const creditChecks = Array.from(form.querySelectorAll('.js-credit-check'));
+            const groupChecks = Array.from(form.querySelectorAll('.js-group-all'));
+            const selectAll = document.getElementById('selectAllDeliveries');
+            const btn = document.getElementById('generateInvoicesBtn');
+            const hint = document.getElementById('invoicingHint');
+            const outCount = document.getElementById('selectedDeliveriesCount');
+            const outTotal = document.getElementById('selectedDeliveriesTotal');
+            const outCreditsCount = document.getElementById('selectedCreditsCount');
+            const outCreditsTotal = document.getElementById('selectedCreditsTotal');
+            const outNet = document.getElementById('selectedNetTotal');
+            const currency = {{ currency|json_encode|raw }};
+            const symbol = {{ symbol|json_encode|raw }};
+            function readMeta(name, fallback) { const el = document.querySelector(`meta[name="${name}"]`); return el ? el.getAttribute('content') : fallback; }
+            const decimals = (() => { const d = parseInt(readMeta('app-decimals', '2'), 10); return Number.isFinite(d) && d >= 0 && d <= 4 ? d : 2; })();
+            const rounding = readMeta('app-rounding', 'half_up');
+            function roundAmt(value) {
+                const factor = Math.pow(10, decimals);
+                const n = Number(value) || 0;
+                const sign = n < 0 ? -1 : 1;
+                const x = Math.abs(n) * factor;
+                let r;
+                if (rounding === 'half_even') {
+                    const floor = Math.floor(x + 1e-9);
+                    const diff = x - floor;
+                    r = Math.abs(diff - 0.5) < 1e-7 ? (floor % 2 === 0 ? floor : floor + 1) : Math.round(x);
+                } else if (rounding === 'up') r = Math.ceil(x - 1e-9);
+                else if (rounding === 'down') r = Math.floor(x + 1e-9);
+                else r = Math.round(x);
+                return sign * r / factor;
+            }
+            function fmt(value) {
+                const n = roundAmt(value);
+                try { return n.toLocaleString('fr-FR', { minimumFractionDigits: decimals, maximumFractionDigits: decimals }) + ' ' + currency; }
+                catch (e) { return n.toFixed(decimals) + ' ' + currency; }
+            }
+            function checkedClients() {
+                const clients = {};
+                deliveryChecks.forEach((c) => { if (c.checked) clients[c.dataset.client] = true; });
+                return clients;
+            }
+            function refresh() {
+                const clients = checkedClients();
+                creditChecks.forEach((c) => {
+                    const hasDelivery = Boolean(clients[c.dataset.client]);
+                    c.disabled = !hasDelivery;
+                    if (!hasDelivery && c.checked) c.checked = false;
+                });
+                let dCount = 0, dTotal = 0, cCount = 0, cTotal = 0;
+                deliveryChecks.forEach((c) => { if (c.checked) { dCount++; dTotal += Number(c.dataset.amount) || 0; } });
+                creditChecks.forEach((c) => { if (c.checked) { cCount++; cTotal += Number(c.dataset.amount) || 0; } });
+                outCount.textContent = String(dCount);
+                outTotal.textContent = fmt(dTotal);
+                outCreditsCount.textContent = String(cCount);
+                outCreditsTotal.textContent = cCount > 0 ? '− ' + fmt(cTotal) : fmt(0);
+                outNet.textContent = fmt(Math.max(0, dTotal - cTotal));
+                btn.disabled = dCount === 0;
+                hint.textContent = dCount === 0 ? 'Cochez au moins un bon de livraison pour générer la facture.' : 'Une facture brouillon unique sera générée par client sélectionné. Les avoirs cochés seront imputés sur la facture du client correspondant.';
+                groupChecks.forEach((gc) => {
+                    const items = deliveryChecks.filter((c) => c.dataset.client === gc.dataset.client);
+                    gc.checked = items.length > 0 && items.every((c) => c.checked);
+                    gc.indeterminate = !gc.checked && items.some((c) => c.checked);
+                });
+                if (selectAll) {
+                    selectAll.checked = deliveryChecks.length > 0 && deliveryChecks.every((c) => c.checked);
+                    selectAll.indeterminate = !selectAll.checked && deliveryChecks.some((c) => c.checked);
+                }
+            }
+            deliveryChecks.forEach((c) => c.addEventListener('change', refresh));
+            creditChecks.forEach((c) => c.addEventListener('change', refresh));
+            groupChecks.forEach((gc) => gc.addEventListener('change', () => {
+                deliveryChecks.filter((c) => c.dataset.client === gc.dataset.client).forEach((c) => { c.checked = gc.checked; });
+                refresh();
+            }));
+            if (selectAll) {
+                selectAll.addEventListener('change', () => {
+                    deliveryChecks.forEach((c) => { c.checked = selectAll.checked; });
+                    refresh();
+                });
+            }
+            refresh();
+        })();
+    </script>
+{% endblock %}

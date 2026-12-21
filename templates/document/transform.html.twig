@@ -1,0 +1,214 @@
+{% extends 'base.html.twig' %}
+{% import '_macros.html.twig' as ui %}
+
+{% set targetLabel = constant('App\\Entity\\CommercialDocument::TYPE_LABELS')[targetType] ?? targetType %}
+{% set targetIcon = constant('App\\Entity\\CommercialDocument::TYPE_ICONS')[targetType] ?? 'file-text' %}
+{% set plural = constant('App\\Entity\\CommercialDocument::TYPE_LABELS_PLURAL')[doc.type] ?? doc.type %}
+{% set totalRemaining = 0 %}
+{% for row in remainingLines %}{% set totalRemaining = totalRemaining + row.remaining %}{% endfor %}
+
+{% block title %}{{ label }}{% endblock %}
+{% block page_title %}{{ label }}{% endblock %}
+{% block page_subtitle %}Depuis {{ doc.getTypeLabel()|lower }} {{ doc.number }} · {{ doc.thirdParty ? doc.thirdParty.name : '' }}. Choisissez les reliquats à transformer : le nouveau document sera créé en brouillon.{% endblock %}
+
+{% block breadcrumb %}
+    <ol class="breadcrumb">
+        <li><a href="{{ path('app_documents', {type: doc.type}) }}">{{ plural }}</a></li>
+        <li><a href="{{ path('app_document_show', {id: doc.id}) }}">{{ doc.number }}</a></li>
+        <li class="current">Transformer</li>
+    </ol>
+{% endblock %}
+
+{% block page_actions %}
+    <a href="{{ path('app_document_show', {id: doc.id}) }}" class="btn btn-secondary"><i data-lucide="arrow-left"></i>Retour au document</a>
+{% endblock %}
+
+{% block content %}
+    <div class="grid grid-2-1">
+        <div class="stack">
+            {% if remainingLines is empty %}
+                <div class="card">
+                    {{ ui.empty('check-circle-2', 'Aucun reliquat à transformer', 'Toutes les quantités de ' ~ doc.number ~ ' ont déjà été reprises dans des documents ' ~ targetLabel|lower ~ 's non annulés.', path('app_document_show', {id: doc.id}), 'Retour au document', 'arrow-left') }}
+                </div>
+            {% else %}
+                <form method="post" action="{{ path('app_document_transform', {id: doc.id}) }}" class="stack" novalidate>
+                    {{ ui.csrf() }}
+
+                    <div class="card">
+                        <div class="card-head">
+                            <div>
+                                <h3 class="card-title"><i data-lucide="{{ targetIcon }}"></i>Reliquats de {{ doc.number }}</h3>
+                                <p class="card-subtitle">Les quantités déjà transformées sont automatiquement déduites : impossible de livrer ou facturer deux fois la même quantité.</p>
+                            </div>
+                            <span class="badge badge-primary">{{ remainingLines|length }} ligne{{ remainingLines|length > 1 ? 's' : '' }} · {{ qty(totalRemaining) }} au total</span>
+                        </div>
+                        <div class="card-body">
+                            <div class="stack-sm">
+                                <div class="section-title">Mode de transformation</div>
+                                <div class="radio-cards">
+                                    <label class="radio-card">
+                                        <input type="radio" name="mode" value="selected" checked>
+                                        <span>
+                                            <strong>Quantités au choix</strong>
+                                            <small>Transformez tout ou partie de chaque ligne. Les reliquats restent disponibles pour une transformation ultérieure.</small>
+                                        </span>
+                                    </label>
+                                    <label class="radio-card">
+                                        <input type="radio" name="mode" value="all">
+                                        <span>
+                                            <strong>Tous les reliquats</strong>
+                                            <small>Reprend l’intégralité des quantités restantes en une seule fois.</small>
+                                        </span>
+                                    </label>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="card-body" style="border-top: 1px solid var(--border)">
+                            <div class="stack-sm">
+                                {% for row in remainingLines %}
+                                    {% set line = row.line %}
+                                    {% set already = line.quantity - row.remaining %}
+                                    {% set rowTotal = row.remaining * line.unitPrice * (1 - line.discountPercent / 100) * (1 + line.taxRate / 100) %}
+                                    <div class="transform-line">
+                                        <div class="tl-main">
+                                            <div class="cell-title">{{ line.designation }}</div>
+                                            <span class="cell-sub">
+                                                {% if line.product %}<span class="code-tag">{{ line.product.sku }}</span> · {% endif %}
+                                                Commandé {{ qty(line.quantity) }} {{ line.unit }} · déjà transformé {{ qty(already) }} · reliquat <strong>{{ qty(row.remaining) }} {{ line.unit }}</strong>
+                                            </span>
+                                        </div>
+                                        <div class="tl-qty">
+                                            <label class="form-label" for="qty{{ line.id }}" style="font-size:11px">Quantité</label>
+                                            <input type="text" inputmode="decimal" id="qty{{ line.id }}" name="quantities[{{ line.id }}]" value="{{ row.remaining }}" class="form-control form-control-sm text-right" aria-label="Quantité à transformer pour {{ line.designation }}">
+                                        </div>
+                                        <div class="tl-unit">{{ line.unit }}</div>
+                                        <div class="tl-total">{{ money(rowTotal, doc.currency) }}</div>
+                                    </div>
+                                {% endfor %}
+                            </div>
+                            <p class="form-hint mt-2">Une quantité vide ou égale à zéro exclut la ligne du document à créer. Une quantité supérieure au reliquat est refusée.</p>
+                        </div>
+                    </div>
+
+                    {% if targetType == 'order' %}
+                        <div class="card">
+                            <div class="card-head">
+                                <h3 class="card-title"><i data-lucide="calendar"></i>Dates de la commande</h3>
+                            </div>
+                            <div class="card-body">
+                                <div class="form-grid">
+                                    <div class="form-group">
+                                        <label class="form-label" for="deliveryDate">Livraison prévue</label>
+                                        <input type="date" id="deliveryDate" name="delivery_date" value="{{ today|date('Y-m-d') }}" class="form-control">
+                                        <span class="form-hint">Optionnelle, modifiable ensuite dans le brouillon.</span>
+                                    </div>
+                                    <div class="form-group">
+                                        <label class="form-label" for="dueDate">Date d’échéance</label>
+                                        <input type="date" id="dueDate" name="due_date" value="" class="form-control">
+                                        <span class="form-hint">Optionnelle.</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    {% elseif targetType == 'invoice' %}
+                        <div class="note-box">
+                            <i data-lucide="info" style="width:15px;height:15px;vertical-align:-2px"></i>
+                            La date d’échéance de la facture sera calculée automatiquement à partir des conditions de règlement ({{ doc.paymentTerms ?? doc.thirdParty.paymentTerms ?? 30 }} jours), puis ajustable dans le brouillon. La facture devra être <strong>validée</strong> pour être transmise à l’encaissement.
+                        </div>
+                    {% elseif targetType == 'delivery' %}
+                        <div class="note-box">
+                            <i data-lucide="info" style="width:15px;height:15px;vertical-align:-2px"></i>
+                            Le bon de livraison puisera dans le stock réservé de la commande confirmée. Le stock physique ne sortira qu’à la <strong>validation</strong> du bon de livraison. Vous pourrez ajuster le dépôt d’expédition dans le brouillon.
+                        </div>
+                    {% elseif targetType == 'credit_note' %}
+                        <div class="note-box">
+                            <i data-lucide="info" style="width:15px;height:15px;vertical-align:-2px"></i>
+                            L’avoir vient diminuer le solde de la facture d’origine. À sa validation, vous pourrez choisir de remettre ou non les articles en stock.
+                        </div>
+                    {% elseif targetType == 'receipt' %}
+                        <div class="note-box">
+                            <i data-lucide="info" style="width:15px;height:15px;vertical-align:-2px"></i>
+                            Le bon de réception alimentera le stock à sa validation. Vous pourrez choisir le dépôt de destination dans le brouillon.
+                        </div>
+                    {% endif %}
+
+                    <div class="card">
+                        <div class="card-body">
+                            <div class="d-flex align-center justify-between gap-1 flex-wrap">
+                                <a href="{{ path('app_document_show', {id: doc.id}) }}" class="btn btn-secondary"><i data-lucide="arrow-left"></i>Annuler</a>
+                                <button type="submit" class="btn btn-primary btn-lg"><i data-lucide="git-branch-plus"></i>Créer le brouillon {{ targetLabel|lower }}</button>
+                            </div>
+                        </div>
+                    </div>
+                </form>
+            {% endif %}
+
+            {% if existingChildren is not empty %}
+                <div class="card">
+                    <div class="card-head">
+                        <h3 class="card-title"><i data-lucide="history"></i>Transformations déjà réalisées</h3>
+                        <span class="badge badge-muted">{{ existingChildren|length }} document{{ existingChildren|length > 1 ? 's' : '' }} {{ targetLabel|lower }}</span>
+                    </div>
+                    <div class="card-body">
+                        <div class="children-list">
+                            {% for child in existingChildren %}
+                                <a href="{{ path('app_document_show', {id: child.id}) }}" class="child-item">
+                                    <span class="cell-icon tone-{{ status_class(child.status) }}"><i data-lucide="{{ targetIcon }}"></i></span>
+                                    <span class="child-info">
+                                        <strong>{{ child.getTypeLabel() }} {{ child.number }}</strong>
+                                        <small>{{ date_fr(child.issueDate) }} · {{ child.getStatusLabel() }} · {{ child.lines|length }} ligne{{ child.lines|length > 1 ? 's' : '' }}</small>
+                                    </span>
+                                    <span class="child-amount">
+                                        {{ money(child.total, child.currency) }}
+                                        <span class="badge badge-{{ status_class(child.status) }}">{{ child.getStatusLabel() }}</span>
+                                    </span>
+                                </a>
+                            {% endfor %}
+                        </div>
+                    </div>
+                </div>
+            {% endif %}
+        </div>
+
+        <div class="stack">
+            <div class="card side-card">
+                <div class="card-head"><h3 class="card-title"><i data-lucide="file-text"></i>Document source</h3></div>
+                <div class="card-body">
+                    <div class="d-flex align-center gap-1 mb-2">
+                        <span class="cell-icon"><i data-lucide="{{ constant('App\\Entity\\CommercialDocument::TYPE_ICONS')[doc.type] ?? 'file-text' }}"></i></span>
+                        <div>
+                            <a href="{{ path('app_document_show', {id: doc.id}) }}" class="cell-title">{{ doc.getTypeLabel() }} {{ doc.number }}</a>
+                            <span class="cell-sub">{{ doc.thirdParty ? doc.thirdParty.name : '—' }}</span>
+                        </div>
+                    </div>
+                    <dl class="detail-list">
+                        <div class="row"><dt>Statut</dt><dd><span class="badge badge-{{ status_class(doc.status) }}">{{ doc.getStatusLabel() }}</span></dd></div>
+                        <div class="row"><dt>Date</dt><dd>{{ date_fr(doc.issueDate) }}</dd></div>
+                        <div class="row"><dt>Tiers</dt><dd>{{ doc.thirdParty ? doc.thirdParty.name : '—' }}</dd></div>
+                        <div class="row"><dt>Dépôt</dt><dd>{{ doc.warehouse ? doc.warehouse.name : 'Non défini' }}</dd></div>
+                        <div class="row"><dt>Total TTC</dt><dd class="font-semibold">{{ money(doc.total, doc.currency) }}</dd></div>
+                    </dl>
+                </div>
+            </div>
+
+            <div class="card side-card">
+                <div class="card-head"><h3 class="card-title"><i data-lucide="shield-check"></i>Règles de transformation</h3></div>
+                <div class="card-body">
+                    <ul class="text-sm text-muted" style="padding-left:18px;margin:0;display:grid;gap:7px">
+                        <li>Le document créé l’est toujours en <strong>brouillon</strong> : vérifiez-le avant validation.</li>
+                        <li>Seules les quantités restantes peuvent être reprises : les reliquats sont calculés automatiquement.</li>
+                        <li>Un document dérivé annulé ne consomme pas de reliquat.</li>
+                        <li>Les documents validés ne peuvent plus être supprimés : utilisez les avoirs ou annulations autorisées.</li>
+                    </ul>
+                </div>
+            </div>
+
+            {% if targetType == 'order' %}
+                <div class="note-box">
+                    <i data-lucide="info" style="width:15px;height:15px;vertical-align:-2px"></i>
+                    À la confirmation de la commande, le stock sera réservé et les contrôles d’encours et de tiers bloqué seront appliqués.
+                </div>
+            {% endif %}
+        </div>
+    </div>
+{% endblock %}

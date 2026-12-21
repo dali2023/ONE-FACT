@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="{{ app_locale() }}" dir="{{ app_dir() }}">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="csrf-token" content="{{ csrf_token('app_csrf') }}">
+    {% set ctxCompany = active_company() %}
+    <meta name="app-currency" content="{{ ctxCompany ? ctxCompany.currency : 'EUR' }}">
+    <meta name="app-decimals" content="{{ ctxCompany ? ctxCompany.amountDecimals : 2 }}">
+    <meta name="app-rounding" content="{{ ctxCompany ? ctxCompany.roundingMode : 'half_up' }}">
+    <meta name="app-locale" content="{{ app_locale() }}">
+    <title>{% block title %}ONE FACT{% endblock %} · ONE FACT</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+    <link rel="preload" href="/fonts/inter-400-latin.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="stylesheet" href="/css/app.css">
+    {% block stylesheets %}{% endblock %}
+</head>
+<body class="{% block body_class %}{% endblock %}" data-page="{{ app.request.pathInfo }}">
+{% set menu = app_menu() %}
+{% set appAlerts = app_alerts() %}
+<div class="app-shell">
+    <aside class="sidebar" id="sidebar" aria-label="Navigation principale">
+        <div class="sidebar-brand">
+            <a href="{{ path('app_dashboard') }}" class="brand-link">
+                <span class="brand-mark" aria-hidden="true">
+                    <svg viewBox="0 0 32 32" width="28" height="28"><defs><linearGradient id="brandGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6d8bff"/><stop offset="1" stop-color="#3b5bfd"/></linearGradient></defs><rect x="2" y="2" width="28" height="28" rx="9" fill="url(#brandGrad)"/><path d="M10 10h12v3.2h-8.3v3h7v3.1h-7V22H10z" fill="#fff"/></svg>
+                </span>
+                <span class="brand-text">
+                    <strong>ONE FACT</strong>
+                    <small>ERP commercial</small>
+                </span>
+            </a>
+        </div>
+        {% set ctxCompany = active_company() %}
+        {% set myCompanies = app.user ? company_memberships() : [] %}
+        {% if app.user and ctxCompany %}
+        <div class="sidebar-company">
+            <span class="company-avatar">{{ ctxCompany.name|slice(0, 1)|upper }}</span>
+            <span class="company-info">
+                <strong title="{{ ctxCompany.name }}">{{ ctxCompany.name }}</strong>
+                <small>{{ ctxCompany.code }} · {{ ctxCompany.currency }}</small>
+            </span>
+        </div>
+        {% if myCompanies|length > 1 %}
+            <form method="post" action="{{ path('app_context_company') }}" class="company-switch-form">
+                <input type="hidden" name="_token" value="{{ csrf_token('app_csrf') }}">
+                <label class="sr-only" for="activeCompanySelect">{{ t('Société active') }}</label>
+                <select id="activeCompanySelect" name="company_id" class="form-select input-sm" onchange="this.form.submit()">
+                    {% for choice in myCompanies %}
+                        <option value="{{ choice.company.id }}" {{ choice.company.id == ctxCompany.id ? 'selected' : '' }}>{{ choice.company.name }} — {{ choice.roleLabel }}</option>
+                    {% endfor %}
+                </select>
+            </form>
+        {% endif %}
+        {% endif %}
+        <nav class="sidebar-nav" id="sidebarNav">
+            {% for entry in menu %}
+                {% if entry.children is defined %}
+                    <div class="nav-group{% if entry.active %} is-open is-active{% endif %}" data-nav-group>
+                        <button type="button" class="nav-group-toggle" aria-expanded="{{ entry.active ? 'true' : 'false' }}">
+                            <span class="nav-icon"><i data-lucide="{{ entry.icon }}"></i></span>
+                            <span class="nav-label">{{ entry.label }}</span>
+                            <i data-lucide="chevron-down" class="nav-chevron"></i>
+                        </button>
+                        <div class="nav-group-items">
+                            {% for child in entry.children %}
+                                <a href="{{ child.path }}" class="nav-link{% if child.active %} is-active{% endif %}">
+                                    <span class="nav-icon"><i data-lucide="{{ child.icon }}"></i></span>
+                                    <span class="nav-label">{{ child.label }}</span>
+                                </a>
+                            {% endfor %}
+                        </div>
+                    </div>
+                {% else %}
+                    <a href="{{ entry.path }}" class="nav-link nav-link-root{% if entry.active %} is-active{% endif %}">
+                        <span class="nav-icon"><i data-lucide="{{ entry.icon }}"></i></span>
+                        <span class="nav-label">{{ entry.label }}</span>
+                    </a>
+                {% endif %}
+            {% endfor %}
+        </nav>
+        <div class="sidebar-footer">
+            <div class="sidebar-user">
+                <span class="avatar avatar-sm" style="background: {{ app.user.color }}">{{ initials(app.user.name) }}</span>
+                <span class="sidebar-user-info">
+                    <strong>{{ app.user.name }}</strong>
+                    <small>{{ active_role_label() }}</small>
+                </span>
+                <a href="{{ path('app_profile') }}" class="icon-btn icon-btn-dark" title="Mon profil" aria-label="Mon profil"><i data-lucide="user-cog"></i></a>
+                <a href="{{ path('app_logout') }}" class="icon-btn icon-btn-dark" title="Se déconnecter" aria-label="Se déconnecter"><i data-lucide="log-out"></i></a>
+            </div>
+        </div>
+    </aside>
+    <div class="sidebar-backdrop" id="sidebarBackdrop"></div>
+
+    <div class="main">
+        <header class="topbar">
+            <button type="button" class="icon-btn topbar-menu-btn" id="sidebarToggle" aria-label="Ouvrir le menu"><i data-lucide="menu"></i></button>
+            <form class="topbar-search" action="{{ path('app_search') }}" method="get" role="search">
+                <i data-lucide="search" class="search-icon"></i>
+                <input type="search" name="q" id="globalSearchInput" placeholder="Rechercher un client, un article, un document…" value="{{ app.request.query.get('q') ?? '' }}" autocomplete="off">
+                <button type="button" class="search-kbd" id="paletteOpenBtn" title="Ouvrir la palette de commandes (Ctrl+K)">Ctrl K</button>
+            </form>
+            <div class="topbar-actions">
+                {% set localesAvail = available_locales() %}
+                <form method="post" action="{{ path('app_context_locale') }}" class="locale-switch-form">
+                    <input type="hidden" name="_token" value="{{ csrf_token('app_csrf') }}">
+                    <label class="sr-only" for="localeSelect">{{ t('Langue') }}</label>
+                    <select id="localeSelect" name="locale" class="form-select input-sm" onchange="this.form.submit()" title="{{ t('Langue') }}">
+                        {% for code, info in localesAvail %}
+                            <option value="{{ code }}" {{ code == app_locale() ? 'selected' : '' }}>{{ info.native }}</option>
+                        {% endfor %}
+                    </select>
+                </form>
+                <div class="dropdown" data-dropdown>
+                    <button type="button" class="btn btn-primary btn-sm dropdown-toggle" data-dropdown-toggle>
+                        <i data-lucide="plus"></i><span class="hide-sm">Créer</span>
+                    </button>
+                    <div class="dropdown-menu dropdown-menu-right dropdown-menu-wide">
+                        <div class="dropdown-header">Création rapide</div>
+                        {% if can('sales.manage') %}
+                            <a href="{{ path('app_document_new', {type: 'quote'}) }}" class="dropdown-item"><i data-lucide="file-text"></i><span><strong>Devis</strong><small>Proposer une offre à un client</small></span></a>
+                            <a href="{{ path('app_document_new', {type: 'order'}) }}" class="dropdown-item"><i data-lucide="clipboard-list"></i><span><strong>Commande client</strong><small>Enregistrer une commande</small></span></a>
+                        {% endif %}
+                        {% if can('purchase.manage') %}
+                            <a href="{{ path('app_document_new', {type: 'purchase_order'}) }}" class="dropdown-item"><i data-lucide="shopping-bag"></i><span><strong>Commande fournisseur</strong><small>Réapprovisionner un fournisseur</small></span></a>
+                        {% endif %}
+                        {% if can('thirdparty.manage') %}
+                            <div class="dropdown-divider"></div>
+                            <a href="{{ path('app_thirdparty_new', {type: 'customer'}) }}" class="dropdown-item"><i data-lucide="user-plus"></i><span><strong>Client</strong><small>Ajouter un compte client</small></span></a>
+                            <a href="{{ path('app_thirdparty_new', {type: 'prospect'}) }}" class="dropdown-item"><i data-lucide="user-search"></i><span><strong>Prospect</strong><small>Ajouter une piste commerciale</small></span></a>
+                            <a href="{{ path('app_thirdparty_new', {type: 'supplier'}) }}" class="dropdown-item"><i data-lucide="factory"></i><span><strong>Fournisseur</strong><small>Ajouter un fournisseur</small></span></a>
+                        {% endif %}
+                        {% if can('crm.manage') %}
+                            <div class="dropdown-divider"></div>
+                            <a href="{{ path('app_opportunity_new') }}" class="dropdown-item"><i data-lucide="target"></i><span><strong>Opportunité</strong><small>Ouvrir une opportunité commerciale</small></span></a>
+                            <a href="{{ path('app_activity_new') }}" class="dropdown-item"><i data-lucide="calendar-plus"></i><span><strong>Activité</strong><small>Planifier un appel, une tâche…</small></span></a>
+                        {% endif %}
+                        {% if can('finance.manage') %}
+                            <div class="dropdown-divider"></div>
+                            <a href="{{ path('app_finance_payment_new') }}" class="dropdown-item"><i data-lucide="banknote"></i><span><strong>Règlement client</strong><small>Encaisser une facture</small></span></a>
+                        {% endif %}
+                    </div>
+                </div>
+
+                <div class="dropdown" data-dropdown>
+                    <button type="button" class="icon-btn topbar-icon-btn dropdown-toggle" data-dropdown-toggle aria-label="Alertes">
+                        <i data-lucide="bell"></i>
+                        {% if appAlerts.count > 0 %}<span class="notif-dot">{{ appAlerts.count > 99 ? '99+' : appAlerts.count }}</span>{% endif %}
+                    </button>
+                    <div class="dropdown-menu dropdown-menu-right dropdown-menu-alerts">
+                        <div class="dropdown-header d-flex justify-between align-center">
+                            <span>Alertes</span>
+                            {% if appAlerts.count > 0 %}<span class="badge badge-danger">{{ appAlerts.count }}</span>{% endif %}
+                        </div>
+                        {% if appAlerts.groups is empty %}
+                            <div class="dropdown-empty"><i data-lucide="check-circle-2"></i><p>Aucune alerte en cours.</p></div>
+                        {% else %}
+                            <div class="alerts-list">
+                                {% for group in appAlerts.groups %}
+                                    <div class="alert-group">
+                                        <div class="alert-group-title tone-{{ group.tone }}"><i data-lucide="{{ group.icon }}"></i>{{ group.label }}</div>
+                                        {% for item in group['items'] %}
+                                            <a href="{{ item.url }}" class="alert-item">
+                                                <strong>{{ item.label }}</strong>
+                                                <small>{{ item.meta }}</small>
+                                            </a>
+                                        {% endfor %}
+                                    </div>
+                                {% endfor %}
+                            </div>
+                        {% endif %}
+                    </div>
+                </div>
+
+                <div class="dropdown" data-dropdown>
+                    <button type="button" class="user-chip dropdown-toggle" data-dropdown-toggle aria-label="Menu utilisateur">
+                        <span class="avatar avatar-sm" style="background: {{ app.user.color }}">{{ initials(app.user.name) }}</span>
+                        <span class="user-chip-text hide-sm"><strong>{{ app.user.name }}</strong><small>{{ active_role_label() }}</small></span>
+                        <i data-lucide="chevron-down" class="hide-sm"></i>
+                    </button>
+                    <div class="dropdown-menu dropdown-menu-right">
+                        <div class="dropdown-user">
+                            <span class="avatar" style="background: {{ app.user.color }}">{{ initials(app.user.name) }}</span>
+                            <div><strong>{{ app.user.name }}</strong><small>{{ app.user.email }}</small></div>
+                        </div>
+                        <div class="dropdown-divider"></div>
+                        <a href="{{ path('app_profile') }}" class="dropdown-item"><i data-lucide="user-cog"></i><span>Mon profil & API</span></a>
+                        {% if can('admin.settings') %}<a href="{{ path('app_admin_settings') }}" class="dropdown-item"><i data-lucide="sliders-horizontal"></i><span>Paramètres société</span></a>{% endif %}
+                        {% if can('admin.audit') %}<a href="{{ path('app_admin_audit') }}" class="dropdown-item"><i data-lucide="scroll-text"></i><span>Journal d’audit</span></a>{% endif %}
+                        <a href="/healthz" class="dropdown-item" target="_blank" rel="noopener"><i data-lucide="activity"></i><span>État du service</span></a>
+                        <div class="dropdown-divider"></div>
+                        <a href="{{ path('app_logout') }}" class="dropdown-item dropdown-item-danger"><i data-lucide="log-out"></i><span>Se déconnecter</span></a>
+                    </div>
+                </div>
+            </div>
+        </header>
+
+        <main class="content">
+            <div class="page-head">
+                <div class="page-head-text">
+                    {% block breadcrumb %}{% endblock %}
+                    <h1 class="page-title">{% block page_title %}{% endblock %}</h1>
+                    {% block page_subtitle %}{% endblock %}
+                </div>
+                <div class="page-actions">{% block page_actions %}{% endblock %}</div>
+            </div>
+            {% block content %}{% endblock %}
+        </main>
+        <footer class="footer">
+            <span>ONE FACT · Gestion commerciale full web</span>
+            <span>© {{ 'now'|date('Y') }} {{ ctxCompany ? ctxCompany.name : '' }} · v1.0</span>
+        </footer>
+    </div>
+</div>
+
+{# Palette de commandes #}
+<div class="palette-overlay" id="commandPalette" hidden>
+    <div class="palette-dialog" role="dialog" aria-modal="true" aria-label="Palette de commandes">
+        <div class="palette-head">
+            <i data-lucide="search"></i>
+            <input type="text" id="paletteInput" placeholder="Rechercher ou taper une commande…" autocomplete="off" spellcheck="false">
+            <kbd>Échap</kbd>
+        </div>
+        <div class="palette-results" id="paletteResults"></div>
+        <div class="palette-foot">
+            <span><kbd>↑</kbd><kbd>↓</kbd> naviguer</span>
+            <span><kbd>↵</kbd> ouvrir</span>
+            <span><kbd>Échap</kbd> fermer</span>
+        </div>
+    </div>
+</div>
+<div id="paletteCommands" hidden>
+    <button data-palette-item data-group="Navigation" data-icon="layout-dashboard" data-label="Tableau de bord" data-meta="Vue d’ensemble" data-url="{{ path('app_dashboard') }}"></button>
+    {% if can('thirdparty.view') %}<button data-palette-item data-group="Navigation" data-icon="users" data-label="Clients & prospects" data-meta="Portefeuille tiers" data-url="{{ path('app_thirdparties') }}"></button>{% endif %}
+    {% if can('product.view') %}<button data-palette-item data-group="Navigation" data-icon="package" data-label="Catalogue" data-meta="Articles et services" data-url="{{ path('app_products') }}"></button>{% endif %}
+    {% if can('crm.view') %}
+        <button data-palette-item data-group="Navigation" data-icon="kanban" data-label="Pipeline commercial" data-meta="Opportunités" data-url="{{ path('app_opportunities') }}"></button>
+        <button data-palette-item data-group="Navigation" data-icon="calendar-check" data-label="Activités & tâches" data-meta="Suivi commercial" data-url="{{ path('app_activities') }}"></button>
+    {% endif %}
+    {% if can('sales.view') %}
+        <button data-palette-item data-group="Navigation" data-icon="file-text" data-label="Devis" data-meta="Ventes" data-url="{{ path('app_documents', {type: 'quote'}) }}"></button>
+        <button data-palette-item data-group="Navigation" data-icon="clipboard-list" data-label="Commandes clients" data-meta="Ventes" data-url="{{ path('app_documents', {type: 'order'}) }}"></button>
+        <button data-palette-item data-group="Navigation" data-icon="truck" data-label="Bons de livraison" data-meta="Ventes" data-url="{{ path('app_documents', {type: 'delivery'}) }}"></button>
+        <button data-palette-item data-group="Navigation" data-icon="receipt-text" data-label="Factures" data-meta="Ventes" data-url="{{ path('app_documents', {type: 'invoice'}) }}"></button>
+        {% if can('sales.validate') %}<button data-palette-item data-group="Navigation" data-icon="layers" data-label="Facturation regroupée" data-meta="Ventes — BL par client" data-url="{{ path('app_sales_invoicing') }}"></button>{% endif %}
+        <button data-palette-item data-group="Navigation" data-icon="file-minus" data-label="Avoirs" data-meta="Ventes" data-url="{{ path('app_documents', {type: 'credit_note'}) }}"></button>
+    {% endif %}
+    {% if can('purchase.view') %}
+        <button data-palette-item data-group="Navigation" data-icon="shopping-bag" data-label="Commandes fournisseurs" data-meta="Achats" data-url="{{ path('app_documents', {type: 'purchase_order'}) }}"></button>
+        <button data-palette-item data-group="Navigation" data-icon="package-check" data-label="Bons de réception" data-meta="Achats" data-url="{{ path('app_documents', {type: 'receipt'}) }}"></button>
+    {% endif %}
+    {% if can('stock.view') %}
+        <button data-palette-item data-group="Navigation" data-icon="boxes" data-label="État des stocks" data-meta="Stocks" data-url="{{ path('app_stock_levels') }}"></button>
+        <button data-palette-item data-group="Navigation" data-icon="arrow-left-right" data-label="Mouvements de stock" data-meta="Stocks" data-url="{{ path('app_stock_movements') }}"></button>
+    {% endif %}
+    {% if can('finance.view') %}
+        <button data-palette-item data-group="Navigation" data-icon="banknote" data-label="Règlements" data-meta="Finance" data-url="{{ path('app_finance_payments') }}"></button>
+        <button data-palette-item data-group="Navigation" data-icon="alarm-clock" data-label="Échéances & relances" data-meta="Finance" data-url="{{ path('app_finance_receivables') }}"></button>
+    {% endif %}
+    {% if can('report.view') %}<button data-palette-item data-group="Navigation" data-icon="bar-chart-3" data-label="Rapports & états" data-meta="Analyse" data-url="{{ path('app_reports') }}"></button>{% endif %}
+    {% if can('admin.users') %}<button data-palette-item data-group="Administration" data-icon="shield-check" data-label="Utilisateurs & rôles" data-meta="Administration" data-url="{{ path('app_admin_users') }}"></button>{% endif %}
+    {% if can('admin.settings') %}<button data-palette-item data-group="Administration" data-icon="sliders-horizontal" data-label="Paramètres société" data-meta="Administration" data-url="{{ path('app_admin_settings') }}"></button>{% endif %}
+    {% if can('admin.audit') %}<button data-palette-item data-group="Administration" data-icon="scroll-text" data-label="Journal d’audit" data-meta="Administration" data-url="{{ path('app_admin_audit') }}"></button>{% endif %}
+    <button data-palette-item data-group="Compte" data-icon="user-cog" data-label="Mon profil & API" data-meta="Compte" data-url="{{ path('app_profile') }}"></button>
+    {% if can('sales.manage') %}
+        <button data-palette-item data-group="Actions" data-icon="file-plus" data-label="Nouveau devis" data-meta="Créer" data-url="{{ path('app_document_new', {type: 'quote'}) }}"></button>
+        <button data-palette-item data-group="Actions" data-icon="clipboard-plus" data-label="Nouvelle commande client" data-meta="Créer" data-url="{{ path('app_document_new', {type: 'order'}) }}"></button>
+    {% endif %}
+    {% if can('purchase.manage') %}<button data-palette-item data-group="Actions" data-icon="shopping-bag" data-label="Nouvelle commande fournisseur" data-meta="Créer" data-url="{{ path('app_document_new', {type: 'purchase_order'}) }}"></button>{% endif %}
+    {% if can('thirdparty.manage') %}
+        <button data-palette-item data-group="Actions" data-icon="user-plus" data-label="Nouveau client" data-meta="Créer" data-url="{{ path('app_thirdparty_new', {type: 'customer'}) }}"></button>
+        <button data-palette-item data-group="Actions" data-icon="user-search" data-label="Nouveau prospect" data-meta="Créer" data-url="{{ path('app_thirdparty_new', {type: 'prospect'}) }}"></button>
+    {% endif %}
+    {% if can('crm.manage') %}<button data-palette-item data-group="Actions" data-icon="target" data-label="Nouvelle opportunité" data-meta="Créer" data-url="{{ path('app_opportunity_new') }}"></button>{% endif %}
+    {% if can('finance.manage') %}<button data-palette-item data-group="Actions" data-icon="banknote" data-label="Nouveau règlement client" data-meta="Créer" data-url="{{ path('app_finance_payment_new') }}"></button>{% endif %}
+    {% if can('stock.manage') %}
+        <button data-palette-item data-group="Actions" data-icon="arrow-left-right" data-label="Transfert entre dépôts" data-meta="Stock" data-url="{{ path('app_stock_transfer') }}"></button>
+        <button data-palette-item data-group="Actions" data-icon="clipboard-check" data-label="Ajustement d’inventaire" data-meta="Stock" data-url="{{ path('app_stock_adjust') }}"></button>
+    {% endif %}
+</div>
+
+{# Toasts flash #}
+<div class="toast-stack" id="toastStack" aria-live="polite">
+    {% for label, messages in app.flashes %}
+        {% for message in messages %}
+            {% set toastType = label in ['success', 'error', 'warning', 'info'] ? label : 'info' %}
+            <div class="toast toast-{{ toastType }}" data-toast>
+                <span class="toast-icon"><i data-lucide="{{ toastType == 'success' ? 'check-circle-2' : (toastType == 'error' ? 'x-circle' : (toastType == 'warning' ? 'alert-triangle' : 'info')) }}"></i></span>
+                <span class="toast-message">{{ message }}</span>
+                <button type="button" class="toast-close" data-toast-close aria-label="Fermer"><i data-lucide="x"></i></button>
+            </div>
+        {% endfor %}
+    {% endfor %}
+</div>
+
+<script src="/vendor/lucide.min.js"></script>
+<script src="/vendor/chart.umd.min.js"></script>
+<script src="/js/app.js"></script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

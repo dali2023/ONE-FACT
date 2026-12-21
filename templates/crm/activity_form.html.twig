@@ -1,0 +1,120 @@
+{% extends 'base.html.twig' %}
+{% import '_macros.html.twig' as ui %}
+
+{% block title %}{{ isNew ? 'Nouvelle activité' : 'Modifier l’activité' }}{% endblock %}
+{% block page_title %}{{ isNew ? 'Nouvelle activité' : 'Modifier l’activité' }}{% endblock %}
+{% block page_subtitle %}{{ isNew ? 'Planifiez un appel, un rendez-vous, un e-mail ou une tâche.' : 'Mettez à jour l’activité « ' ~ activity.subject ~ ' ».' }}{% endblock %}
+
+{% block breadcrumb %}
+    <ol class="breadcrumb">
+        <li><a href="{{ path('app_activities') }}">Activités & tâches</a></li>
+        <li class="current">{{ isNew ? 'Nouvelle' : 'Modifier' }}</li>
+    </ol>
+{% endblock %}
+
+{% block page_actions %}
+    <a href="{{ back_url ?? path('app_activities') }}" class="btn btn-secondary"><i data-lucide="arrow-left"></i>Annuler</a>
+{% endblock %}
+
+{% block content %}
+    <form method="post" action="{{ isNew ? path('app_activity_new') : path('app_activity_edit', {id: activity.id}) }}" class="stack" novalidate>
+        {{ ui.csrf() }}
+        {% if errors._global is defined %}<div class="alert alert-danger"><i data-lucide="alert-circle"></i><div>{{ errors._global }}</div></div>{% endif %}
+
+        <div class="grid grid-2-1">
+            <div class="stack">
+                <div class="card">
+                    <div class="card-head"><h3 class="card-title"><i data-lucide="calendar-check"></i>Activité</h3></div>
+                    <div class="card-body">
+                        <div class="form-grid">
+                            <div class="form-group">
+                                <label class="form-label" for="type">Type <span class="req">*</span></label>
+                                <select id="type" name="type" class="form-select{{ errors.type is defined ? ' is-invalid' }}">
+                                    {% for key, meta in constant('App\\Entity\\Activity::TYPES') %}
+                                        <option value="{{ key }}"{{ form.type == key ? ' selected' }}>{{ meta.label }}</option>
+                                    {% endfor %}
+                                </select>
+                                {{ ui.error('type', errors) }}
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label" for="dueAt">Échéance</label>
+                                <input type="datetime-local" id="dueAt" name="dueAt" value="{{ form.dueAt }}" class="form-control{{ errors.dueAt is defined ? ' is-invalid' }}">
+                                {{ ui.error('dueAt', errors) }}
+                            </div>
+                            <div class="form-group" style="grid-column: 1 / -1">
+                                <label class="form-label" for="subject">Objet <span class="req">*</span></label>
+                                <input type="text" id="subject" name="subject" value="{{ form.subject }}" class="form-control{{ errors.subject is defined ? ' is-invalid' }}" required maxlength="200" placeholder="Ex. Rappeler le client pour valider le devis">
+                                {{ ui.error('subject', errors) }}
+                            </div>
+                            <div class="form-group" style="grid-column: 1 / -1">
+                                <label class="form-label" for="notes">Notes</label>
+                                <textarea id="notes" name="notes" rows="4" class="form-control" placeholder="Points à aborder, compte-rendu, prochaines étapes…">{{ form.notes }}</textarea>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <div class="card-head"><h3 class="card-title"><i data-lucide="link"></i>Rattachement</h3></div>
+                    <div class="card-body">
+                        <div class="form-grid">
+                            <div class="form-group">
+                                <label class="form-label" for="thirdParty_id">Client / prospect</label>
+                                <select id="thirdParty_id" name="thirdParty_id" class="form-select{{ errors.thirdParty_id is defined ? ' is-invalid' }}">
+                                    <option value="">Aucun tiers</option>
+                                    {% for tp in thirdParties %}
+                                        <option value="{{ tp.id }}"{{ form.thirdParty_id == tp.id ? ' selected' }}>{{ tp.name }}</option>
+                                    {% endfor %}
+                                </select>
+                                {{ ui.error('thirdParty_id', errors) }}
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label" for="opportunity_id">Opportunité</label>
+                                <select id="opportunity_id" name="opportunity_id" class="form-select{{ errors.opportunity_id is defined ? ' is-invalid' }}">
+                                    <option value="">Aucune opportunité</option>
+                                    {% for opp in opportunities %}
+                                        <option value="{{ opp.id }}"{{ form.opportunity_id == opp.id ? ' selected' }}>{{ opp.title }}{% if opp.thirdParty %} — {{ opp.thirdParty.name }}{% endif %}</option>
+                                    {% endfor %}
+                                </select>
+                                {{ ui.error('opportunity_id', errors) }}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="stack">
+                <div class="card">
+                    <div class="card-head"><h3 class="card-title"><i data-lucide="user-check"></i>Suivi</h3></div>
+                    <div class="card-body">
+                        <div class="form-group">
+                            <label class="switch">
+                                <input type="checkbox" name="done" value="1"{{ form.done ? ' checked' }}>
+                                <span>Activité terminée</span>
+                            </label>
+                        </div>
+                        {% if app.user.role == 'commercial' %}
+                            <div class="note-box">Cette activité vous est automatiquement attribuée.</div>
+                            <input type="hidden" name="owner_id" value="{{ app.user.id }}">
+                        {% else %}
+                            <div class="form-group">
+                                <label class="form-label" for="owner_id">Responsable</label>
+                                <select id="owner_id" name="owner_id" class="form-select{{ errors.owner_id is defined ? ' is-invalid' }}">
+                                    <option value="">Non assigné</option>
+                                    {% for owner in owners %}
+                                        <option value="{{ owner.id }}"{{ form.owner_id == owner.id ? ' selected' }}>{{ owner.name }} — {{ owner.roleLabel }}</option>
+                                    {% endfor %}
+                                </select>
+                                {{ ui.error('owner_id', errors) }}
+                            </div>
+                        {% endif %}
+                        <div class="action-stack mt-2">
+                            <button type="submit" class="btn btn-primary"><i data-lucide="save"></i>{{ isNew ? 'Planifier l’activité' : 'Enregistrer les modifications' }}</button>
+                            <a href="{{ back_url ?? path('app_activities') }}" class="btn btn-secondary">Annuler</a>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </form>
+{% endblock %}

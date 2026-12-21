@@ -1,0 +1,108 @@
+{% extends 'base.html.twig' %}
+{% import '_macros.html.twig' as ui %}
+
+{% block title %}Sociétés & membres{% endblock %}
+{% block page_title %}Sociétés & membres{% endblock %}
+{% block page_subtitle %}Gérez les sociétés et les rôles de chaque utilisateur par société. L’utilisateur peut basculer de société active depuis la barre latérale.{% endblock %}
+
+{% block breadcrumb %}
+    <ol class="breadcrumb">
+        <li><a href="{{ path('app_admin_users') }}">Administration</a></li>
+        <li class="current">Sociétés & membres</li>
+    </ol>
+{% endblock %}
+
+{% block page_actions %}
+    <a href="{{ path('app_admin_users') }}" class="btn btn-secondary"><i data-lucide="shield-check"></i>Utilisateurs</a>
+{% endblock %}
+
+{% block content %}
+    <div class="note-box mb-3">
+        <strong>Société active : {{ activeCompany.name }}</strong> ({{ activeCompany.code }} · {{ activeCompany.currency }} · {{ activeCompany.locale }}).
+        {% if memberships|length > 1 %}Vous pouvez changer de société via le sélecteur de la barre latérale.{% endif %}
+    </div>
+
+    {% for company in companies %}
+        <div class="card mb-3">
+            <div class="card-head">
+                <div>
+                    <h3 class="card-title"><i data-lucide="building-2"></i>{{ company.name }} <span class="code-tag">{{ company.code }}</span></h3>
+                    <p class="card-subtitle">{{ company.currency }} · langue {{ company.locale }} · {{ company.email ?: 'sans e-mail' }}</p>
+                </div>
+                <span class="badge {{ company.active ? 'badge-success' : 'badge-muted' }}">{{ company.active ? 'Active' : 'Inactive' }}</span>
+            </div>
+            <div class="card-body stack">
+                <div class="table-wrap">
+                    <table class="table">
+                        <thead>
+                            <tr><th>Utilisateur</th><th>E-mail</th><th>Rôle dans la société</th><th>Actif</th><th>Actions</th></tr>
+                        </thead>
+                        <tbody>
+                        {% set members = membershipsByCompany[company.id] ?? [] %}
+                        {% for membership in members %}
+                            <tr>
+                                <td><strong>{{ membership.user ? membership.user.name : 'Utilisateur supprimé' }}</strong>{% if membership.user and membership.user.company and membership.user.company.id == company.id %} <span class="badge badge-muted">Société primaire</span>{% endif %}</td>
+                                <td>{{ membership.user ? membership.user.email : '' }}</td>
+                                <td>{{ membership.getRoleLabel() }}</td>
+                                <td>{{ membership.active ? 'Oui' : 'Non' }}</td>
+                                <td>
+                                    <form method="post" action="{{ path('app_admin_membership_save') }}" class="action-row">
+                                        {{ ui.csrf() }}
+                                        <input type="hidden" name="user_id" value="{{ membership.user ? membership.user.id : 0 }}">
+                                        <input type="hidden" name="company_id" value="{{ company.id }}">
+                                        <select name="role" class="form-select input-sm">
+                                            {% for key, choice in roleChoices %}
+                                                <option value="{{ key }}" {{ membership.role == key ? 'selected' }}>{{ choice.label }}</option>
+                                            {% endfor %}
+                                        </select>
+                                        <label style="display:flex;align-items:center;gap:4px;font-size:12px"><input type="checkbox" name="active" value="1" {{ membership.active ? 'checked' }}> Actif</label>
+                                        <button type="submit" class="btn btn-sm btn-secondary"><i data-lucide="save"></i></button>
+                                        <button type="submit" class="btn btn-sm btn-secondary" formaction="{{ path('app_admin_membership_delete', {id: company.id, membership: membership.id}) }}" onclick="return confirm('Retirer ce membre de cette société ?')"><i data-lucide="trash-2"></i></button>
+                                    </form>
+                                </td>
+                            </tr>
+                        {% else %}
+                            <tr><td colspan="5"><small>Aucun membre dans cette société.</small></td></tr>
+                        {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                <form method="post" action="{{ path('app_admin_membership_save') }}" class="action-row">
+                    {{ ui.csrf() }}
+                    <input type="hidden" name="company_id" value="{{ company.id }}">
+                    <select name="user_id" class="form-select input-sm" style="min-width:220px">
+                        {% for u in users %}<option value="{{ u.id }}">{{ u.name }} ({{ u.email }})</option>{% endfor %}
+                    </select>
+                    <select name="role" class="form-select input-sm">
+                        {% for key, choice in roleChoices %}<option value="{{ key }}">{{ choice.label }}</option>{% endfor %}
+                    </select>
+                    <input type="hidden" name="active" value="1">
+                    <button type="submit" class="btn btn-sm btn-primary"><i data-lucide="user-plus"></i>Ajouter / mettre à jour un membre</button>
+                </form>
+            </div>
+        </div>
+    {% endfor %}
+
+    <div class="card">
+        <div class="card-head">
+            <div>
+                <h3 class="card-title"><i data-lucide="plus-circle"></i>Nouvelle société</h3>
+                <p class="card-subtitle">Créez une société puis ajoutez-lui des membres et des rôles.</p>
+            </div>
+        </div>
+        <div class="card-body">
+            <form method="post" action="{{ path('app_admin_company_new') }}" class="stack-sm">
+                {{ ui.csrf() }}
+                <div class="form-grid-3">
+                    <div class="form-group"><label class="form-label" for="newName">Raison sociale <span class="req">*</span></label><input type="text" id="newName" name="name" class="form-control" required></div>
+                    <div class="form-group"><label class="form-label" for="newCode">Code <span class="req">*</span></label><input type="text" id="newCode" name="code" class="form-control" placeholder="Ex. SOC2" maxlength="30" required></div>
+                    <div class="form-group"><label class="form-label" for="newCurrency">Devise</label><select id="newCurrency" name="currency" class="form-select">{% for code, label in currencies %}<option value="{{ code }}">{{ label }}</option>{% endfor %}</select></div>
+                    <div class="form-group"><label class="form-label" for="newLocale">Langue</label><select id="newLocale" name="locale" class="form-select">{% for code, info in locales %}<option value="{{ code }}">{{ info.native }}</option>{% endfor %}</select></div>
+                    <div class="form-group"><label class="form-label" for="newEmail">E-mail</label><input type="email" id="newEmail" name="email" class="form-control"></div>
+                    <div class="form-group"><label class="form-label" for="newTax">Identifiant fiscal</label><input type="text" id="newTax" name="taxId" class="form-control"></div>
+                </div>
+                <div><button type="submit" class="btn btn-primary"><i data-lucide="building-2"></i>Créer la société</button></div>
+            </form>
+        </div>
+    </div>
+{% endblock %}

@@ -1,0 +1,212 @@
+{% extends 'base.html.twig' %}
+{% import '_macros.html.twig' as ui %}
+
+{% block title %}Utilisateurs & rôles{% endblock %}
+{% block page_title %}Utilisateurs & rôles{% endblock %}
+{% block page_subtitle %}Gérez les comptes de votre société, leurs rôles et les droits d’accès applicatifs.{% endblock %}
+
+{% block page_actions %}
+    <a href="{{ path('app_admin_user_new') }}" class="btn btn-primary"><i data-lucide="user-plus"></i>Nouvel utilisateur</a>
+{% endblock %}
+
+{% block content %}
+    <div class="kpi-grid">
+        <div class="kpi-card">
+            <div class="kpi-top"><span class="kpi-label">Utilisateurs</span><span class="kpi-icon"><i data-lucide="users"></i></span></div>
+            <div class="kpi-value">{{ counts.all }}</div>
+            <div class="kpi-meta"><span>Comptes rattachés à {{ app.user.company.name }}</span></div>
+        </div>
+        <div class="kpi-card">
+            <div class="kpi-top"><span class="kpi-label">Comptes actifs</span><span class="kpi-icon tone-success"><i data-lucide="user-check"></i></span></div>
+            <div class="kpi-value">{{ counts.active }}</div>
+            <div class="kpi-meta"><span>Peuvent se connecter et utiliser l’ERP</span></div>
+        </div>
+        <div class="kpi-card">
+            <div class="kpi-top"><span class="kpi-label">Comptes désactivés</span><span class="kpi-icon tone-danger"><i data-lucide="user-x"></i></span></div>
+            <div class="kpi-value">{{ counts.all - counts.active }}</div>
+            <div class="kpi-meta"><span>Accès suspendu, historique conservé</span></div>
+        </div>
+        <div class="kpi-card">
+            <div class="kpi-top"><span class="kpi-label">Rôles disponibles</span><span class="kpi-icon tone-violet"><i data-lucide="shield-check"></i></span></div>
+            <div class="kpi-value">{{ roleChoices|length }}</div>
+            <div class="kpi-meta"><span>Droits cumulés selon la matrice ci-dessous</span></div>
+        </div>
+    </div>
+
+    {# Onglets par rôle #}
+    <div class="tabs-bar">
+        <a href="{{ path('app_admin_users', {q: q ?: null, state: state ?: null}) }}" class="tab{{ role == '' ? ' active' }}">Tous les rôles <span class="tab-count">{{ counts.all }}</span></a>
+        {% for key, meta in roleChoices %}
+            <a href="{{ path('app_admin_users', {role: key, q: q ?: null, state: state ?: null}) }}" class="tab{{ role == key ? ' active' }}">
+                {{ meta.label }} <span class="tab-count">{{ counts[key] ?? 0 }}</span>
+            </a>
+        {% endfor %}
+    </div>
+
+    <div class="card filter-card">
+        <form method="get" action="{{ path('app_admin_users') }}" class="filter-form">
+            {% if role %}<input type="hidden" name="role" value="{{ role }}">{% endif %}
+            <div class="filter-field grow">
+                <label for="userSearch">Rechercher</label>
+                <div class="input-icon">
+                    <i data-lucide="search"></i>
+                    <input type="search" id="userSearch" name="q" value="{{ q }}" class="form-control" placeholder="Nom ou adresse e-mail…">
+                </div>
+            </div>
+            <div class="filter-field">
+                <label for="userRole">Rôle</label>
+                <select id="userRole" name="role" class="form-select" data-auto-submit>
+                    <option value="">Tous les rôles</option>
+                    {% for key, meta in roleChoices %}
+                        <option value="{{ key }}"{{ role == key ? ' selected' }}>{{ meta.label }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="filter-field">
+                <label for="userState">Statut</label>
+                <select id="userState" name="state" class="form-select" data-auto-submit>
+                    <option value="">Tous les statuts</option>
+                    <option value="active"{{ state == 'active' ? ' selected' }}>Actifs</option>
+                    <option value="inactive"{{ state == 'inactive' ? ' selected' }}>Désactivés</option>
+                </select>
+            </div>
+            <div class="filter-actions">
+                <button type="submit" class="btn btn-primary btn-sm"><i data-lucide="filter"></i>Filtrer</button>
+                {% if q or role or state %}
+                    <a href="{{ path('app_admin_users') }}" class="btn btn-ghost btn-sm"><i data-lucide="x"></i>Réinitialiser</a>
+                {% endif %}
+            </div>
+        </form>
+    </div>
+
+    <div class="card mb-3">
+        <div class="card-head">
+            <div>
+                <h3 class="card-title"><i data-lucide="users"></i>{{ users|length }} utilisateur{{ users|length > 1 ? 's' : '' }}</h3>
+                <p class="card-subtitle">La désactivation conserve l’historique et les documents créés. Le dernier administrateur actif ne peut être ni désactivé ni rétrogradé.</p>
+            </div>
+        </div>
+
+        {% if users is empty %}
+            {{ ui.empty('users', 'Aucun utilisateur', q or role or state ? 'Aucun compte ne correspond à ces critères. Essayez un autre filtre ou réinitialisez la recherche.' : 'Créez le premier utilisateur de votre société.', not q and not role and not state ? path('app_admin_user_new') : null, not q and not role and not state ? 'Nouvel utilisateur' : null, 'user-plus') }}
+        {% else %}
+            <div class="table-wrap">
+                <table class="table">
+                    <thead>
+                        <tr>
+                            <th>Utilisateur</th>
+                            <th>Rôle</th>
+                            <th>Statut</th>
+                            <th>Dernière connexion</th>
+                            <th>Jeton API</th>
+                            <th class="num">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for u in users %}
+                            {% set isSelf = u.id == app.user.id %}
+                            <tr>
+                                <td>
+                                    <div class="cell-main">
+                                        <span class="avatar avatar-sm" style="background: {{ u.color }}">{{ initials(u.name) }}</span>
+                                        <span>
+                                            <a href="{{ path('app_admin_user_edit', {id: u.id}) }}" class="cell-title">{{ u.name }}{% if isSelf %} <span class="badge badge-primary">Vous</span>{% endif %}</a>
+                                            <span class="cell-sub">{{ u.email }}</span>
+                                        </span>
+                                    </div>
+                                </td>
+                                <td>
+                                    <span class="badge badge-{{ u.role == 'admin' ? 'violet' : (u.role == 'direction' ? 'primary' : 'neutral') }}">{{ u.getRoleLabel() }}</span>
+                                    <span class="cell-sub">{{ roleChoices[u.role].description ?? '' }}</span>
+                                </td>
+                                <td>
+                                    {% if u.active %}
+                                        <span class="badge badge-success"><i data-lucide="check-circle-2"></i>Actif</span>
+                                    {% else %}
+                                        <span class="badge badge-danger"><i data-lucide="ban"></i>Désactivé</span>
+                                    {% endif %}
+                                </td>
+                                <td class="nowrap">
+                                    {% if u.lastLoginAt %}
+                                        {{ datetime_fr(u.lastLoginAt) }}
+                                    {% else %}
+                                        <span class="text-muted">Jamais connecté</span>
+                                    {% endif %}
+                                    <span class="cell-sub">Créé le {{ date_fr(u.createdAt) }}</span>
+                                </td>
+                                <td>
+                                    {% if u.apiToken %}
+                                        <span class="code-tag" title="Jeton masqué">{{ u.apiToken|slice(0, 8) }}…{{ u.apiToken|slice(-4) }}</span>
+                                    {% else %}
+                                        <span class="text-muted text-xs">Aucun jeton</span>
+                                    {% endif %}
+                                    <form method="post" action="{{ path('app_admin_user_token', {id: u.id}) }}" data-confirm="Régénérer le jeton API de {{ u.name }} ? L’ancien jeton sera immédiatement révoqué." style="margin-top:4px">
+                                        {{ ui.csrf() }}
+                                        <button type="submit" class="btn btn-ghost btn-sm" style="height:26px;padding:0 7px;font-size:12px"><i data-lucide="key-round"></i>Régénérer</button>
+                                    </form>
+                                </td>
+                                <td class="num">
+                                    <div class="d-inline-flex gap-1 align-center">
+                                        <a href="{{ path('app_admin_user_edit', {id: u.id}) }}" class="icon-btn" title="Modifier le compte" aria-label="Modifier {{ u.name }}"><i data-lucide="pencil"></i></a>
+                                        {% if isSelf %}
+                                            <span class="icon-btn" title="Vous ne pouvez pas désactiver votre propre compte" style="opacity:.35;cursor:not-allowed"><i data-lucide="lock"></i></span>
+                                        {% else %}
+                                            <form method="post" action="{{ path('app_admin_user_toggle', {id: u.id}) }}" data-confirm="{{ u.active ? 'Désactiver le compte de ' ~ u.name ~ ' ? Il ne pourra plus se connecter.' : 'Réactiver le compte de ' ~ u.name ~ ' ?' }}">
+                                                {{ ui.csrf() }}
+                                                <button type="submit" class="icon-btn {{ u.active ? '' : 'text-success' }}" title="{{ u.active ? 'Désactiver le compte' : 'Réactiver le compte' }}" aria-label="{{ u.active ? 'Désactiver' : 'Réactiver' }} {{ u.name }}"><i data-lucide="{{ u.active ? 'user-x' : 'user-check' }}"></i></button>
+                                            </form>
+                                        {% endif %}
+                                    </div>
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% endif %}
+    </div>
+
+    {# Matrice des permissions #}
+    <div class="card">
+        <div class="card-head">
+            <div>
+                <h3 class="card-title"><i data-lucide="shield-check"></i>Matrice des permissions</h3>
+                <p class="card-subtitle">Droits effectifs par rôle. Ces règles sont contrôlées côté serveur à chaque requête ; le rôle « commercial » est en outre limité à son propre portefeuille.</p>
+            </div>
+        </div>
+        <div class="table-wrap">
+            <table class="table matrix-table">
+                <thead>
+                    <tr>
+                        <th>Permission</th>
+                        {% for key, meta in roleChoices %}
+                            <th>
+                                {{ meta.label }}
+                                <span class="cell-sub">{{ roleStats[key] ?? 0 }} compte{{ (roleStats[key] ?? 0) > 1 ? 's' : '' }}</span>
+                            </th>
+                        {% endfor %}
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in matrix %}
+                        <tr>
+                            <td>
+                                <span class="cell-title">{{ row.label }}</span>
+                                <span class="cell-sub"><span class="code-tag">{{ row.perm }}</span></span>
+                            </td>
+                            {% for key, meta in roleChoices %}
+                                <td>
+                                    {% if row.roles[key] %}
+                                        <span class="matrix-yes" title="{{ meta.label }} : autorisé"><i data-lucide="check"></i></span>
+                                    {% else %}
+                                        <span class="matrix-no" title="{{ meta.label }} : non autorisé"></span>
+                                    {% endif %}
+                                </td>
+                            {% endfor %}
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+{% endblock %}

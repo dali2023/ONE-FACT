@@ -1,0 +1,115 @@
+{% extends 'base.html.twig' %}
+{% import '_macros.html.twig' as ui %}
+
+{% block title %}Rapprochement bancaire{% endblock %}
+{% block page_title %}Rapprochement bancaire{% endblock %}
+{% block page_subtitle %}Importez un relevé CSV et rapprochez les lignes des règlements enregistrés.{% endblock %}
+
+{% block breadcrumb %}
+    <ol class="breadcrumb">
+        <li><a href="{{ path('app_finance_payments') }}">Règlements</a></li>
+        <li class="current">Rapprochement bancaire</li>
+    </ol>
+{% endblock %}
+
+{% block page_actions %}
+    <a href="{{ path('app_finance_payments') }}" class="btn btn-secondary"><i data-lucide="arrow-left"></i>Règlements</a>
+{% endblock %}
+
+{% block content %}
+    <div class="kpi-grid">
+        <div class="kpi-card"><span class="kpi-label">Lignes de relevé</span><div class="kpi-value">{{ unmatchedCount + matchedCount }}</div></div>
+        <div class="kpi-card"><span class="kpi-label">Rapprochées</span><div class="kpi-value text-success">{{ matchedCount }}</div></div>
+        <div class="kpi-card"><span class="kpi-label">À rapprocher</span><div class="kpi-value text-warning">{{ unmatchedCount }}</div></div>
+    </div>
+
+    {% if canManage %}
+        <div class="card mb-3">
+            <div class="card-head">
+                <div>
+                    <h3 class="card-title"><i data-lucide="upload"></i>Importer un relevé bancaire</h3>
+                    <p class="card-subtitle">Format CSV : <code>date;libellé;montant;référence</code> (séparateur ; ou ,). Les lignes de même montant sont rapprochées automatiquement.</p>
+                </div>
+            </div>
+            <div class="card-body">
+                <form method="post" action="{{ path('app_finance_bank_import') }}" enctype="multipart/form-data" class="stack-sm">
+                    {{ ui.csrf() }}
+                    <div class="form-grid">
+                        <div class="form-group">
+                            <label class="form-label" for="bankFile">Fichier CSV</label>
+                            <input type="file" id="bankFile" name="file" accept=".csv,text/csv" class="form-control">
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label" for="bankCsv">Ou collez le contenu du relevé</label>
+                            <textarea id="bankCsv" name="csv" rows="3" class="form-control" placeholder="2026-12-15;VIR CLIENT ACME;1200,00;FAC-2026-0010"></textarea>
+                        </div>
+                    </div>
+                    <div><button type="submit" class="btn btn-primary"><i data-lucide="file-check-2"></i>Importer et rapprocher</button></div>
+                </form>
+            </div>
+        </div>
+    {% endif %}
+
+    <div class="card">
+        <div class="card-head">
+            <div>
+                <h3 class="card-title"><i data-lucide="landmark"></i>Lignes de relevé</h3>
+                <p class="card-subtitle">Rapprochez manuellement une ligne d’un règlement non annulé de même montant.</p>
+            </div>
+            <div class="filter-actions">
+                <a href="{{ path('app_finance_bank', {statut: 'all'}) }}" class="btn btn-sm {{ status == 'all' ? 'btn-primary' : 'btn-secondary' }}">Toutes</a>
+                <a href="{{ path('app_finance_bank', {statut: 'unmatched'}) }}" class="btn btn-sm {{ status == 'unmatched' ? 'btn-primary' : 'btn-secondary' }}">À rapprocher</a>
+                <a href="{{ path('app_finance_bank', {statut: 'matched'}) }}" class="btn btn-sm {{ status == 'matched' ? 'btn-primary' : 'btn-secondary' }}">Rapprochées</a>
+            </div>
+        </div>
+        {% if lines is empty %}
+            <div class="card-body">
+                <div class="note-box">Aucune ligne de relevé. Importez un fichier CSV pour commencer.</div>
+            </div>
+        {% else %}
+            {% for line in lines %}
+                <div class="bank-line">
+                    <div>
+                        <strong>{{ date_fr(line.date) }}</strong>
+                        <div><small>{{ line.importedBy ? line.importedBy.name : '' }}</small></div>
+                    </div>
+                    <div>
+                        <strong>{{ line.label }}</strong>
+                        <div><small>{% if line.reference %}Réf. {{ line.reference }}{% endif %}</small></div>
+                    </div>
+                    <div class="tabular" style="font-weight:700;text-align:right">{{ money(line.amount) }}</div>
+                    <div>
+                        {% if line.matchedPayment %}
+                            <div class="mb-1">
+                                <span class="badge badge-success"><i data-lucide="check-circle-2"></i>Rapproché</span>
+                                <a href="{{ path('app_finance_payment_show', {id: line.matchedPayment.id}) }}" class="text-primary font-semibold">{{ line.matchedPayment.number }}</a>
+                                <small>· {{ line.matchedPayment.thirdParty ? line.matchedPayment.thirdParty.name : '' }}</small>
+                            </div>
+                            {% if canManage %}
+                                <form method="post" action="{{ path('app_finance_bank_unmatch', {id: line.id}) }}" class="inline-form">
+                                    {{ ui.csrf() }}
+                                    <button type="submit" class="btn btn-sm btn-secondary"><i data-lucide="unlink"></i>Dé-rapprocher</button>
+                                </form>
+                            {% endif %}
+                        {% elseif canManage %}
+                            <form method="post" action="{{ path('app_finance_bank_match', {id: line.id}) }}" class="action-row">
+                                {{ ui.csrf() }}
+                                <select name="payment_id" class="form-select form-select-sm" style="max-width:230px">
+                                    <option value="">— Règlement —</option>
+                                    {% for p in payments %}
+                                        {% if p.status != 'cancelled' and (p.getNetAmount() - line.amount)|abs <= 0.01 %}
+                                            <option value="{{ p.id }}">{{ p.number }} · {{ p.thirdParty ? p.thirdParty.name : '' }} · {{ money(p.amount) }}</option>
+                                        {% endif %}
+                                    {% endfor %}
+                                </select>
+                                <button type="submit" class="btn btn-sm btn-primary"><i data-lucide="link"></i>Pointer</button>
+                            </form>
+                        {% else %}
+                            <span class="badge badge-warning">À rapprocher</span>
+                        {% endif %}
+                    </div>
+                </div>
+            {% endfor %}
+        {% endif %}
+    </div>
+{% endblock %}

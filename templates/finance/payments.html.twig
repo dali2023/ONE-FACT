@@ -1,0 +1,186 @@
+{% extends 'base.html.twig' %}
+{% import '_macros.html.twig' as ui %}
+
+{% block title %}Règlements{% endblock %}
+{% block page_title %}Règlements clients{% endblock %}
+{% block page_subtitle %}Suivez les encaissements, leurs affectations aux factures et les acomptes non affectés.{% endblock %}
+
+{% block page_actions %}
+    <a href="{{ path('app_finance_receivables') }}" class="btn btn-secondary"><i data-lucide="alarm-clock"></i>Échéances & relances</a>
+    {% if can('finance.manage') %}
+        <a href="{{ path('app_finance_payment_new') }}" class="btn btn-primary"><i data-lucide="banknote"></i>Nouveau règlement</a>
+    {% endif %}
+{% endblock %}
+
+{% block content %}
+    <div class="kpi-grid">
+        <div class="kpi-card">
+            <div class="kpi-top"><span class="kpi-label">Total encaissé (filtre)</span><span class="kpi-icon tone-success"><i data-lucide="banknote"></i></span></div>
+            <div class="kpi-value">{{ money(kpis.filtered_total) }}</div>
+            <div class="kpi-meta"><span>{{ kpis.filtered_count }} règlement{{ kpis.filtered_count > 1 ? 's' : '' }} correspondant aux critères</span></div>
+        </div>
+        <div class="kpi-card">
+            <div class="kpi-top"><span class="kpi-label">Encaissements du mois</span><span class="kpi-icon tone-info"><i data-lucide="calendar-days"></i></span></div>
+            <div class="kpi-value">{{ money(kpis.month_total) }}</div>
+            <div class="kpi-meta"><span>Sur le mois en cours, tous modes confondus</span></div>
+        </div>
+        <div class="kpi-card">
+            <div class="kpi-top"><span class="kpi-label">Modes utilisés</span><span class="kpi-icon tone-violet"><i data-lucide="credit-card"></i></span></div>
+            <div class="kpi-value">{{ byMethod|length }} <small>sur {{ methods|length }}</small></div>
+            <div class="kpi-meta"><span>Répartition par mode de règlement</span></div>
+        </div>
+        <div class="kpi-card">
+            <div class="kpi-top"><span class="kpi-label">Règlements affichés</span><span class="kpi-icon"><i data-lucide="list-checks"></i></span></div>
+            <div class="kpi-value">{{ payments|length }} <small>sur {{ total }}</small></div>
+            <div class="kpi-meta"><span>Page {{ page }} sur {{ pages }}</span></div>
+        </div>
+    </div>
+
+    {# Onglets par mode de règlement #}
+    <div class="tabs-bar">
+        <a href="{{ path('app_finance_payments', {q: q ?: null, date_from: dateFrom ?: null, date_to: dateTo ?: null}) }}" class="tab{{ method == '' ? ' active' }}">Tous les modes <span class="tab-count">{{ kpis.filtered_count }}</span></a>
+        {% for key, label in methods %}
+            {% if byMethod[key] is defined and byMethod[key].count > 0 %}
+                <a href="{{ path('app_finance_payments', {method: key, q: q ?: null, date_from: dateFrom ?: null, date_to: dateTo ?: null}) }}" class="tab{{ method == key ? ' active' }}">
+                    {{ label }} <span class="tab-count">{{ byMethod[key].count }}</span>
+                </a>
+            {% endif %}
+        {% endfor %}
+    </div>
+
+    <div class="card filter-card">
+        <form method="get" action="{{ path('app_finance_payments') }}" class="filter-form">
+            <div class="filter-field grow">
+                <label for="paymentSearch">Rechercher</label>
+                <div class="input-icon">
+                    <i data-lucide="search"></i>
+                    <input type="search" id="paymentSearch" name="q" value="{{ q }}" class="form-control" placeholder="Numéro, référence, client, notes…">
+                </div>
+            </div>
+            <div class="filter-field">
+                <label for="paymentMethod">Mode de règlement</label>
+                <select id="paymentMethod" name="method" class="form-select" data-auto-submit>
+                    <option value="">Tous les modes</option>
+                    {% for key, label in methods %}
+                        <option value="{{ key }}"{{ method == key ? ' selected' }}>{{ label }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="filter-field">
+                <label for="paymentFrom">Du</label>
+                <input type="date" id="paymentFrom" name="date_from" value="{{ dateFrom }}" class="form-control">
+            </div>
+            <div class="filter-field">
+                <label for="paymentTo">Au</label>
+                <input type="date" id="paymentTo" name="date_to" value="{{ dateTo }}" class="form-control">
+            </div>
+            <div class="filter-actions">
+                <button type="submit" class="btn btn-primary btn-sm"><i data-lucide="filter"></i>Filtrer</button>
+                {% if q or method or dateFrom or dateTo %}
+                    <a href="{{ path('app_finance_payments') }}" class="btn btn-ghost btn-sm"><i data-lucide="x"></i>Réinitialiser</a>
+                {% endif %}
+            </div>
+        </form>
+    </div>
+
+    {% if byMethod is not empty %}
+        <div class="card mb-3">
+            <div class="card-head">
+                <div>
+                    <h3 class="card-title"><i data-lucide="pie-chart"></i>Répartition par mode</h3>
+                    <p class="card-subtitle">Montants encaissés selon les filtres appliqués.</p>
+                </div>
+            </div>
+            <div class="card-body">
+                <div class="progress-list">
+                    {% for key, stats in byMethod %}
+                        {% set share = kpis.filtered_total > 0 ? stats.amount / kpis.filtered_total * 100 : 0 %}
+                        <div class="progress-row">
+                            <div class="progress-head">
+                                <strong>{{ methods[key] ?? key }} <span class="text-muted">· {{ stats.count }} règlement{{ stats.count > 1 ? 's' : '' }}</span></strong>
+                                <span class="tabular">{{ money(stats.amount) }} <span class="text-muted">· {{ pct(share) }}</span></span>
+                            </div>
+                            <div class="progress-track"><div class="progress-bar" style="width: {{ share|round(1) }}%"></div></div>
+                        </div>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+    {% endif %}
+
+    <div class="card">
+        <div class="card-head">
+            <div>
+                <h3 class="card-title"><i data-lucide="banknote"></i>{{ total }} règlement{{ total > 1 ? 's' : '' }}</h3>
+                <p class="card-subtitle">Un règlement peut solder plusieurs factures ; le montant non affecté reste disponible comme acompte.</p>
+            </div>
+        </div>
+
+        {% if payments is empty %}
+            {{ ui.empty('banknote', 'Aucun règlement', q or method or dateFrom or dateTo ? 'Aucun règlement ne correspond à ces critères. Essayez un autre filtre ou réinitialisez la recherche.' : 'Les encaissements enregistrés sur les factures clients apparaîtront ici.', can('finance.manage') and not q and not method and not dateFrom and not dateTo ? path('app_finance_payment_new') : null, can('finance.manage') and not q and not method and not dateFrom and not dateTo ? 'Nouveau règlement' : null, 'banknote') }}
+        {% else %}
+            <div class="table-wrap">
+                <table class="table">
+                    <thead>
+                        <tr>
+                            <th>Règlement</th>
+                            <th>Date</th>
+                            <th>Client</th>
+                            <th>Mode</th>
+                            <th>Référence</th>
+                            <th class="num">Montant</th>
+                            <th class="num">Affecté</th>
+                            <th class="num">Non affecté</th>
+                            <th class="center">Factures</th>
+                            <th class="num">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for p in payments %}
+                            <tr>
+                                <td>
+                                    <a href="{{ path('app_finance_payment_show', {id: p.id}) }}" class="cell-title"><i data-lucide="banknote" style="width:15px;height:15px;vertical-align:-2px"></i> {{ p.number }}</a>
+                                    {% if p.createdBy %}<span class="cell-sub">{{ p.createdBy.name }}</span>{% endif %}
+                                </td>
+                                <td class="nowrap">{{ date_fr(p.date) }}</td>
+                                <td>
+                                    {% if p.thirdParty %}
+                                        <a href="{{ path('app_thirdparty_show', {id: p.thirdParty.id}) }}" class="text-primary">{{ p.thirdParty.name }}</a>
+                                        <span class="cell-sub">{{ p.thirdParty.code }}</span>
+                                    {% else %}—{% endif %}
+                                </td>
+                                <td><span class="chip"><i data-lucide="credit-card"></i>{{ p.getMethodLabel() }}</span></td>
+                                <td>{{ p.reference ?: '—' }}</td>
+                                <td class="num font-semibold">{{ money(p.amount) }}</td>
+                                <td class="num">{{ money(p.getAllocatedAmount()) }}</td>
+                                <td class="num">
+                                    {% if p.getUnallocatedAmount() > (tolerance ?? 0.004) %}
+                                        <span class="badge badge-warning">{{ money(p.getUnallocatedAmount()) }}</span>
+                                    {% else %}
+                                        <span class="text-muted">—</span>
+                                    {% endif %}
+                                </td>
+                                <td class="center">
+                                    {% if p.allocations|length > 0 %}
+                                        <span class="badge badge-neutral">{{ p.allocations|length }}</span>
+                                    {% else %}
+                                        <span class="badge badge-muted">Acompte</span>
+                                    {% endif %}
+                                </td>
+                                <td class="num">
+                                    <div class="d-inline-flex gap-1">
+                                        <a href="{{ path('app_finance_payment_show', {id: p.id}) }}" class="icon-btn" title="Voir le règlement" aria-label="Voir {{ p.number }}"><i data-lucide="eye"></i></a>
+                                        {% if p.thirdParty and can('finance.manage') %}
+                                            <a href="{{ path('app_finance_payment_new', {third_party: p.thirdParty.id}) }}" class="icon-btn" title="Nouveau règlement pour ce client" aria-label="Nouveau règlement pour {{ p.thirdParty.name }}"><i data-lucide="plus"></i></a>
+                                        {% endif %}
+                                    </div>
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {{ ui.pagination(page, pages, total, app.request.query.all) }}
+        {% endif %}
+    </div>
+{% endblock %}

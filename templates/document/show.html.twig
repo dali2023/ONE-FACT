@@ -1,0 +1,675 @@
+{% extends 'base.html.twig' %}
+{% import '_macros.html.twig' as ui %}
+
+{% set plural = constant('App\\Entity\\CommercialDocument::TYPE_LABELS_PLURAL')[doc.type] ?? doc.type %}
+{% set icon = constant('App\\Entity\\CommercialDocument::TYPE_ICONS')[doc.type] ?? 'file-text' %}
+{% set transitionLabels = constant('App\\Service\\DocumentService::TRANSITION_LABELS') %}
+{% set isInvoice = doc.type == 'invoice' %}
+{% set eps = tolerance ?? 0.004 %}
+{% set companyLogo = logo_url(app.user.company) %}
+
+{% block title %}{{ doc.getTypeLabel() }} {{ doc.number }}{% endblock %}
+{% block page_title %}{{ doc.getTypeLabel() }} {{ doc.number }}{% endblock %}
+{% block page_subtitle %}
+    {{ doc.thirdParty ? doc.thirdParty.name : '—' }} · {{ date_fr(doc.issueDate) }}
+    {% if doc.reference %} · Réf. {{ doc.reference }}{% endif %}
+{% endblock %}
+
+{% block breadcrumb %}
+    <ol class="breadcrumb">
+        <li><a href="{{ path('app_documents', {type: doc.type}) }}">{{ plural }}</a></li>
+        <li class="current">{{ doc.number }}</li>
+    </ol>
+{% endblock %}
+
+{% block page_actions %}
+    <a href="{{ path('app_document_pdf', {id: doc.id}) }}" target="_blank" rel="noopener" class="btn btn-secondary"><i data-lucide="eye"></i>PDF</a>
+    <a href="{{ path('app_document_pdf', {id: doc.id, download: 1}) }}" class="btn btn-secondary"><i data-lucide="file-down"></i>Télécharger</a>
+    {% if permissions.manage %}
+        <a href="{{ path('app_document_edit', {id: doc.id}) }}" class="btn btn-secondary"><i data-lucide="pencil"></i>Modifier</a>
+    {% endif %}
+    {% if permissions.transform %}
+        <a href="{{ path('app_document_transform', {id: doc.id}) }}" class="btn btn-primary"><i data-lucide="git-branch-plus"></i>{{ transitionLabels[targetType] ?? 'Transformer' }}</a>
+    {% endif %}
+    {% if doc.type == 'delivery' and doc.status == 'validated' and not doc.isCancelled() and can('finance.manage') and (deliveryRemaining - deliveryPaid) > eps %}
+        <a href="{{ path('app_finance_payment_new', {delivery: doc.id}) }}" class="btn btn-success"><i data-lucide="banknote"></i>Encaisser un acompte</a>
+    {% endif %}
+{% endblock %}
+
+{% block content %}
+    {% if doc.isCancelled() %}
+        <div class="alert alert-danger">
+            <i data-lucide="x-circle"></i>
+            <div>
+                <strong>Document annulé{% if doc.cancelledAt %} le {{ datetime_fr(doc.cancelledAt) }}{% endif %}.</strong>
+                {% if doc.cancelReason %} Motif : {{ doc.cancelReason }}{% endif %}
+                Un document annulé est conservé pour la traçabilité mais n’a plus d’effet commercial.
+            </div>
+        </div>
+    {% endif %}
+
+    {% if alerts is not empty %}
+        <div class="alert-list">
+            {% for alert in alerts %}
+                <div class="alert alert-{{ alert.level == 'danger' ? 'danger' : 'warning' }}">
+                    <i data-lucide="{{ alert.level == 'danger' ? 'shield-alert' : 'alert-triangle' }}"></i>
+                    <div>
+                        {% if alert.level == 'danger' %}<strong>Contrôle bloquant.</strong>{% endif %}
+                        {{ alert.message }}
+                        {% if alert.overridable is defined and alert.overridable and not overrideAllowed %}
+                            <span class="text-sm">Seule la direction ou l’administration peut accorder une dérogation.</span>
+                        {% endif %}
+                    </div>
+                </div>
+            {% endfor %}
+        </div>
+    {% endif %}
+
+    <div class="doc-layout">
+        <div class="stack">
+            {# ---------- Feuille du document ---------- #}
+            <div class="card doc-sheet">
+                <div class="doc-head">
+                    <div class="doc-title">
+                        <span class="cell-icon" style="width:42px;height:42px;border-radius:12px"><i data-lucide="{{ icon }}"></i></span>
+                        <div>
+                            <h2>{{ doc.getTypeLabel() }} <span class="text-muted">{{ doc.number }}</span></h2>
+                            <div class="d-flex align-center gap-1 flex-wrap">
+                                <span class="badge badge-{{ status_class(doc.status) }}">{{ doc.getStatusLabel() }}</span>
+                                {% if doc.isSales() and doc.thirdParty.isBlocked() %}
+                                    <span class="badge badge-danger">Tiers bloqué</span>
+                                {% endif %}
+                                {% if doc.parent %}
+                                    <span class="text-sm text-muted">Depuis <a href="{{ path('app_document_show', {id: doc.parent.id}) }}" class="text-primary">{{ doc.parent.number }}</a></span>
+                                {% endif %}
+                            </div>
+                        </div>
+                    </div>
+                    <div class="text-right">
+                        <div class="text-sm text-muted">Montant TTC</div>
+                        <div class="text-lg font-bold">{{ money(doc.total, doc.currency) }}</div>
+                    </div>
+                </div>
+
+                <div class="doc-parties">
+                    <div class="party-box">
+                        <div class="party-label">Émetteur</div>
+                        {% if companyLogo %}
+                            <img src="{{ companyLogo }}" alt="Logo {{ app.user.company.name }}" class="doc-logo">
+                        {% endif %}
+                        <div class="party-name">{{ app.user.company.name }}</div>
+                        <div class="party-lines">
+                            {% if app.user.company.legalForm %}<div>{{ app.user.company.legalForm }}</div>{% endif %}
+                            {% if app.user.company.address %}<div>{{ app.user.company.address }}</div>{% endif %}
+                            {% if app.user.company.postalCode or app.user.company.city %}<div>{{ app.user.company.postalCode }} {{ app.user.company.city }}</div>{% endif %}
+                            {% if app.user.company.email %}<div>{{ app.user.company.email }}</div>{% endif %}
+                            {% if app.user.company.taxId %}<div>N° {{ app.user.company.taxId }}</div>{% endif %}
+                        </div>
+                    </div>
+                    <div class="party-box">
+                        <div class="party-label">{{ doc.isPurchase() ? 'Fournisseur' : 'Client' }}</div>
+                        {% if doc.thirdParty %}
+                            <div class="party-name"><a href="{{ path('app_thirdparty_show', {id: doc.thirdParty.id}) }}" class="text-primary">{{ doc.thirdParty.name }}</a></div>
+                            <div class="party-lines">
+                                {% if doc.thirdParty.code %}<div><span class="code-tag">{{ doc.thirdParty.code }}</span></div>{% endif %}
+                                {% if doc.thirdParty.address %}<div>{{ doc.thirdParty.address }}</div>{% endif %}
+                                {% if doc.thirdParty.postalCode or doc.thirdParty.city %}<div>{{ doc.thirdParty.postalCode }} {{ doc.thirdParty.city }}</div>{% endif %}
+                                {% if doc.thirdParty.email %}<div>{{ doc.thirdParty.email }}</div>{% endif %}
+                                {% if doc.thirdParty.taxId %}<div>N° {{ doc.thirdParty.taxId }}</div>{% endif %}
+                            </div>
+                        {% endif %}
+                    </div>
+                </div>
+
+                <div class="doc-parties">
+                    <div class="party-box">
+                        <div class="party-label">Informations</div>
+                        <div class="party-lines">
+                            <div><strong>Date d’émission :</strong> {{ date_fr(doc.issueDate) }}</div>
+                            {% if doc.dueDate %}<div><strong>Échéance :</strong> {{ date_fr(doc.dueDate) }}</div>{% endif %}
+                            {% if doc.deliveryDate %}<div><strong>{{ doc.isPurchase() ? 'Réception prévue' : 'Livraison prévue' }} :</strong> {{ date_fr(doc.deliveryDate) }}</div>{% endif %}
+                            {% if doc.paymentTerms is not null %}<div><strong>Conditions de règlement :</strong> {{ doc.paymentTerms }} jours</div>{% endif %}
+                        </div>
+                    </div>
+                    <div class="party-box">
+                        <div class="party-label">Suivi interne</div>
+                        <div class="party-lines">
+                            <div><strong>Responsable :</strong> {{ doc.owner ? doc.owner.name : 'Non assigné' }}</div>
+                            <div><strong>Dépôt :</strong> {{ doc.warehouse ? doc.warehouse.name : 'Non défini' }}</div>
+                            <div><strong>Créé par :</strong> {{ doc.createdBy ? doc.createdBy.name : '—' }} le {{ datetime_fr(doc.createdAt) }}</div>
+                            {% if doc.validatedAt %}<div><strong>Validé le :</strong> {{ datetime_fr(doc.validatedAt) }}</div>{% endif %}
+                            {% if doc.reference %}<div><strong>Référence :</strong> {{ doc.reference }}</div>{% endif %}
+                            {% if doc.type == 'credit_note' %}
+                                <div><strong>Imputé sur :</strong>
+                                    {% if doc.imputedInvoice %}
+                                        <a href="{{ path('app_document_show', {id: doc.imputedInvoice.id}) }}" class="text-primary">{{ doc.imputedInvoice.number }}</a>
+                                        {% if doc.parent and doc.imputedInvoice.id != doc.parent.id %}<span class="text-muted">(facture d’origine {{ doc.parent.number }})</span>{% endif %}
+                                    {% else %}{{ doc.parent ? doc.parent.number : '—' }}{% endif %}
+                                </div>
+                            {% endif %}
+                        </div>
+                    </div>
+                </div>
+
+                <div class="table-wrap">
+                    <table class="table doc-lines-table">
+                        <thead>
+                            <tr>
+                                <th>Désignation</th>
+                                <th class="num">Qté</th>
+                                <th class="num">P.U. HT</th>
+                                <th class="num">P.U. TTC</th>
+                                <th class="num">Remise</th>
+                                <th class="num">TVA</th>
+                                <th class="num">Total HT</th>
+                                <th class="num">Total TTC</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for line in doc.lines %}
+                                {% set prog = lineProgress[line.id] ?? null %}
+                                <tr>
+                                    <td>
+                                        <div class="cell-title">{{ line.designation }}</div>
+                                        {% if line.product %}<span class="cell-sub"><span class="code-tag">{{ line.product.sku }}</span></span>{% endif %}
+                                        {% if line.description %}<div class="line-description text-sm text-muted">{{ line.description }}</div>{% endif %}
+                                        {% if prog is not null %}
+                                            {% set doneQty = prog.quantity - prog.remaining %}
+                                            {% set pctDone = prog.quantity > 0 ? (doneQty / prog.quantity * 100) : 0 %}
+                                            <div class="line-progress">
+                                                <div class="progress-head">
+                                                    <span class="text-xs text-muted">{{ transitionLabels[targetType] ?? 'Transformation' }} : {{ qty(doneQty) }} / {{ qty(prog.quantity) }} {{ line.unit }}</span>
+                                                    <span class="text-xs font-semibold {{ prog.remaining > 0 ? 'text-warning' : 'text-success' }}">Reste {{ qty(prog.remaining) }}</span>
+                                                </div>
+                                                <div class="progress-track"><div class="progress-bar{{ prog.remaining <= 0 ? ' tone-success' }}" style="width: {{ min(100, pctDone)|round(1) }}%"></div></div>
+                                            </div>
+                                        {% endif %}
+                                    </td>
+                                    <td class="num">{{ qty(line.quantity) }} <span class="text-muted text-xs">{{ line.unit }}</span></td>
+                                    <td class="num">{{ money(line.unitPrice, doc.currency) }}</td>
+                                    <td class="num">{{ money(line.unitPriceTtc, doc.currency) }}</td>
+                                    <td class="num">{{ line.discountPercent > 0 ? pct(line.discountPercent) : '—' }}</td>
+                                    <td class="num">{{ qty(line.taxRate) }} %</td>
+                                    <td class="num">{{ money(line.totalHt, doc.currency) }}</td>
+                                    <td class="num font-semibold">{{ money(line.totalTtc, doc.currency) }}</td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+
+                <div class="doc-totals-wrap">
+                    <div class="doc-totals">
+                        <div class="row"><span>Sous-total HT</span><span>{{ money(doc.subtotal, doc.currency) }}</span></div>
+                        {% if doc.discountTotal > 0 %}
+                            <div class="row muted"><span>Remises</span><span>−{{ money(doc.discountTotal, doc.currency) }}</span></div>
+                        {% endif %}
+                        <div class="row muted"><span>TVA</span><span>{{ money(doc.taxTotal, doc.currency) }}</span></div>
+                        <div class="row total"><span>Total TTC</span><span>{{ money(doc.total, doc.currency) }}</span></div>
+                    </div>
+                </div>
+
+                {% if doc.notes %}
+                    <div class="doc-notes">
+                        <div class="party-label">Notes</div>
+                        <div class="note-box" style="white-space: pre-line">{{ doc.notes }}</div>
+                    </div>
+                {% endif %}
+            </div>
+
+            {# ---------- Documents liés ---------- #}
+            {% if ancestors is not empty or children is not empty %}
+                <div class="card">
+                    <div class="card-head">
+                        <h3 class="card-title"><i data-lucide="workflow"></i>Chaîne documentaire</h3>
+                        <span class="badge badge-muted">{{ ancestors|length + children|length }} document{{ ancestors|length + children|length > 1 ? 's' : '' }} lié{{ ancestors|length + children|length > 1 ? 's' : '' }}</span>
+                    </div>
+                    <div class="card-body">
+                        {% if ancestors is not empty %}
+                            <div class="text-xs text-muted font-semibold" style="text-transform:uppercase;letter-spacing:.04em;margin-bottom:6px">Origine</div>
+                            <div class="children-list mb-2">
+                                {% for anc in ancestors %}
+                                    <a href="{{ path('app_document_show', {id: anc.id}) }}" class="child-item">
+                                        <span class="cell-icon"><i data-lucide="{{ constant('App\\Entity\\CommercialDocument::TYPE_ICONS')[anc.type] ?? 'file-text' }}"></i></span>
+                                        <span class="child-info">
+                                            <strong>{{ anc.getTypeLabel() }} {{ anc.number }}</strong>
+                                            <small>{{ date_fr(anc.issueDate) }} · {{ anc.getStatusLabel() }}</small>
+                                        </span>
+                                        <span class="child-amount">{{ money(anc.total, anc.currency) }}</span>
+                                    </a>
+                                {% endfor %}
+                            </div>
+                        {% endif %}
+                        {% if children is not empty %}
+                            <div class="text-xs text-muted font-semibold" style="text-transform:uppercase;letter-spacing:.04em;margin-bottom:6px">Documents dérivés</div>
+                            <div class="children-list">
+                                {% for child in children %}
+                                    <a href="{{ path('app_document_show', {id: child.id}) }}" class="child-item">
+                                        <span class="cell-icon tone-{{ status_class(child.status) }}"><i data-lucide="{{ constant('App\\Entity\\CommercialDocument::TYPE_ICONS')[child.type] ?? 'file-text' }}"></i></span>
+                                        <span class="child-info">
+                                            <strong>{{ child.getTypeLabel() }} {{ child.number }}</strong>
+                                            <small>{{ date_fr(child.issueDate) }} · {{ child.getStatusLabel() }}</small>
+                                        </span>
+                                        <span class="child-amount">
+                                            {{ money(child.total, child.currency) }}
+                                            <span class="badge badge-{{ status_class(child.status) }}">{{ child.getStatusLabel() }}</span>
+                                        </span>
+                                    </a>
+                                {% endfor %}
+                            </div>
+                        {% endif %}
+                    </div>
+                </div>
+            {% endif %}
+
+            {# ---------- Bons de livraison regroupés (facture) / avoirs imputés ---------- #}
+            {% if isInvoice and sourceDeliveries is not empty %}
+                <div class="card">
+                    <div class="card-head">
+                        <div>
+                            <h3 class="card-title"><i data-lucide="trucks"></i>Bons de livraison facturés</h3>
+                            <p class="card-subtitle">{{ sourceDeliveries|length }} bon{{ sourceDeliveries|length > 1 ? 's' : '' }} de livraison regroupé{{ sourceDeliveries|length > 1 ? 's' : '' }} sur cette facture.</p>
+                        </div>
+                    </div>
+                    <div class="children-list">
+                        {% for delivery in sourceDeliveries %}
+                            <a href="{{ path('app_document_show', {id: delivery.id}) }}" class="child-item">
+                                <span class="cell-icon"><i data-lucide="truck"></i></span>
+                                <span class="child-info">
+                                    <strong>{{ delivery.number }}</strong>
+                                    <small>{{ date_fr(delivery.issueDate) }}{% if delivery.parent %} · commande {{ delivery.parent.number }}{% endif %} · {{ delivery.getStatusLabel() }}</small>
+                                </span>
+                                <span class="child-amount">{{ money(delivery.total, delivery.currency) }}</span>
+                            </a>
+                        {% endfor %}
+                    </div>
+                </div>
+            {% endif %}
+
+            {% if isInvoice and imputedCredits is not empty %}
+                <div class="card">
+                    <div class="card-head">
+                        <div>
+                            <h3 class="card-title"><i data-lucide="file-minus"></i>Avoirs imputés</h3>
+                            <p class="card-subtitle">{{ imputedCredits|length }} avoir{{ imputedCredits|length > 1 ? 's' : '' }} validé{{ imputedCredits|length > 1 ? 's' : '' }} déduit{{ imputedCredits|length > 1 ? 's' : '' }} du solde de cette facture.</p>
+                        </div>
+                        <span class="badge badge-success">− {{ money(settlement ? settlement.credited : 0, doc.currency) }}</span>
+                    </div>
+                    <div class="children-list">
+                        {% for credit in imputedCredits %}
+                            <a href="{{ path('app_document_show', {id: credit.id}) }}" class="child-item">
+                                <span class="cell-icon tone-success"><i data-lucide="file-minus"></i></span>
+                                <span class="child-info">
+                                    <strong>{{ credit.number }}</strong>
+                                    <small>{{ date_fr(credit.issueDate) }}{% if credit.reference %} · réf. {{ credit.reference }}{% endif %} · {{ credit.getStatusLabel() }}</small>
+                                </span>
+                                <span class="child-amount text-success">− {{ money(credit.total, credit.currency) }}</span>
+                            </a>
+                        {% endfor %}
+                    </div>
+                </div>
+            {% endif %}
+
+            {# ---------- Règlements affectés (facture ou BL) ---------- #}
+            {% if (isInvoice or (doc.type == 'delivery' and doc.status == 'validated')) and allocations is not empty %}
+                <div class="card">
+                    <div class="card-head">
+                        <h3 class="card-title"><i data-lucide="banknote"></i>{{ isInvoice ? 'Règlements affectés' : 'Acomptes et règlements encaissés sur ce BL' }}</h3>
+                        {% if isInvoice and permissions.invoice_view %}<a href="{{ path('app_finance_payments', {q: doc.number}) }}" class="btn btn-ghost btn-sm">Tous les règlements</a>{% endif %}
+                    </div>
+                    <div class="table-wrap">
+                        <table class="table">
+                            <thead>
+                                <tr>
+                                    <th>Règlement</th>
+                                    <th>Date</th>
+                                    <th>Mode</th>
+                                    <th>Référence</th>
+                                    <th class="num">Montant affecté</th>
+                                    <th class="num"></th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for alloc in allocations %}
+                                    <tr>
+                                        <td>
+                                            {% if permissions.invoice_view %}
+                                                <a href="{{ path('app_finance_payment_show', {id: alloc.payment.id}) }}" class="cell-title">{{ alloc.payment.number }}</a>
+                                            {% else %}
+                                                <span class="cell-title">{{ alloc.payment.number }}</span>
+                                            {% endif %}
+                                        </td>
+                                        <td>{{ date_fr(alloc.payment.date) }}</td>
+                                        <td><span class="badge badge-neutral">{{ alloc.payment.getMethodLabel() }}</span></td>
+                                        <td class="text-muted">{{ alloc.payment.reference ?: '—' }}</td>
+                                        <td class="num font-semibold text-success">{{ money(alloc.amount, doc.currency) }}</td>
+                                        <td class="num">
+                                            {% if permissions.invoice_view %}
+                                                <a href="{{ path('app_finance_payment_show', {id: alloc.payment.id}) }}" class="icon-btn" aria-label="Voir le règlement {{ alloc.payment.number }}"><i data-lucide="chevron-right"></i></a>
+                                            {% endif %}
+                                        </td>
+                                    </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            {% endif %}
+
+            {# ---------- Journal d'audit ---------- #}
+            {% if logs is not empty %}
+                <div class="card">
+                    <div class="card-head">
+                        <h3 class="card-title"><i data-lucide="history"></i>Historique</h3>
+                        <span class="badge badge-muted">{{ logs|length }} événement{{ logs|length > 1 ? 's' : '' }}</span>
+                    </div>
+                    <div class="card-body">
+                        <div class="timeline">
+                            {% for log in logs %}
+                                <div class="timeline-item">
+                                    <div class="timeline-summary">{{ log.summary }}</div>
+                                    <div class="timeline-meta">
+                                        {{ log.getActionLabel() }} · {{ datetime_fr(log.createdAt) }}{% if log.user %} · {{ log.user.name }}{% endif %}
+                                    </div>
+                                </div>
+                            {% endfor %}
+                        </div>
+                    </div>
+                </div>
+            {% endif %}
+        </div>
+
+        {# ---------- Colonne latérale ---------- #}
+        <div class="stack">
+            {# Actions de workflow #}
+            {% set hasWorkflowAction = false %}
+            {% if (doc.type == 'quote' and doc.status in ['draft', 'sent', 'accepted'])
+                or (doc.type == 'order' and doc.status == 'draft')
+                or (doc.type == 'purchase_order' and doc.status == 'draft')
+                or (doc.type == 'delivery' and doc.status == 'draft')
+                or (doc.type == 'invoice' and doc.status == 'draft')
+                or (doc.type == 'credit_note' and doc.status == 'draft')
+                or (doc.type == 'receipt' and doc.status == 'draft') %}
+                {% set hasWorkflowAction = true %}
+            {% endif %}
+            {% if hasWorkflowAction or permissions.manage or permissions.cancel %}
+                <div class="card side-card">
+                    <div class="card-head">
+                        <h3 class="card-title"><i data-lucide="zap"></i>Actions</h3>
+                    </div>
+                    <div class="card-body">
+                        <div class="action-stack">
+                            {% if doc.type == 'quote' %}
+                                {% if doc.status == 'draft' and can('sales.manage') %}
+                                    <form method="post" action="{{ path('app_document_action', {id: doc.id}) }}">
+                                        {{ ui.csrf() }}
+                                        <input type="hidden" name="action" value="send_quote">
+                                        <button type="submit" class="btn btn-primary btn-block"><i data-lucide="send"></i>Marquer comme envoyé</button>
+                                    </form>
+                                {% endif %}
+                                {% if doc.status in ['draft', 'sent'] and (can('sales.manage') or can('sales.validate')) %}
+                                    <form method="post" action="{{ path('app_document_action', {id: doc.id}) }}">
+                                        {{ ui.csrf() }}
+                                        <input type="hidden" name="action" value="accept_quote">
+                                        <button type="submit" class="btn btn-success btn-block"><i data-lucide="check-circle-2"></i>Le client accepte le devis</button>
+                                    </form>
+                                {% endif %}
+                                {% if doc.status in ['sent', 'accepted'] and can('sales.manage') %}
+                                    <form method="post" action="{{ path('app_document_action', {id: doc.id}) }}" data-confirm="Marquer ce devis comme refusé ?">
+                                        {{ ui.csrf() }}
+                                        <input type="hidden" name="action" value="refuse_quote">
+                                        <button type="submit" class="btn btn-secondary btn-block"><i data-lucide="x"></i>Marquer comme refusé</button>
+                                    </form>
+                                {% endif %}
+                            {% elseif doc.type == 'order' and doc.status == 'draft' and permissions.validate %}
+                                <form method="post" action="{{ path('app_document_action', {id: doc.id}) }}" data-confirm="Confirmer la commande et réserver le stock ?">
+                                    {{ ui.csrf() }}
+                                    <input type="hidden" name="action" value="confirm_order">
+                                    {% set hasOverridable = false %}
+                                    {% for alert in alerts %}{% if alert.level == 'danger' and alert.overridable is defined and alert.overridable %}{% set hasOverridable = true %}{% endif %}{% endfor %}
+                                    {% if hasOverridable %}
+                                        {% if overrideAllowed %}
+                                            <div class="form-group">
+                                                <label class="form-label" for="overrideReason">Justification de la dérogation <span class="req">*</span></label>
+                                                <textarea id="overrideReason" name="override_reason" rows="3" class="form-control" required placeholder="Ex. Accord direction du 12/03, règlement partiel reçu, client stratégique…"></textarea>
+                                                <span class="form-hint">Cette justification est enregistrée dans le journal d’audit.</span>
+                                            </div>
+                                        {% else %}
+                                            <div class="alert alert-warning"><i data-lucide="shield-alert"></i><div>Un contrôle bloquant empêche la confirmation. Demandez une dérogation à la direction.</div></div>
+                                        {% endif %}
+                                    {% endif %}
+                                    <button type="submit" class="btn btn-primary btn-block"{{ hasOverridable and not overrideAllowed ? ' disabled' }}><i data-lucide="check-circle-2"></i>Confirmer la commande</button>
+                                </form>
+                            {% elseif doc.type == 'purchase_order' and doc.status == 'draft' and permissions.validate %}
+                                <form method="post" action="{{ path('app_document_action', {id: doc.id}) }}" data-confirm="Confirmer cette commande fournisseur ?">
+                                    {{ ui.csrf() }}
+                                    <input type="hidden" name="action" value="confirm_purchase">
+                                    <button type="submit" class="btn btn-primary btn-block"><i data-lucide="check-circle-2"></i>Confirmer la commande</button>
+                                </form>
+                            {% elseif doc.type == 'delivery' and doc.status == 'draft' and permissions.validate %}
+                                <form method="post" action="{{ path('app_document_action', {id: doc.id}) }}" data-confirm="Valider ce bon de livraison ? Le stock sera décrémenté définitivement.">
+                                    {{ ui.csrf() }}
+                                    <input type="hidden" name="action" value="validate_delivery">
+                                    <button type="submit" class="btn btn-primary btn-block"><i data-lucide="check-circle-2"></i>Valider la livraison</button>
+                                </form>
+                            {% elseif doc.type == 'invoice' and doc.status == 'draft' and permissions.validate %}
+                                <form method="post" action="{{ path('app_document_action', {id: doc.id}) }}" data-confirm="Valider cette facture ? Elle ne pourra plus être modifiée ni annulée.">
+                                    {{ ui.csrf() }}
+                                    <input type="hidden" name="action" value="validate_invoice">
+                                    <button type="submit" class="btn btn-primary btn-block"><i data-lucide="check-circle-2"></i>Valider la facture</button>
+                                </form>
+                            {% elseif doc.type == 'credit_note' and doc.status == 'draft' and permissions.validate %}
+                                <form method="post" action="{{ path('app_document_action', {id: doc.id}) }}" data-confirm="Valider cet avoir ? Il ne pourra plus être modifié ni annulé.">
+                                    {{ ui.csrf() }}
+                                    <input type="hidden" name="action" value="validate_credit_note">
+                                    <label class="switch" style="margin-bottom:10px">
+                                        <input type="checkbox" name="restock" value="1" checked>
+                                        <span>Remettre les articles en stock</span>
+                                    </label>
+                                    <button type="submit" class="btn btn-primary btn-block"><i data-lucide="check-circle-2"></i>Valider l’avoir</button>
+                                </form>
+                            {% elseif doc.type == 'receipt' and doc.status == 'draft' and permissions.validate %}
+                                <form method="post" action="{{ path('app_document_action', {id: doc.id}) }}" data-confirm="Valider ce bon de réception ? Les articles entreront en stock.">
+                                    {{ ui.csrf() }}
+                                    <input type="hidden" name="action" value="validate_receipt">
+                                    <button type="submit" class="btn btn-primary btn-block"><i data-lucide="check-circle-2"></i>Valider la réception</button>
+                                </form>
+                            {% endif %}
+
+                            {% if permissions.manage %}
+                                <a href="{{ path('app_document_edit', {id: doc.id}) }}" class="btn btn-secondary btn-block"><i data-lucide="pencil"></i>Modifier le brouillon</a>
+                            {% endif %}
+
+                            {% if permissions.transform %}
+                                <a href="{{ path('app_document_transform', {id: doc.id}) }}" class="btn btn-secondary btn-block"><i data-lucide="git-branch-plus"></i>{{ transitionLabels[targetType] ?? 'Transformer' }}</a>
+                            {% endif %}
+
+                            {% if permissions.remind and doc.type == 'invoice' and doc.status in ['validated', 'partially_paid', 'paid'] %}
+                                <form method="post" action="{{ path('app_document_send', {id: doc.id}) }}" class="stack-sm">
+                                    {{ ui.csrf() }}
+                                    <div class="form-group">
+                                        <label class="form-label" for="sendMessage">Message pour le client (optionnel)</label>
+                                        <textarea id="sendMessage" name="message" rows="2" class="form-control" maxlength="600" placeholder="Ex. Veuillez trouver ci-joint votre facture."></textarea>
+                                    </div>
+                                    <button type="submit" class="btn btn-secondary btn-block"><i data-lucide="send"></i>Envoyer la facture par e-mail</button>
+                                    <span class="form-hint">PDF joint automatiquement{% if doc.thirdParty and not doc.thirdParty.email %} — <strong class="text-danger">ce client n’a pas d’adresse e-mail</strong>{% endif %}.</span>
+                                </form>
+                            {% endif %}
+
+                            {% if permissions.remind and doc.status in ['validated', 'partially_paid'] %}
+                                <form method="post" action="{{ path('app_document_reminder', {id: doc.id}) }}" class="stack-sm">
+                                    {{ ui.csrf() }}
+                                    <div class="form-group">
+                                        <label class="form-label" for="reminderMessage">Message de relance (optionnel)</label>
+                                        <textarea id="reminderMessage" name="message" rows="2" class="form-control" maxlength="600" placeholder="Ex. Merci de régulariser cette facture sous 8 jours."></textarea>
+                                    </div>
+                                    <button type="submit" class="btn btn-warning btn-block"><i data-lucide="bell-ring"></i>Envoyer une relance par e-mail</button>
+                                    <span class="form-hint">Relance envoyée au client avec la facture PDF jointe.{% if doc.lastReminderAt %} Dernière relance : {{ datetime_fr(doc.lastReminderAt) }}.{% endif %}</span>
+                                </form>
+                            {% endif %}
+
+                            {% if doc.type == 'invoice' and doc.status == 'draft' and doc.parent %}
+                                <a href="{{ path('app_document_show', {id: doc.parent.id}) }}" class="btn btn-secondary btn-block"><i data-lucide="git-branch"></i>Voir le BL d’origine</a>
+                            {% endif %}
+
+                            {% if isInvoice and can('finance.manage') and settlement and not settlement.settled and doc.status in ['validated', 'partially_paid'] %}
+                                <a href="{{ path('app_finance_payment_new', {invoice: doc.id}) }}" class="btn btn-success btn-block"><i data-lucide="banknote"></i>Encaisser un règlement</a>
+                            {% endif %}
+                            {% if doc.type == 'delivery' and doc.status == 'validated' and not doc.isCancelled() and can('finance.manage') and (deliveryRemaining - deliveryPaid) > eps %}
+                                <a href="{{ path('app_finance_payment_new', {delivery: doc.id}) }}" class="btn btn-success btn-block"><i data-lucide="banknote"></i>Encaisser un acompte sur ce BL</a>
+                            {% endif %}
+                        </div>
+
+                        {% if permissions.cancel %}
+                            <div class="divider"></div>
+                            <form method="post" action="{{ path('app_document_action', {id: doc.id}) }}" data-confirm="Annuler définitivement ce document ? Cette action est irréversible.">
+                                {{ ui.csrf() }}
+                                <input type="hidden" name="action" value="cancel">
+                                <div class="form-group">
+                                    <label class="form-label" for="cancelReason">Motif d’annulation <span class="req">*</span></label>
+                                    <input type="text" id="cancelReason" name="reason" class="form-control" required maxlength="255" placeholder="Ex. Erreur de saisie, désistement client…">
+                                </div>
+                                <button type="submit" class="btn btn-danger-soft btn-block"><i data-lucide="ban"></i>Annuler le document</button>
+                            </form>
+                        {% endif %}
+
+                        {% if not hasWorkflowAction and not permissions.manage and not permissions.transform and not permissions.cancel and not (permissions.remind and doc.status in ['validated', 'partially_paid']) and not (isInvoice and can('finance.manage') and settlement and not settlement.settled and doc.status in ['validated', 'partially_paid']) and not (doc.type == 'delivery' and doc.status == 'validated' and can('finance.manage') and (deliveryRemaining - deliveryPaid) > eps) %}
+                            <p class="text-sm text-muted mb-0">Aucune action supplémentaire n’est disponible pour votre rôle sur ce document.</p>
+                        {% endif %}
+                    </div>
+                </div>
+            {% endif %}
+
+            {# Suivi du statut #}
+            {% set flowMap = {
+                quote: [['draft', 'Brouillon'], ['sent', 'Envoyé'], ['accepted', 'Accepté'], ['converted', 'Converti']],
+                order: [['draft', 'Brouillon'], ['confirmed', 'Confirmé'], ['partially_delivered', 'Partiellement livré'], ['delivered', 'Livré']],
+                delivery: [['draft', 'Brouillon'], ['validated', 'Validé']],
+                invoice: [['draft', 'Brouillon'], ['validated', 'À encaisser'], ['partially_paid', 'Partiellement payée'], ['paid', 'Payée']],
+                credit_note: [['draft', 'Brouillon'], ['validated', 'Validé']],
+                purchase_order: [['draft', 'Brouillon'], ['confirmed', 'Confirmé'], ['partially_received', 'Partiellement reçu'], ['received', 'Reçu']],
+                receipt: [['draft', 'Brouillon'], ['validated', 'Validé']]
+            } %}
+            {% set flow = flowMap[doc.type] ?? [] %}
+            {% set currentIndex = -1 %}
+            {% for i, step in flow %}
+                {% if step[0] == doc.status %}{% set currentIndex = i %}{% endif %}
+            {% endfor %}
+            <div class="card side-card">
+                <div class="card-head">
+                    <h3 class="card-title"><i data-lucide="list-checks"></i>Cycle de vie</h3>
+                </div>
+                <div class="card-body">
+                    <div class="workflow-steps">
+                        {% for i, step in flow %}
+                            <div class="wf-step{{ i < currentIndex or doc.isCancelled() ? ' is-done' }}{{ i == currentIndex and not doc.isCancelled() ? ' is-current' }}">
+                                <span class="wf-dot"><i data-lucide="{{ i < currentIndex or doc.isCancelled() ? 'check' : (i == currentIndex ? 'circle-dot' : 'circle') }}"></i></span>
+                                <div class="wf-body">
+                                    <div class="wf-title">{{ step[1] }}</div>
+                                    {% if i == currentIndex and not doc.isCancelled() %}<div class="wf-meta">Étape actuelle</div>{% endif %}
+                                </div>
+                            </div>
+                        {% endfor %}
+                        {% if doc.isCancelled() %}
+                            <div class="wf-step is-current">
+                                <span class="wf-dot" style="background:#fee2e2;color:#b91c1c"><i data-lucide="x"></i></span>
+                                <div class="wf-body">
+                                    <div class="wf-title">Annulé</div>
+                                    <div class="wf-meta">{{ doc.cancelledAt ? datetime_fr(doc.cancelledAt) : '' }}</div>
+                                </div>
+                            </div>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+
+            {% if doc.type == 'delivery' and doc.status == 'validated' and not doc.isCancelled() %}
+                {% set deliveryPayable = deliveryRemaining - deliveryPaid %}
+                <div class="card side-card">
+                    <div class="card-head">
+                        <h3 class="card-title"><i data-lucide="truck"></i>Facturation & encaissement</h3>
+                    </div>
+                    <div class="card-body">
+                        <div class="settlement-box">
+                            <div class="row"><span>Reste à facturer TTC</span><span>{{ money(deliveryRemaining, doc.currency) }}</span></div>
+                            <div class="row"><span>Acomptes encaissés</span><span class="text-success">−{{ money(deliveryPaid, doc.currency) }}</span></div>
+                            <div class="row balance"><span>Reste à encaisser</span><strong class="{{ deliveryPayable > eps ? '' : 'text-success' }}">{{ money(deliveryPayable, doc.currency) }}</strong></div>
+                        </div>
+                        {% if deliveryPayable > eps %}
+                            <p class="text-xs text-muted mt-2 mb-0">Les acomptes encaissés sur ce BL seront automatiquement transférés à la facture générée depuis ce BL lors de sa validation.</p>
+                        {% else %}
+                            <p class="text-sm text-success mt-2 mb-0"><i data-lucide="check-circle-2" style="width:14px;height:14px;vertical-align:-2px"></i> Ce bon de livraison est intégralement couvert.</p>
+                        {% endif %}
+                    </div>
+                </div>
+            {% endif %}
+
+            {# Règlement (facture) #}
+            {% if isInvoice and settlement %}
+                <div class="card side-card">
+                    <div class="card-head">
+                        <h3 class="card-title"><i data-lucide="wallet"></i>Règlement</h3>
+                        {% if not doc.isCancelled() and not doc.isDraft() %}
+                            <span class="badge badge-{{ settlement.settled ? 'success' : 'warning' }}">{{ settlement.settled ? 'Soldée' : 'Ouverte' }}</span>
+                        {% endif %}
+                    </div>
+                    <div class="card-body">
+                        <div class="settlement-box">
+                            <div class="row"><span>Total TTC</span><span>{{ money(doc.total, doc.currency) }}</span></div>
+                            <div class="row"><span>Encaissé</span><span class="text-success">−{{ money(settlement.paid, doc.currency) }}</span></div>
+                            {% if settlement.credited > 0 %}
+                                <div class="row"><span>Avoirs imputés</span><span class="text-success">−{{ money(settlement.credited, doc.currency) }}</span></div>
+                            {% endif %}
+                            <div class="row balance"><span>Solde restant dû</span><strong class="{{ settlement.settled ? 'text-success' : '' }}">{{ money(settlement.balance, doc.currency) }}</strong></div>
+                        </div>
+                        {% if settlement.settled and not doc.isCancelled() and not doc.isDraft() %}
+                            <p class="text-sm text-success mt-2 mb-0"><i data-lucide="check-circle-2" style="width:14px;height:14px;vertical-align:-2px"></i> Cette facture est intégralement soldée.</p>
+                        {% elseif permissions.remind and doc.status in ['validated', 'partially_paid'] %}
+                            {% if reminderLogs is not empty %}
+                                <div class="text-xs text-muted mt-2">
+                                    Dernière relance : {{ datetime_fr(reminderLogs[0].createdAt) }} ({{ reminderLogs|length }} relance{{ reminderLogs|length > 1 ? 's' : '' }} envoyée{{ reminderLogs|length > 1 ? 's' : '' }}).
+                                </div>
+                            {% else %}
+                                <div class="text-xs text-muted mt-2">Aucune relance enregistrée pour cette facture.</div>
+                            {% endif %}
+                        {% endif %}
+                    </div>
+                </div>
+            {% endif %}
+
+            {# Transformation / reliquats #}
+            {% if targetType %}
+                <div class="card side-card">
+                    <div class="card-head">
+                        <h3 class="card-title"><i data-lucide="git-branch"></i>Prochaine étape</h3>
+                    </div>
+                    <div class="card-body">
+                        {% if remainingLines is not empty %}
+                            <p class="text-sm text-muted mb-2">Reliquats à transformer :</p>
+                            <div class="alloc-box">
+                                {% for row in remainingLines %}
+                                    <div class="alloc-item">
+                                        <div class="alloc-main">
+                                            <span class="text-sm font-semibold">{{ row.line.designation }}</span>
+                                            <small>Quantité initiale {{ qty(row.line.quantity) }} {{ row.line.unit }}</small>
+                                        </div>
+                                        <span class="alloc-amount">{{ qty(row.remaining) }} {{ row.line.unit }}</span>
+                                    </div>
+                                {% endfor %}
+                            </div>
+                        {% else %}
+                            <p class="text-sm text-muted">Toutes les quantités ont déjà été transformées.</p>
+                        {% endif %}
+                        {% if permissions.transform %}
+                            <a href="{{ path('app_document_transform', {id: doc.id}) }}" class="btn btn-primary btn-block mt-2"><i data-lucide="git-branch-plus"></i>{{ transitionLabels[targetType] ?? 'Transformer' }}</a>
+                        {% elseif not canTransform %}
+                            <div class="note-box mt-2">{{ transformHint }}</div>
+                        {% else %}
+                            <div class="note-box mt-2">Vous n’avez pas la permission de créer ce type de document.</div>
+                        {% endif %}
+                    </div>
+                </div>
+            {% endif %}
+        </div>
+    </div>
+{% endblock %}

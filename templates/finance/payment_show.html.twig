@@ -1,0 +1,313 @@
+{% extends 'base.html.twig' %}
+{% import '_macros.html.twig' as ui %}
+
+{% block title %}Règlement {{ payment.number }}{% endblock %}
+{% block page_title %}Règlement {{ payment.number }}{% endblock %}
+{% block page_subtitle %}{{ payment.getMethodLabel() }} · {{ date_fr(payment.date) }}{% if payment.thirdParty %} · {{ payment.thirdParty.name }}{% endif %}{% endblock %}
+
+{% block breadcrumb %}
+    <ol class="breadcrumb">
+        <li><a href="{{ path('app_finance_payments') }}">Règlements</a></li>
+        <li class="current">{{ payment.number }}</li>
+    </ol>
+{% endblock %}
+
+{% block page_actions %}
+    <a href="{{ path('app_finance_payments') }}" class="btn btn-secondary"><i data-lucide="arrow-left"></i>Tous les règlements</a>
+    {% if canManage and payment.thirdParty %}
+        <a href="{{ path('app_finance_payment_new', {third_party: payment.thirdParty.id}) }}" class="btn btn-primary"><i data-lucide="banknote"></i>Nouveau règlement client</a>
+    {% endif %}
+{% endblock %}
+
+{% block content %}
+    {% set unallocated = payment.getUnallocatedAmount() %}
+    {% set deliveryCount = 0 %}{% set invoiceCount = 0 %}
+    {% for alloc in allocations %}
+        {% if alloc.document and alloc.document.type == 'delivery' %}{% set deliveryCount = deliveryCount + 1 %}{% else %}{% set invoiceCount = invoiceCount + 1 %}{% endif %}
+    {% endfor %}
+    {% if payment.status == 'cancelled' %}
+        <div class="alert alert-danger mb-3">
+            <i data-lucide="x-circle"></i>
+            <div>
+                <strong>Règlement annulé{% if payment.cancelledAt %} le {{ datetime_fr(payment.cancelledAt) }}{% endif %}{% if payment.cancelledBy %} par {{ payment.cancelledBy.name }}{% endif %}.</strong>
+                {% if payment.cancelReason %}<div>Motif : {{ payment.cancelReason }}</div>{% endif %}
+                <div class="text-sm">Les affectations ont été supprimées et les factures concernées recalculées. Ce règlement est conservé pour l’audit et ne compte plus dans les encaissements.</div>
+            </div>
+        </div>
+    {% endif %}
+    {% if payment.getRefundedAmountFloat() > (tolerance ?? 0.004) %}
+        <div class="alert alert-warning mb-3">
+            <i data-lucide="undo-2"></i>
+            <div>
+                <strong>Remboursement de {{ money(payment.getRefundedAmountFloat()) }} enregistré{% if payment.refundedAt %} le {{ datetime_fr(payment.refundedAt) }}{% endif %}{% if payment.refundedBy %} par {{ payment.refundedBy.name }}{% endif %}.</strong>
+                {% if payment.refundReason %}<div>Motif : {{ payment.refundReason }}</div>{% endif %}
+                <div class="text-sm">Montant net encaissé après remboursement : {{ money(payment.getNetAmount()) }}.</div>
+            </div>
+        </div>
+    {% endif %}
+    <div class="card mb-3">
+        <div class="profile-head">
+            <span class="profile-avatar" style="background: linear-gradient(135deg, #34d399, #059669)"><i data-lucide="banknote" style="width:26px;height:26px"></i></span>
+            <div class="profile-main">
+                <div class="profile-name">
+                    {{ payment.number }}
+    {% if payment.status == 'cancelled' %}
+        <span class="badge badge-danger"><i data-lucide="x-circle"></i>{{ payment.getStatusLabel() }}</span>
+    {% elseif payment.status == 'refunded' %}
+        <span class="badge badge-warning"><i data-lucide="undo-2"></i>{{ payment.getStatusLabel() }}</span>
+    {% else %}
+        <span class="badge badge-success"><i data-lucide="check-circle-2"></i>{{ payment.getMethodLabel() }}</span>
+    {% endif %}
+    {% if payment.reconciled %}<span class="badge badge-info"><i data-lucide="landmark"></i>Rapproché</span>{% endif %}
+    {% if payment.status != 'cancelled' and payment.getRefundedAmountFloat() > (tolerance ?? 0.004) %}
+        <span class="badge badge-warning">Remboursé {{ money(payment.getRefundedAmountFloat()) }}</span>
+    {% endif %}
+    {% if payment.status != 'cancelled' and payment.getUnallocatedAmount() > (tolerance ?? 0.004) %}
+        <span class="badge badge-warning">Acompte · {{ money(payment.getUnallocatedAmount()) }} non affecté</span>
+    {% elseif payment.status != 'cancelled' %}
+        <span class="badge badge-primary">Intégralement affecté</span>
+    {% endif %}
+                </div>
+                <div class="profile-meta">
+                    {% if payment.thirdParty %}
+                        <a href="{{ path('app_thirdparty_show', {id: payment.thirdParty.id}) }}" class="text-primary font-semibold">{{ payment.thirdParty.name }}</a>
+                        <span class="code-tag">{{ payment.thirdParty.code }}</span>
+                        <span class="sep">·</span>
+                    {% endif %}
+                    <span><i data-lucide="calendar" style="width:14px;height:14px;vertical-align:-2px"></i> {{ date_fr(payment.date) }}</span>
+                    {% if payment.reference %}<span class="sep">·</span><span><i data-lucide="hash" style="width:14px;height:14px;vertical-align:-2px"></i> {{ payment.reference }}</span>{% endif %}
+                </div>
+                <div class="tag-list mt-2">
+                    <span class="chip chip-active"><i data-lucide="wallet"></i>{{ money(payment.amount) }}</span>
+                    {% if payment.bankReference %}<span class="chip"><i data-lucide="landmark"></i>Réf. banque {{ payment.bankReference }}</span>{% endif %}
+                    {% if payment.createdBy %}<span class="chip"><i data-lucide="user"></i>Saisi par {{ payment.createdBy.name }}</span>{% endif %}
+                    <span class="chip"><i data-lucide="receipt-text"></i>{{ allocations|length }} document{{ allocations|length > 1 ? 's' : '' }} affecté{{ allocations|length > 1 ? 's' : '' }}{% if invoiceCount > 0 and deliveryCount > 0 %} ({{ invoiceCount }} facture{{ invoiceCount > 1 ? 's' : '' }}, {{ deliveryCount }} BL){% endif %}</span>
+                </div>
+            </div>
+            <div class="btn-group">
+                {% if payment.thirdParty %}
+                    <a href="{{ path('app_thirdparty_show', {id: payment.thirdParty.id, tab: 'factures'}) }}" class="btn btn-secondary btn-sm"><i data-lucide="user"></i>Fiche client</a>
+                {% endif %}
+                <a href="{{ path('app_finance_receivables') }}" class="btn btn-secondary btn-sm"><i data-lucide="alarm-clock"></i>Échéances</a>
+            </div>
+        </div>
+        <div class="stat-strip">
+            <div class="stat-cell">
+                <div class="stat-label">Montant reçu</div>
+                <div class="stat-value">{{ money(payment.amount) }}</div>
+                <div class="stat-sub">{{ payment.getMethodLabel() }} le {{ date_fr(payment.date) }}</div>
+            </div>
+            <div class="stat-cell">
+                <div class="stat-label">Affecté aux documents</div>
+                <div class="stat-value text-success">{{ money(payment.getAllocatedAmount()) }}</div>
+                <div class="stat-sub">{{ allocations|length }} affectation{{ allocations|length > 1 ? 's' : '' }}{% if deliveryCount > 0 %} dont {{ deliveryCount }} BL{% endif %}</div>
+            </div>
+            <div class="stat-cell">
+                <div class="stat-label">Non affecté (acompte)</div>
+                <div class="stat-value {{ unallocated > (tolerance ?? 0.004) ? 'text-warning' : '' }}">{{ money(unallocated) }}</div>
+                <div class="stat-sub">Disponible pour les prochaines factures</div>
+            </div>
+            <div class="stat-cell">
+                <div class="stat-label">Remboursé</div>
+                <div class="stat-value {{ payment.getRefundedAmountFloat() > 0 ? 'text-warning' : '' }}">{{ money(payment.getRefundedAmountFloat()) }}</div>
+                <div class="stat-sub">Montant net : {{ money(payment.getNetAmount()) }}</div>
+            </div>
+            <div class="stat-cell">
+                <div class="stat-label">Rapprochement bancaire</div>
+                <div class="stat-value {{ payment.reconciled ? 'text-success' : 'text-muted' }}" style="font-size:18px">{{ payment.reconciled ? 'Rapproché' : 'Non rapproché' }}</div>
+                <div class="stat-sub">{{ payment.bankReference ? 'Réf. ' ~ payment.bankReference : (payment.reconciledAt ? datetime_fr(payment.reconciledAt) : 'Aucune référence bancaire') }}</div>
+            </div>
+            <div class="stat-cell">
+                <div class="stat-label">Enregistré le</div>
+                <div class="stat-value" style="font-size:16px">{{ datetime_fr(payment.createdAt) }}</div>
+                <div class="stat-sub">{{ payment.createdBy ? payment.createdBy.name : 'Système' }}</div>
+            </div>
+        </div>
+    </div>
+
+    <div class="grid grid-2-1">
+        <div class="stack">
+            <div class="card">
+                <div class="card-head">
+                    <div>
+                        <h3 class="card-title"><i data-lucide="list-checks"></i>Affectations aux factures et bons de livraison</h3>
+                        <p class="card-subtitle">Détail des factures et bons de livraison soldés ou partiellement réglés par ce règlement.</p>
+                    </div>
+                    {% if unallocated > (tolerance ?? 0.004) %}
+                        <span class="badge badge-warning">{{ money(unallocated) }} non affecté</span>
+                    {% endif %}
+                </div>
+                <div class="card-body">
+                    {% if allocations is empty %}
+                        <div class="note-box">
+                            <strong>Aucun document affecté.</strong> Ce règlement est enregistré comme acompte de {{ money(payment.amount) }} au profit de {{ payment.thirdParty ? payment.thirdParty.name : 'ce client' }}. Il pourra être affecté à une facture ou à un bon de livraison ultérieur.
+                        </div>
+                    {% else %}
+                        <div class="stack-sm">
+                            {% for alloc in allocations %}
+                                {% set inv = alloc.document %}
+                                {% set isDelivery = inv and inv.type == 'delivery' %}
+                                <div class="alloc-item">
+                                    <div class="alloc-main">
+                                        {% if inv %}
+                                            <a href="{{ path('app_document_show', {id: inv.id}) }}">
+                                                <i data-lucide="{{ isDelivery ? 'truck' : 'receipt-text' }}" style="width:14px;height:14px;vertical-align:-2px"></i> {{ inv.number }}
+                                            </a>
+                                            <small>
+                                                {% if isDelivery %}
+                                                    Bon de livraison du {{ date_fr(inv.issueDate) }}
+                                                    {% if inv.parent %} · commande {{ inv.parent.number }}{% endif %}
+                                                    · total TTC {{ money(inv.total, inv.currency) }}
+                                                    · <span class="badge badge-{{ status_class(inv.status) }}">{{ inv.getStatusLabel() }}</span>
+                                                {% else %}
+                                                    Facture du {{ date_fr(inv.issueDate) }}
+                                                    {% if inv.dueDate %} · échéance {{ date_fr(inv.dueDate) }}{% endif %}
+                                                    · total {{ money(inv.total, inv.currency) }}
+                                                    {% if inv.status %} · <span class="badge badge-{{ status_class(inv.status) }}">{{ inv.getStatusLabel() }}</span>{% endif %}
+                                                {% endif %}
+                                            </small>
+                                        {% else %}
+                                            <span>Document supprimé</span>
+                                        {% endif %}
+                                    </div>
+                                    <div class="alloc-amount">{{ money(alloc.amount) }}</div>
+                                </div>
+                            {% endfor %}
+                        </div>
+                        <div class="settlement-box" style="margin-top:14px">
+                            <div class="row"><span>Montant du règlement</span><strong>{{ money(payment.amount) }}</strong></div>
+                            <div class="row"><span>Total affecté</span><strong class="text-success">− {{ money(payment.getAllocatedAmount()) }}</strong></div>
+                            <div class="row balance"><span>Reste non affecté</span><span class="tabular">{{ money(unallocated) }}</span></div>
+                        </div>
+                    {% endif %}
+                </div>
+            </div>
+
+            {% if payment.notes %}
+                <div class="card">
+                    <div class="card-head"><h3 class="card-title"><i data-lucide="sticky-note"></i>Notes</h3></div>
+                    <div class="card-body">
+                        <div class="note-box" style="white-space: pre-line">{{ payment.notes }}</div>
+                    </div>
+                </div>
+            {% endif %}
+
+            {% if logs is not empty %}
+                <div class="card">
+                    <div class="card-head">
+                        <div>
+                            <h3 class="card-title"><i data-lucide="history"></i>Journal du règlement</h3>
+                            <p class="card-subtitle">{{ logs|length }} événement{{ logs|length > 1 ? 's' : '' }} enregistré{{ logs|length > 1 ? 's' : '' }}.</p>
+                        </div>
+                    </div>
+                    <div class="card-body">
+                        <div class="timeline">
+                            {% for log in logs %}
+                                <div class="timeline-item">
+                                    <div class="timeline-summary">{{ log.summary }}</div>
+                                    <div class="timeline-meta">
+                                        {{ log.getActionLabel() }} · {{ datetime_fr(log.createdAt) }}{% if log.user %} · {{ log.user.name }}{% endif %}
+                                    </div>
+                                </div>
+                            {% endfor %}
+                        </div>
+                    </div>
+                </div>
+            {% endif %}
+        </div>
+
+        <div class="stack">
+            <div class="card side-card">
+                <div class="card-head"><h3 class="card-title"><i data-lucide="info"></i>Détails</h3></div>
+                <div class="card-body">
+                    <dl class="detail-list">
+                        <div class="row"><dt>Numéro</dt><dd><span class="code-tag">{{ payment.number }}</span></dd></div>
+                        <div class="row"><dt>Client</dt><dd>{% if payment.thirdParty %}<a href="{{ path('app_thirdparty_show', {id: payment.thirdParty.id}) }}" class="text-primary">{{ payment.thirdParty.name }}</a>{% else %}—{% endif %}</dd></div>
+                        <div class="row"><dt>Date</dt><dd>{{ date_fr(payment.date) }}</dd></div>
+                        <div class="row"><dt>Mode</dt><dd>{{ payment.getMethodLabel() }}</dd></div>
+                        <div class="row"><dt>Référence</dt><dd>{{ payment.reference ?: '—' }}</dd></div>
+                        <div class="row"><dt>Montant</dt><dd>{{ money(payment.amount) }}</dd></div>
+                        <div class="row"><dt>Statut</dt><dd>{{ payment.getStatusLabel() }}</dd></div>
+                        <div class="row"><dt>Remboursé</dt><dd>{{ money(payment.getRefundedAmountFloat()) }}</dd></div>
+                        <div class="row"><dt>Affecté</dt><dd>{{ money(payment.getAllocatedAmount()) }}</dd></div>
+                        <div class="row"><dt>Non affecté</dt><dd class="{{ unallocated > (tolerance ?? 0.004) ? 'text-warning' : '' }}">{{ money(unallocated) }}</dd></div>
+                        <div class="row"><dt>Réf. bancaire</dt><dd>{{ payment.bankReference ?: '—' }}</dd></div>
+                        <div class="row"><dt>Rapproché</dt><dd>{{ payment.reconciled ? (payment.reconciledAt ? datetime_fr(payment.reconciledAt) : 'Oui') : 'Non' }}</dd></div>
+                        {% if payment.cancelledAt %}<div class="row"><dt>Annulé le</dt><dd>{{ datetime_fr(payment.cancelledAt) }}</dd></div>{% endif %}
+                        {% if payment.cancelledBy %}<div class="row"><dt>Annulé par</dt><dd>{{ payment.cancelledBy.name }}</dd></div>{% endif %}
+                        {% if payment.refundedAt %}<div class="row"><dt>Remboursé le</dt><dd>{{ datetime_fr(payment.refundedAt) }}</dd></div>{% endif %}
+                        <div class="row"><dt>Saisi par</dt><dd>{{ payment.createdBy ? payment.createdBy.name : '—' }}</dd></div>
+                        <div class="row"><dt>Créé le</dt><dd>{{ datetime_fr(payment.createdAt) }}</dd></div>
+                    </dl>
+                </div>
+            </div>
+
+            <div class="card side-card">
+                <div class="card-head"><h3 class="card-title"><i data-lucide="zap"></i>Actions</h3></div>
+                <div class="card-body">
+                    <div class="action-stack">
+                        {% if payment.thirdParty %}
+                            <a href="{{ path('app_thirdparty_show', {id: payment.thirdParty.id, tab: 'factures'}) }}" class="btn btn-secondary"><i data-lucide="user"></i>Voir la fiche client</a>
+                        {% endif %}
+                        {% if canManage and payment.status != 'cancelled' %}
+                            <a href="{{ path('app_finance_payment_edit', {id: payment.id}) }}" class="btn btn-secondary"><i data-lucide="pencil"></i>Modifier le règlement</a>
+                        {% endif %}
+                        {% if canManage and payment.status != 'cancelled' %}
+                            <form method="post" action="{{ path('app_finance_payment_reconcile', {id: payment.id}) }}">
+                                {{ ui.csrf() }}
+                                {% if not payment.reconciled %}
+                                    <input type="hidden" name="reconciled" value="1">
+                                {% else %}
+                                    <input type="hidden" name="reconciled" value="0">
+                                {% endif %}
+                                <input type="text" name="bank_reference" class="form-control input-sm mb-1" value="{{ payment.bankReference ?? '' }}" placeholder="Référence bancaire (optionnel)" maxlength="120">
+                                <button type="submit" class="btn {{ payment.reconciled ? 'btn-secondary' : 'btn-primary' }}" style="width:100%"><i data-lucide="landmark"></i>{{ payment.reconciled ? 'Dé-rapprocher' : 'Rapprocher au relevé' }}</button>
+                            </form>
+                        {% endif %}
+                        {% if canManage and payment.thirdParty and payment.status != 'cancelled' %}
+                            <a href="{{ path('app_finance_payment_new', {third_party: payment.thirdParty.id}) }}" class="btn btn-primary"><i data-lucide="plus"></i>Encaisser un autre règlement</a>
+                        {% endif %}
+                        <a href="{{ path('app_finance_bank') }}" class="btn btn-secondary"><i data-lucide="landmark"></i>Rapprochement bancaire</a>
+                        <a href="{{ path('app_finance_payments') }}" class="btn btn-secondary"><i data-lucide="list"></i>Liste des règlements</a>
+                    </div>
+
+                    {% if canManage and payment.status != 'cancelled' %}
+                        {% if unallocated > (tolerance ?? 0.004) %}
+                            <div class="divider"></div>
+                            <h4 class="section-title"><i data-lucide="undo-2"></i>Rembourser l’acompte non affecté</h4>
+                            <form method="post" action="{{ path('app_finance_payment_refund', {id: payment.id}) }}" class="stack-sm" data-confirm="Confirmer le remboursement ?">
+                                {{ ui.csrf() }}
+                                <div class="form-group">
+                                    <label class="form-label" for="refundAmount">Montant à rembourser (max. {{ money(unallocated) }})</label>
+                                    <input type="text" inputmode="decimal" id="refundAmount" name="amount" class="form-control" value="{{ unallocated|number_format(2, '.', '') }}" required>
+                                </div>
+                                <div class="form-group">
+                                    <label class="form-label" for="refundReason">Motif <span class="req">*</span></label>
+                                    <input type="text" id="refundReason" name="reason" class="form-control" required maxlength="255" placeholder="Ex. trop-perçu remboursé au client">
+                                </div>
+                                <button type="submit" class="btn btn-secondary" style="width:100%"><i data-lucide="undo-2"></i>Enregistrer le remboursement</button>
+                            </form>
+                        {% else %}
+                            <div class="note-box" style="margin-top:12px">Le remboursement n’est possible que sur la part non affectée du règlement (acompte). Annulez d’abord une affectation en modifiant le règlement, ou annulez le règlement.</div>
+                        {% endif %}
+
+                        <div class="divider"></div>
+                        <h4 class="section-title"><i data-lucide="x-circle"></i>Annuler le règlement</h4>
+                        <form method="post" action="{{ path('app_finance_payment_cancel', {id: payment.id}) }}" class="stack-sm" data-confirm="Annuler définitivement le règlement {{ payment.number }} ? Les affectations seront supprimées et les factures recalculées.">
+                            {{ ui.csrf() }}
+                            <div class="form-group">
+                                <label class="form-label" for="cancelReason">Motif d’annulation</label>
+                                <input type="text" id="cancelReason" name="reason" class="form-control" maxlength="255" placeholder="Ex. chèque impayé, saisie en double…">
+                            </div>
+                            <button type="submit" class="btn btn-danger-soft" style="width:100%"><i data-lucide="x-circle"></i>Annuler ce règlement</button>
+                        </form>
+                    {% else %}
+                        <div class="note-box" style="margin-top:12px">
+                            Un règlement annulé est conservé pour l’audit. Un règlement actif peut être modifié, remboursé sur sa part non affectée ou rapproché du relevé bancaire par un utilisateur habilité.
+                        </div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+{% endblock %}

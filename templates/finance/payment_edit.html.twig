@@ -1,0 +1,116 @@
+{% extends 'base.html.twig' %}
+{% import '_macros.html.twig' as ui %}
+
+{% block title %}Modifier {{ payment.number }}{% endblock %}
+{% block page_title %}Modifier le règlement {{ payment.number }}{% endblock %}
+{% block page_subtitle %}{{ payment.thirdParty ? payment.thirdParty.name : '' }} · montant initial {{ money(payment.amount) }} {{ payment.currency }}{% endblock %}
+
+{% block breadcrumb %}
+    <ol class="breadcrumb">
+        <li><a href="{{ path('app_finance_payments') }}">Règlements</a></li>
+        <li><a href="{{ path('app_finance_payment_show', {id: payment.id}) }}">{{ payment.number }}</a></li>
+        <li class="current">Modifier</li>
+    </ol>
+{% endblock %}
+
+{% block page_actions %}
+    <a href="{{ path('app_finance_payment_show', {id: payment.id}) }}" class="btn btn-secondary"><i data-lucide="arrow-left"></i>Retour au règlement</a>
+{% endblock %}
+
+{% block content %}
+    {% set company = active_company() %}
+    {% set currentAllocations = {} %}
+    {% for alloc in payment.allocations %}
+        {% if alloc.document %}{% set currentAllocations = currentAllocations|merge({(alloc.document.id): alloc.amount}) %}{% endif %}
+    {% endfor %}
+    <form method="post" action="{{ path('app_finance_payment_edit', {id: payment.id}) }}" class="stack" novalidate>
+        {{ ui.csrf() }}
+        {% if errors._global is defined %}
+            <div class="alert alert-danger"><i data-lucide="alert-circle"></i><div><strong>Modification impossible.</strong> {{ errors._global }}</div></div>
+        {% endif %}
+        <div class="card">
+            <div class="card-head"><h3 class="card-title"><i data-lucide="banknote"></i>Informations du règlement</h3></div>
+            <div class="card-body">
+                <div class="form-grid">
+                    <div class="form-group">
+                        <label class="form-label" for="method">Mode de règlement</label>
+                        <select id="method" name="method" class="form-select">
+                            {% for key, label in methods %}
+                                <option value="{{ key }}" {{ payment.method == key ? 'selected' }}>{{ label }}</option>
+                            {% endfor %}
+                        </select>
+                        {{ ui.error('method', errors) }}
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label" for="date">Date</label>
+                        <input type="date" id="date" name="date" class="form-control" value="{{ payment.date|date('Y-m-d') }}">
+                        {{ ui.error('date', errors) }}
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label" for="amount">Montant ({{ payment.currency }})</label>
+                        <input type="text" inputmode="decimal" id="amount" name="amount" class="form-control" value="{{ payment.amount }}">
+                        {{ ui.error('amount', errors) }}
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label" for="reference">Référence</label>
+                        <input type="text" id="reference" name="reference" class="form-control" value="{{ payment.reference ?? '' }}" maxlength="100">
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label" for="bank_reference">Référence bancaire</label>
+                        <input type="text" id="bank_reference" name="bank_reference" class="form-control" value="{{ payment.bankReference ?? '' }}" maxlength="120">
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label" for="notes">Notes</label>
+                        <input type="text" id="notes" name="notes" class="form-control" value="{{ payment.notes ?? '' }}">
+                    </div>
+                    <div class="form-group span-full">
+                        <label class="form-label" for="edit_reason">Motif de la modification</label>
+                        <input type="text" id="edit_reason" name="edit_reason" class="form-control" placeholder="Ex. correction de date ou de référence" maxlength="255">
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-head">
+                <div>
+                    <h3 class="card-title"><i data-lucide="list-checks"></i>Affectations</h3>
+                    <p class="card-subtitle">Laissez vide pour retirer l’affectation. Le total affecté ne peut dépasser le montant net.</p>
+                </div>
+            </div>
+            <div class="card-body">
+                {% if openInvoices is empty and openDeliveries is empty %}
+                    <div class="note-box">Aucun document ouvert à affecter pour ce client.</div>
+                {% else %}
+                    <div class="stack-sm">
+                        {% for row in openInvoices %}
+                            {% set inv = row.invoice %}
+                            <div class="alloc-item">
+                                <div class="alloc-main">
+                                    <strong><i data-lucide="receipt-text" style="width:14px;height:14px;vertical-align:-2px"></i> {{ inv.number }}</strong>
+                                    <small>Facture · échéance {{ inv.dueDate ? date_fr(inv.dueDate) : '—' }} · solde disponible {{ money(row.balance, inv.currency) }}</small>
+                                </div>
+                                <input type="text" inputmode="decimal" name="allocations[{{ inv.id }}]" value="{{ currentAllocations[inv.id] is defined ? currentAllocations[inv.id]|number_format(2, '.', '') : '' }}" class="form-control input-sm" style="width:120px" placeholder="0,00">
+                            </div>
+                        {% endfor %}
+                        {% for row in openDeliveries %}
+                            {% set del = row.delivery %}
+                            <div class="alloc-item">
+                                <div class="alloc-main">
+                                    <strong><i data-lucide="truck" style="width:14px;height:14px;vertical-align:-2px"></i> {{ del.number }}</strong>
+                                    <small>Bon de livraison · reste à encaisser {{ money(row.available, del.currency) }}</small>
+                                </div>
+                                <input type="text" inputmode="decimal" name="allocations[{{ del.id }}]" value="{{ currentAllocations[del.id] is defined ? currentAllocations[del.id]|number_format(2, '.', '') : '' }}" class="form-control input-sm" style="width:120px" placeholder="0,00">
+                            </div>
+                        {% endfor %}
+                    </div>
+                {% endif %}
+            </div>
+        </div>
+
+        <div class="action-row">
+            <button type="submit" class="btn btn-primary"><i data-lucide="save"></i>Enregistrer les modifications</button>
+            <a href="{{ path('app_finance_payment_show', {id: payment.id}) }}" class="btn btn-secondary">Annuler</a>
+        </div>
+    </form>
+{% endblock %}

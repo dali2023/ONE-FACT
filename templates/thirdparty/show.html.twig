@@ -1,0 +1,388 @@
+{% extends 'base.html.twig' %}
+{% import '_macros.html.twig' as ui %}
+
+{% block title %}{{ tp.name }}{% endblock %}
+{% block page_title %}{{ tp.name }}{% endblock %}
+{% block page_subtitle %}{{ tp.getTypeLabel() }} · {{ tp.code }}{% if tp.city %} · {{ tp.city }}{% endif %}{% endblock %}
+
+{% block breadcrumb %}
+    <ol class="breadcrumb">
+        <li><a href="{{ path('app_thirdparties') }}">Clients & prospects</a></li>
+        <li class="current">{{ tp.name }}</li>
+    </ol>
+{% endblock %}
+
+{% block page_actions %}
+    {% if can('thirdparty.manage') %}
+        <a href="{{ path('app_thirdparty_edit', {id: tp.id}) }}" class="btn btn-secondary"><i data-lucide="pencil"></i>Modifier</a>
+    {% endif %}
+    {% if can('sales.manage') and tp.isCustomer() %}
+        <a href="{{ path('app_document_new', {type: 'quote', third_party: tp.id}) }}" class="btn btn-primary"><i data-lucide="file-plus"></i>Nouveau devis</a>
+    {% elseif can('purchase.manage') and tp.isSupplier() %}
+        <a href="{{ path('app_document_new', {type: 'purchase_order', third_party: tp.id}) }}" class="btn btn-primary"><i data-lucide="shopping-bag"></i>Nouvelle commande fournisseur</a>
+    {% endif %}
+{% endblock %}
+
+{% block content %}
+    {% if tp.isBlocked() %}
+        <div class="alert alert-danger">
+            <i data-lucide="shield-alert"></i>
+            <div><strong>Ce tiers est bloqué.</strong> Les nouvelles commandes nécessiteront une dérogation de la direction. Régularisez la situation (encours, litige) puis modifiez son statut.</div>
+        </div>
+    {% endif %}
+
+    {# En-tête fiche #}
+    <div class="card mb-3">
+        <div class="profile-head">
+            <span class="profile-avatar">{{ initials(tp.name) }}</span>
+            <div class="profile-main">
+                <div class="profile-name">
+                    {{ tp.name }}
+                    <span class="badge badge-{{ tp.type == 'supplier' ? 'info' : (tp.type == 'prospect' ? 'warning' : 'primary') }}">{{ tp.getTypeLabel() }}</span>
+                    <span class="badge badge-{{ status_class(tp.status) }}">{{ tp.getStatusLabel() }}</span>
+                </div>
+                <div class="profile-meta">
+                    <span class="code-tag">{{ tp.code }}</span>
+                    {% if tp.legalForm %}<span>{{ tp.legalForm }}</span><span class="sep">·</span>{% endif %}
+                    {% if tp.email %}<span><i data-lucide="mail" style="width:14px;height:14px;vertical-align:-2px"></i> {{ tp.email }}</span>{% endif %}
+                    {% if tp.phone %}<span class="sep">·</span><span><i data-lucide="phone" style="width:14px;height:14px;vertical-align:-2px"></i> {{ tp.phone }}</span>{% endif %}
+                    {% if tp.paymentTerms is not null %}<span class="sep">·</span><span>Règlement {{ tp.paymentTerms }} j</span>{% endif %}
+                </div>
+                <div class="tag-list mt-2">
+                    {% if tp.category %}<span class="chip"><i data-lucide="tag"></i>{{ tp.category }}</span>{% endif %}
+                    {% if tp.segment %}<span class="chip"><i data-lucide="layers"></i>{{ tp.segment }}</span>{% endif %}
+                    {% if tp.source %}<span class="chip"><i data-lucide="radio"></i>Source : {{ tp.source }}</span>{% endif %}
+                    {% if tp.owner %}<span class="chip"><i data-lucide="user"></i>{{ tp.owner.name }}</span>{% endif %}
+                </div>
+            </div>
+            <div class="btn-group">
+                {% if can('crm.manage') and tp.isCustomer() %}
+                    <a href="{{ path('app_opportunity_new', {third_party: tp.id}) }}" class="btn btn-secondary btn-sm"><i data-lucide="target"></i>Opportunité</a>
+                    <a href="{{ path('app_activity_new', {third_party: tp.id}) }}" class="btn btn-secondary btn-sm"><i data-lucide="calendar-plus"></i>Activité</a>
+                {% endif %}
+                {% if can('finance.manage') and tp.isCustomer() %}
+                    <a href="{{ path('app_finance_payment_new', {third_party: tp.id}) }}" class="btn btn-secondary btn-sm"><i data-lucide="banknote"></i>Règlement</a>
+                {% endif %}
+            </div>
+        </div>
+        {% if tp.isSupplier() %}
+            <div class="stat-strip">
+                <div class="stat-cell">
+                    <div class="stat-label">Achats cumulés</div>
+                    <div class="stat-value">{{ money(stats.purchases) }}</div>
+                    <div class="stat-sub">Commandes fournisseurs confirmées ou reçues</div>
+                </div>
+                <div class="stat-cell">
+                    <div class="stat-label">Délai de règlement</div>
+                    <div class="stat-value">{{ tp.paymentTerms }} jours</div>
+                    <div class="stat-sub">Conditions négociées</div>
+                </div>
+                <div class="stat-cell">
+                    <div class="stat-label">Documents</div>
+                    <div class="stat-value">{{ viewPurchase ? documents|length : 0 }}</div>
+                    <div class="stat-sub">Commandes et réceptions</div>
+                </div>
+                <div class="stat-cell">
+                    <div class="stat-label">Référence</div>
+                    <div class="stat-value">{{ tp.code }}</div>
+                    <div class="stat-sub">Identifiant interne</div>
+                </div>
+            </div>
+        {% else %}
+            <div class="stat-strip">
+                <div class="stat-cell">
+                    <div class="stat-label">CA TTC cumulé</div>
+                    <div class="stat-value">{{ money(stats.revenue) }}</div>
+                    <div class="stat-sub">Factures validées, avoirs déduits</div>
+                </div>
+                <div class="stat-cell">
+                    <div class="stat-label">Encours client</div>
+                    <div class="stat-value">{{ money(stats.outstanding) }}</div>
+                    <div class="stat-sub">
+                        {% if stats.overdue > 0 %}
+                            <span class="text-danger">dont {{ money(stats.overdue) }} échu</span>
+                        {% else %}
+                            Aucune échéance dépassée
+                        {% endif %}
+                    </div>
+                </div>
+                <div class="stat-cell">
+                    <div class="stat-label">Plafond d’encours</div>
+                    <div class="stat-value">{{ (stats.creditLimit ?? tp.creditLimit)|number_format(2, ',', ' ') }} {{ app.user.company.currency == 'EUR' ? '€' : app.user.company.currency }}</div>
+                    <div class="stat-sub">{{ tp.creditLimit > 0 ? 'Encours plafonné' : 'Pas de plafond défini' }}</div>
+                </div>
+                <div class="stat-cell">
+                    <div class="stat-label">Activité commerciale</div>
+                    <div class="stat-value">{{ stats.quotes }} devis · {{ stats.orders }} cmd</div>
+                    <div class="stat-sub">{{ stats.open_quotes }} devis en cours</div>
+                </div>
+            </div>
+        {% endif %}
+    </div>
+
+    {# Onglets #}
+    <div class="tabs-bar">
+        {% set tabDefs = {apercu: {label: 'Aperçu', icon: 'layout-dashboard'}, documents: {label: 'Documents', icon: 'files'}, factures: {label: 'Factures & règlements', icon: 'receipt-text'}, crm: {label: 'CRM', icon: 'target'}, notes: {label: 'Notes', icon: 'sticky-note'}} %}
+        {% for key, def in tabDefs %}
+            {% if (key in ['documents', 'factures'] and (viewSales or viewPurchase)) or (key == 'crm' and can('crm.view') and tp.isCustomer()) or key in ['apercu', 'notes'] %}
+                <a href="{{ path('app_thirdparty_show', {id: tp.id, tab: key}) }}" class="tab{{ tab == key ? ' active' }}">
+                    <i data-lucide="{{ def.icon }}"></i>{{ def.label }}
+                    {% if key == 'documents' %}<span class="tab-count">{{ documents|length }}</span>{% endif %}
+                    {% if key == 'factures' %}<span class="tab-count">{{ invoices|length }}</span>{% endif %}
+                </a>
+            {% endif %}
+        {% endfor %}
+    </div>
+
+    {% if tab == 'apercu' %}
+        <div class="grid grid-2">
+            <div class="card">
+                <div class="card-head"><h3 class="card-title"><i data-lucide="building-2"></i>Coordonnées</h3></div>
+                <div class="card-body">
+                    <div class="info-grid">
+                        <div class="info-item"><div class="info-label">Raison sociale</div><div class="info-value">{{ tp.name }}</div></div>
+                        <div class="info-item"><div class="info-label">Forme juridique</div><div class="info-value">{{ tp.legalForm ?: '—' }}</div></div>
+                        <div class="info-item"><div class="info-label">Contact principal</div><div class="info-value">{{ tp.contactName ?: '—' }}</div></div>
+                        <div class="info-item"><div class="info-label">N° TVA / Identifiant</div><div class="info-value">{{ tp.taxId ?: '—' }}</div></div>
+                        <div class="info-item"><div class="info-label">E-mail</div><div class="info-value">{% if tp.email %}<a href="mailto:{{ tp.email }}">{{ tp.email }}</a>{% else %}—{% endif %}</div></div>
+                        <div class="info-item"><div class="info-label">Téléphone</div><div class="info-value">{{ tp.phone ?: '—' }}</div></div>
+                        <div class="info-item"><div class="info-label">Adresse</div><div class="info-value">{{ tp.address ?: '—' }}{% if tp.postalCode or tp.city %}<br>{{ tp.postalCode ?: '' }} {{ tp.city ?: '' }}{% endif %}{% if tp.country %}<br>{{ tp.country }}{% endif %}</div></div>
+                        <div class="info-item"><div class="info-label">Catégorie / segment</div><div class="info-value">{{ tp.category ?: '—' }}{% if tp.segment %} · {{ tp.segment }}{% endif %}</div></div>
+                    </div>
+                </div>
+            </div>
+            <div class="stack">
+                <div class="card">
+                    <div class="card-head"><h3 class="card-title"><i data-lucide="hand-coins"></i>Conditions commerciales</h3></div>
+                    <div class="card-body">
+                        <dl class="detail-list">
+                            <div class="row"><dt>Délai de paiement</dt><dd>{{ tp.paymentTerms }} jours</dd></div>
+                            <div class="row"><dt>Plafond d’encours</dt><dd>{{ money(tp.creditLimit) }}</dd></div>
+                            <div class="row"><dt>Remise contractuelle</dt><dd>{{ pct(tp.discountPercent, 2) }}</dd></div>
+                            <div class="row"><dt>Commercial responsable</dt><dd>{{ tp.owner ? tp.owner.name : 'Non assigné' }}</dd></div>
+                            <div class="row"><dt>Source d’acquisition</dt><dd>{{ tp.source ?: '—' }}</dd></div>
+                            <div class="row"><dt>Créé le</dt><dd>{{ date_fr(tp.createdAt) }}</dd></div>
+                            <div class="row"><dt>Dernière mise à jour</dt><dd>{{ datetime_fr(tp.updatedAt) }}</dd></div>
+                        </dl>
+                    </div>
+                </div>
+                <div class="card">
+                    <div class="card-head"><h3 class="card-title"><i data-lucide="sticky-note"></i>Notes internes</h3></div>
+                    <div class="card-body">
+                        {% if tp.notes %}
+                            <div class="note-box" style="white-space: pre-line">{{ tp.notes }}</div>
+                        {% else %}
+                            <p class="text-muted text-sm">Aucune note interne pour ce tiers.</p>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+        </div>
+    {% elseif tab == 'documents' %}
+        <div class="card">
+            <div class="card-head">
+                <h3 class="card-title"><i data-lucide="files"></i>Historique des documents</h3>
+                <span class="badge badge-muted">{{ documents|length }} document{{ documents|length > 1 ? 's' : '' }}</span>
+            </div>
+            {% if documents is empty %}
+                {{ ui.empty('files', 'Aucun document', 'Aucun document commercial n’est encore rattaché à ce tiers.', tp.isSupplier() and can('purchase.manage') ? path('app_document_new', {type: 'purchase_order', third_party: tp.id}) : (tp.isCustomer() and can('sales.manage') ? path('app_document_new', {type: 'quote', third_party: tp.id}) : null), tp.isSupplier() ? 'Nouvelle commande fournisseur' : 'Créer un devis', 'file-plus') }}
+            {% else %}
+                <div class="table-wrap">
+                    <table class="table">
+                        <thead>
+                            <tr>
+                                <th>Type</th>
+                                <th>Numéro</th>
+                                <th>Date</th>
+                                <th>Statut</th>
+                                <th>Référence</th>
+                                <th class="num">Total TTC</th>
+                                <th class="num"></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for doc in documents %}
+                                <tr>
+                                    <td>
+                                        <div class="cell-main">
+                                            <span class="cell-icon tone-{{ status_class(doc.status) }}"><i data-lucide="{{ constant('App\\Entity\\CommercialDocument::TYPE_ICONS')[doc.type] ?? 'file-text' }}"></i></span>
+                                            <span class="cell-title">{{ doc.getTypeLabel() }}</span>
+                                        </div>
+                                    </td>
+                                    <td><a href="{{ path('app_document_show', {id: doc.id}) }}" class="cell-title">{{ doc.number }}</a></td>
+                                    <td>{{ date_fr(doc.issueDate) }}</td>
+                                    <td><span class="badge badge-{{ status_class(doc.status) }}">{{ doc.getStatusLabel() }}</span></td>
+                                    <td class="text-muted">{{ doc.reference ?: '—' }}</td>
+                                    <td class="num font-semibold">{{ money(doc.total, doc.currency) }}</td>
+                                    <td class="num"><a href="{{ path('app_document_show', {id: doc.id}) }}" class="icon-btn" aria-label="Voir {{ doc.number }}"><i data-lucide="chevron-right"></i></a></td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            {% endif %}
+        </div>
+    {% elseif tab == 'factures' %}
+        <div class="stack">
+            <div class="card">
+                <div class="card-head">
+                    <h3 class="card-title"><i data-lucide="receipt-text"></i>Factures</h3>
+                    <span class="badge badge-muted">{{ invoices|length }} facture{{ invoices|length > 1 ? 's' : '' }}</span>
+                </div>
+                {% if invoices is empty %}
+                    {{ ui.empty('receipt-text', 'Aucune facture', 'Les factures validées apparaîtront ici avec leur solde et leur échéance.') }}
+                {% else %}
+                    <div class="table-wrap">
+                        <table class="table">
+                            <thead>
+                                <tr>
+                                    <th>Facture</th>
+                                    <th>Émise le</th>
+                                    <th>Échéance</th>
+                                    <th class="num">Total TTC</th>
+                                    <th class="num">Encaissé</th>
+                                    <th class="num">Solde dû</th>
+                                    <th>État</th>
+                                    <th class="num"></th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for row in invoices %}
+                                    {% set s = row.settlement %}
+                                    <tr>
+                                        <td><a href="{{ path('app_document_show', {id: row.doc.id}) }}" class="cell-title">{{ row.doc.number }}</a></td>
+                                        <td>{{ date_fr(row.doc.issueDate) }}</td>
+                                        <td>{{ date_fr(row.doc.dueDate) }}</td>
+                                        <td class="num">{{ money(row.doc.total) }}</td>
+                                        <td class="num text-success">{{ money(s.paid + s.credited) }}</td>
+                                        <td class="num font-semibold">{{ money(s.balance) }}</td>
+                                        <td>
+                                            {% if row.doc.isCancelled() %}
+                                                <span class="badge badge-danger">Annulée</span>
+                                            {% elseif row.doc.isDraft() %}
+                                                <span class="badge badge-muted">Brouillon</span>
+                                            {% elseif s.settled %}
+                                                <span class="badge badge-success"><i data-lucide="check-circle-2"></i>Soldée</span>
+                                            {% elseif row.daysOverdue > 0 %}
+                                                <span class="badge badge-danger"><i data-lucide="alarm-clock"></i>Échue {{ row.daysOverdue }} j</span>
+                                            {% else %}
+                                                <span class="badge badge-info">En cours</span>
+                                            {% endif %}
+                                        </td>
+                                        <td class="num">
+                                            {% if can('finance.manage') and not s.settled and not row.doc.isCancelled() and not row.doc.isDraft() %}
+                                                <a href="{{ path('app_finance_payment_new', {invoice: row.doc.id}) }}" class="btn btn-secondary btn-sm"><i data-lucide="banknote"></i>Encaisser</a>
+                                            {% endif %}
+                                        </td>
+                                    </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                {% endif %}
+            </div>
+
+            {% if can('finance.view') %}
+                <div class="card">
+                    <div class="card-head">
+                        <h3 class="card-title"><i data-lucide="banknote"></i>Derniers règlements</h3>
+                        <span class="badge badge-muted">{{ payments|length }} règlement{{ payments|length > 1 ? 's' : '' }}</span>
+                    </div>
+                    {% if payments is empty %}
+                        <div class="empty-mini">Aucun règlement enregistré pour ce client.</div>
+                    {% else %}
+                        <div class="table-wrap">
+                            <table class="table">
+                                <thead>
+                                    <tr>
+                                        <th>Règlement</th>
+                                        <th>Date</th>
+                                        <th>Mode</th>
+                                        <th>Référence</th>
+                                        <th class="num">Montant</th>
+                                        <th class="num"></th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {% for payment in payments %}
+                                        <tr>
+                                            <td><a href="{{ path('app_finance_payment_show', {id: payment.id}) }}" class="cell-title">{{ payment.number }}</a></td>
+                                            <td>{{ date_fr(payment.date) }}</td>
+                                            <td><span class="badge badge-neutral">{{ payment.getMethodLabel() }}</span></td>
+                                            <td class="text-muted">{{ payment.reference ?: '—' }}</td>
+                                            <td class="num font-semibold">{{ money(payment.amount) }}</td>
+                                            <td class="num"><a href="{{ path('app_finance_payment_show', {id: payment.id}) }}" class="icon-btn" aria-label="Voir le règlement {{ payment.number }}"><i data-lucide="chevron-right"></i></a></td>
+                                        </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                    {% endif %}
+                </div>
+            {% endif %}
+        </div>
+    {% elseif tab == 'crm' %}
+        <div class="grid grid-2">
+            <div class="card">
+                <div class="card-head">
+                    <h3 class="card-title"><i data-lucide="target"></i>Opportunités</h3>
+                    {% if can('crm.manage') %}<a href="{{ path('app_opportunity_new', {third_party: tp.id}) }}" class="btn btn-secondary btn-sm"><i data-lucide="plus"></i>Nouvelle</a>{% endif %}
+                </div>
+                {% if opportunities is empty %}
+                    <div class="empty-mini">Aucune opportunité pour ce tiers.</div>
+                {% else %}
+                    <div class="list-feed">
+                        {% for opp in opportunities %}
+                            <a href="{{ path('app_opportunity_show', {id: opp.id}) }}" class="feed-item">
+                                <span class="feed-body">
+                                    <span class="feed-title">{{ opp.title }} <span class="badge" style="background: {{ constant('App\\Entity\\Opportunity::STAGES')[opp.stage].color }}1a; color: {{ constant('App\\Entity\\Opportunity::STAGES')[opp.stage].color }}">{{ opp.getStageLabel() }}</span></span>
+                                    <span class="feed-sub">{{ opp.probability }} % · clôture prévue {{ date_fr(opp.expectedCloseDate) }}{% if opp.nextAction %} · {{ opp.nextAction }}{% endif %}</span>
+                                </span>
+                                <span class="feed-end"><span class="feed-amount">{{ money(opp.amount) }}</span></span>
+                            </a>
+                        {% endfor %}
+                    </div>
+                {% endif %}
+            </div>
+            <div class="card">
+                <div class="card-head">
+                    <h3 class="card-title"><i data-lucide="calendar-check"></i>Activités</h3>
+                    {% if can('crm.manage') %}<a href="{{ path('app_activity_new', {third_party: tp.id}) }}" class="btn btn-secondary btn-sm"><i data-lucide="plus"></i>Planifier</a>{% endif %}
+                </div>
+                {% if activities is empty %}
+                    <div class="empty-mini">Aucune activité planifiée pour ce tiers.</div>
+                {% else %}
+                    <div class="task-list">
+                        {% for act in activities %}
+                            <div class="task-item">
+                                <span class="task-dot{{ act.isOverdue() ? ' overdue' }}"></span>
+                                <div class="task-body">
+                                    <span class="task-subject{{ act.done ? ' text-muted' }}" style="{{ act.done ? 'text-decoration: line-through' }}">{{ act.subject }}</span>
+                                    <div class="task-meta">
+                                        <span>{{ act.getTypeLabel() }}</span>
+                                        {% if act.dueAt %}<span>·</span><span class="{{ act.isOverdue() ? 'text-danger font-semibold' }}">{{ datetime_fr(act.dueAt) }}</span>{% endif %}
+                                        <span class="badge badge-{{ act.done ? 'success' : (act.isOverdue() ? 'danger' : 'neutral') }}">{{ act.done ? 'Terminée' : (act.isOverdue() ? 'En retard' : 'À faire') }}</span>
+                                    </div>
+                                </div>
+                            </div>
+                        {% endfor %}
+                    </div>
+                {% endif %}
+            </div>
+        </div>
+    {% elseif tab == 'notes' %}
+        <div class="card">
+            <div class="card-head">
+                <h3 class="card-title"><i data-lucide="sticky-note"></i>Notes internes</h3>
+                {% if can('thirdparty.manage') %}<a href="{{ path('app_thirdparty_edit', {id: tp.id}) }}" class="btn btn-secondary btn-sm"><i data-lucide="pencil"></i>Modifier la fiche</a>{% endif %}
+            </div>
+            <div class="card-body">
+                {% if tp.notes %}
+                    <div class="note-box" style="white-space: pre-line">{{ tp.notes }}</div>
+                {% else %}
+                    <p class="text-muted text-sm">Aucune note interne. Ajoutez des informations utiles (contexte, historique, préférences de facturation) depuis la modification de la fiche.</p>
+                {% endif %}
+            </div>
+        </div>
+    {% endif %}
+{% endblock %}

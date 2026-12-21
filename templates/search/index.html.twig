@@ -1,0 +1,252 @@
+{% extends 'base.html.twig' %}
+{% import '_macros.html.twig' as ui %}
+
+{% block title %}Recherche{% endblock %}
+{% block page_title %}Recherche globale{% endblock %}
+{% block page_subtitle %}Retrouvez instantanément vos tiers, articles, documents et opportunités. Astuce : ouvrez la palette de commandes avec <kbd>Ctrl</kbd> + <kbd>K</kbd>.{% endblock %}
+
+{% block page_actions %}
+    <a href="{{ path('app_dashboard') }}" class="btn btn-ghost btn-sm"><i data-lucide="layout-dashboard"></i>Tableau de bord</a>
+{% endblock %}
+
+{% block content %}
+    {% set typeLabels = {
+        all: {label: 'Tout', icon: 'layers'},
+        thirdParties: {label: 'Tiers', icon: 'users'},
+        products: {label: 'Articles', icon: 'package'},
+        documents: {label: 'Documents', icon: 'files'},
+        opportunities: {label: 'Opportunités', icon: 'target'}
+    } %}
+
+    <div class="card filter-card">
+        <form method="get" action="{{ path('app_search') }}" class="filter-form" role="search">
+            {% if type != 'all' %}<input type="hidden" name="type" value="{{ type }}">{% endif %}
+            <div class="filter-field grow">
+                <label for="searchQuery">Rechercher dans ONE FACT</label>
+                <div class="input-icon">
+                    <i data-lucide="search"></i>
+                    <input type="search" id="searchQuery" name="q" value="{{ q }}" class="form-control" placeholder="Nom, code, e-mail, référence, numéro de document…" autocomplete="off" autofocus>
+                </div>
+            </div>
+            <div class="filter-actions">
+                <button type="submit" class="btn btn-primary btn-sm"><i data-lucide="search"></i>Rechercher</button>
+                {% if q or type != 'all' %}
+                    <a href="{{ path('app_search') }}" class="btn btn-ghost btn-sm"><i data-lucide="x"></i>Réinitialiser</a>
+                {% endif %}
+            </div>
+        </form>
+    </div>
+
+    <div class="tabs-bar">
+        {% for key, def in typeLabels %}
+            <a href="{{ path('app_search', {q: q ?: null, type: key == 'all' ? null : key}) }}" class="tab{{ type == key ? ' active' }}">
+                <i data-lucide="{{ def.icon }}"></i>{{ def.label }}
+                <span class="tab-count">{{ counts[key] ?? 0 }}</span>
+            </a>
+        {% endfor %}
+    </div>
+
+    {% if q|length < 2 %}
+        {{ ui.empty('search', 'Lancez une recherche', 'Saisissez au moins deux caractères pour rechercher parmi vos tiers, articles, documents et opportunités.', path('app_dashboard'), 'Retour au tableau de bord', 'layout-dashboard') }}
+    {% elseif counts.all == 0 %}
+        {{ ui.empty('search-x', 'Aucun résultat', 'Aucun élément ne correspond à « ' ~ q ~ ' ». Essayez un autre terme, un code ou une référence de document.', path('app_search'), 'Nouvelle recherche', 'rotate-ccw') }}
+    {% else %}
+        <div class="card">
+            <div class="card-head">
+                <div>
+                    <h3 class="card-title"><i data-lucide="scan-search"></i>{{ counts.all }} résultat{{ counts.all > 1 ? 's' : '' }}</h3>
+                    <p class="card-subtitle">Recherche « {{ q }} » · {{ type == 'all' ? 'tous les types' : typeLabels[type].label|lower }}</p>
+                </div>
+            </div>
+            <div class="card-body">
+                {% if (type == 'all' or type == 'thirdParties') and results.thirdParties is not empty %}
+                    <div class="search-result-group">
+                        <h2><i data-lucide="users"></i>Tiers <span class="badge badge-neutral">{{ results.thirdParties|length }}</span></h2>
+                        <div class="table-wrap">
+                            <table class="table">
+                                <thead>
+                                    <tr>
+                                        <th>Tiers</th>
+                                        <th>Type / statut</th>
+                                        <th>Coordonnées</th>
+                                        <th class="num">Fiche</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {% for tp in results.thirdParties %}
+                                        <tr>
+                                            <td>
+                                                <div class="cell-main">
+                                                    <span class="avatar avatar-sm" style="background: {{ tp.type == 'supplier' ? '#0f766e' : (tp.type == 'prospect' ? '#d97706' : '#3b5bfd') }}">{{ initials(tp.name) }}</span>
+                                                    <div>
+                                                        <a href="{{ path('app_thirdparty_show', {id: tp.id}) }}" class="cell-title">{{ tp.name }}</a>
+                                                        <span class="cell-sub"><span class="code-tag">{{ tp.code }}</span>{% if tp.city %} · {{ tp.city }}{% endif %}</span>
+                                                    </div>
+                                                </div>
+                                            </td>
+                                            <td>
+                                                <span class="badge badge-{{ tp.type == 'supplier' ? 'info' : (tp.type == 'prospect' ? 'warning' : 'primary') }}">{{ tp.getTypeLabel() }}</span>
+                                                <span class="badge badge-{{ status_class(tp.status) }}">{{ tp.getStatusLabel() }}</span>
+                                            </td>
+                                            <td>
+                                                {% if tp.contactName %}<span class="cell-title text-sm">{{ tp.contactName }}</span>{% endif %}
+                                                {% if tp.email %}<span class="cell-sub">{{ tp.email }}</span>{% endif %}
+                                                {% if tp.phone %}<span class="cell-sub">{{ tp.phone }}</span>{% endif %}
+                                                {% if not tp.contactName and not tp.email and not tp.phone %}<span class="text-muted">—</span>{% endif %}
+                                            </td>
+                                            <td class="num">
+                                                <a href="{{ path('app_thirdparty_show', {id: tp.id}) }}" class="icon-btn" title="Voir la fiche" aria-label="Voir la fiche de {{ tp.name }}"><i data-lucide="arrow-up-right"></i></a>
+                                            </td>
+                                        </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                {% endif %}
+
+                {% if (type == 'all' or type == 'products') and results.products is not empty %}
+                    <div class="search-result-group">
+                        <h2><i data-lucide="package"></i>Articles &amp; services <span class="badge badge-neutral">{{ results.products|length }}</span></h2>
+                        <div class="table-wrap">
+                            <table class="table">
+                                <thead>
+                                    <tr>
+                                        <th>Article</th>
+                                        <th>Catégorie</th>
+                                        <th>Type</th>
+                                        <th class="num">Prix de vente</th>
+                                        <th class="num">Fiche</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {% for p in results.products %}
+                                        <tr>
+                                            <td>
+                                                <div class="cell-main">
+                                                    <span class="avatar avatar-sm" style="background: #4f46e5"><i data-lucide="package"></i></span>
+                                                    <div>
+                                                        <a href="{{ path('app_product_show', {id: p.id}) }}" class="cell-title">{{ p.name }}</a>
+                                                        <span class="cell-sub"><span class="code-tag">{{ p.sku }}</span>{% if p.category %} · {{ p.category }}{% endif %}</span>
+                                                    </div>
+                                                </div>
+                                            </td>
+                                            <td>
+                                                {% if p.category %}<span class="text-sm">{{ p.category }}</span>{% else %}<span class="text-muted">—</span>{% endif %}
+                                            </td>
+                                            <td>
+                                                <span class="badge badge-neutral">{{ constant('App\\Entity\\Product::TYPES')[p.type] ?? p.type }}</span>
+                                                {% if not p.active %}<span class="badge badge-danger">Inactif</span>{% endif %}
+                                            </td>
+                                            <td class="num">
+                                                <span class="font-semibold">{{ money(p.salePrice) }}</span>
+                                                <span class="cell-sub">/ {{ p.unit }}</span>
+                                            </td>
+                                            <td class="num">
+                                                <a href="{{ path('app_product_show', {id: p.id}) }}" class="icon-btn" title="Voir la fiche" aria-label="Voir la fiche de {{ p.name }}"><i data-lucide="arrow-up-right"></i></a>
+                                            </td>
+                                        </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                {% endif %}
+
+                {% if (type == 'all' or type == 'documents') and results.documents is not empty %}
+                    <div class="search-result-group">
+                        <h2><i data-lucide="files"></i>Documents <span class="badge badge-neutral">{{ results.documents|length }}</span></h2>
+                        <div class="table-wrap">
+                            <table class="table">
+                                <thead>
+                                    <tr>
+                                        <th>Document</th>
+                                        <th>Tiers</th>
+                                        <th>Date</th>
+                                        <th>Statut</th>
+                                        <th class="num">Total</th>
+                                        <th class="num">Ouvrir</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {% for d in results.documents %}
+                                        <tr>
+                                            <td>
+                                                <div class="cell-main">
+                                                    <span class="avatar avatar-sm" style="background: #1d4ed8"><i data-lucide="{{ constant('App\\Entity\\CommercialDocument::TYPE_ICONS')[d.type] ?? 'file-text' }}"></i></span>
+                                                    <div>
+                                                        <a href="{{ path('app_document_show', {id: d.id}) }}" class="cell-title">{{ d.number }}</a>
+                                                        <span class="cell-sub">{{ d.getTypeLabel() }}{% if d.reference %} · {{ d.reference }}{% endif %}</span>
+                                                    </div>
+                                                </div>
+                                            </td>
+                                            <td>
+                                                {% if d.thirdParty %}
+                                                    <a href="{{ path('app_thirdparty_show', {id: d.thirdParty.id}) }}" class="text-sm">{{ d.thirdParty.name }}</a>
+                                                {% else %}
+                                                    <span class="text-muted">—</span>
+                                                {% endif %}
+                                            </td>
+                                            <td><span class="text-sm">{{ d.issueDate ? d.issueDate|date('d/m/Y') : d.createdAt|date('d/m/Y') }}</span></td>
+                                            <td><span class="badge badge-{{ status_class(d.status) }}">{{ d.getStatusLabel() }}</span></td>
+                                            <td class="num"><span class="font-semibold">{{ money(d.total) }}</span></td>
+                                            <td class="num">
+                                                <a href="{{ path('app_document_show', {id: d.id}) }}" class="icon-btn" title="Ouvrir le document" aria-label="Ouvrir {{ d.number }}"><i data-lucide="arrow-up-right"></i></a>
+                                            </td>
+                                        </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                {% endif %}
+
+                {% if (type == 'all' or type == 'opportunities') and results.opportunities is not empty %}
+                    <div class="search-result-group">
+                        <h2><i data-lucide="target"></i>Opportunités <span class="badge badge-neutral">{{ results.opportunities|length }}</span></h2>
+                        <div class="table-wrap">
+                            <table class="table">
+                                <thead>
+                                    <tr>
+                                        <th>Opportunité</th>
+                                        <th>Tiers</th>
+                                        <th>Étape</th>
+                                        <th class="num">Montant</th>
+                                        <th class="num">Ouvrir</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {% for o in results.opportunities %}
+                                        <tr>
+                                            <td>
+                                                <div class="cell-main">
+                                                    <span class="avatar avatar-sm" style="background: #7c3aed"><i data-lucide="target"></i></span>
+                                                    <div>
+                                                        <a href="{{ path('app_opportunity_show', {id: o.id}) }}" class="cell-title">{{ o.title }}</a>
+                                                        {% if o.owner %}<span class="cell-sub">{{ o.owner.name }}</span>{% endif %}
+                                                    </div>
+                                                </div>
+                                            </td>
+                                            <td>
+                                                {% if o.thirdParty %}
+                                                    <a href="{{ path('app_thirdparty_show', {id: o.thirdParty.id}) }}" class="text-sm">{{ o.thirdParty.name }}</a>
+                                                {% else %}
+                                                    <span class="text-muted">—</span>
+                                                {% endif %}
+                                            </td>
+                                            <td><span class="badge badge-neutral">{{ o.getStageLabel() }}</span></td>
+                                            <td class="num"><span class="font-semibold">{{ money(o.amount) }}</span></td>
+                                            <td class="num">
+                                                <a href="{{ path('app_opportunity_show', {id: o.id}) }}" class="icon-btn" title="Ouvrir l’opportunité" aria-label="Ouvrir {{ o.title }}"><i data-lucide="arrow-up-right"></i></a>
+                                            </td>
+                                        </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                {% endif %}
+            </div>
+        </div>
+    {% endif %}
+{% endblock %}

@@ -1,0 +1,161 @@
+{% extends 'base.html.twig' %}
+{% import '_macros.html.twig' as ui %}
+
+{% set net = kpis.in - kpis.out %}
+
+{% block title %}Mouvements de stock{% endblock %}
+{% block page_title %}Mouvements de stock{% endblock %}
+{% block page_subtitle %}Historique complet et traçable des entrées, sorties, transferts et ajustements d’inventaire.{% endblock %}
+
+{% block page_actions %}
+    <a href="{{ path('app_stock_levels') }}" class="btn btn-secondary"><i data-lucide="boxes"></i>État des stocks</a>
+    {% if can('stock.manage') %}
+        <a href="{{ path('app_stock_transfer') }}" class="btn btn-secondary"><i data-lucide="arrow-left-right"></i>Transfert</a>
+        <a href="{{ path('app_stock_adjust') }}" class="btn btn-primary"><i data-lucide="clipboard-check"></i>Ajustement</a>
+    {% endif %}
+{% endblock %}
+
+{% block content %}
+    <div class="kpi-grid">
+        <div class="kpi-card">
+            <div class="kpi-top"><span class="kpi-label">Entrées cumulées</span><span class="kpi-icon tone-success"><i data-lucide="arrow-down-to-line"></i></span></div>
+            <div class="kpi-value text-success">+{{ qty(kpis.in) }}</div>
+            <div class="kpi-meta"><span>Réceptions, retours, transferts entrants, ajustements positifs</span></div>
+        </div>
+        <div class="kpi-card">
+            <div class="kpi-top"><span class="kpi-label">Sorties cumulées</span><span class="kpi-icon tone-danger"><i data-lucide="arrow-up-from-line"></i></span></div>
+            <div class="kpi-value text-danger">−{{ qty(kpis.out) }}</div>
+            <div class="kpi-meta"><span>Livraisons, transferts sortants, ajustements négatifs</span></div>
+        </div>
+        <div class="kpi-card">
+            <div class="kpi-top"><span class="kpi-label">Mouvement net</span><span class="kpi-icon tone-info"><i data-lucide="scale"></i></span></div>
+            <div class="kpi-value">{{ net >= 0 ? '+' : '' }}{{ qty(net) }}</div>
+            <div class="kpi-meta"><span>Entrées moins sorties sur la période filtrée</span></div>
+        </div>
+        <div class="kpi-card">
+            <div class="kpi-top"><span class="kpi-label">Mouvements</span><span class="kpi-icon tone-violet"><i data-lucide="history"></i></span></div>
+            <div class="kpi-value">{{ kpis.count }}</div>
+            <div class="kpi-meta"><span>Écritures correspondant aux filtres</span></div>
+        </div>
+    </div>
+
+    <div class="tabs-bar">
+        <a href="{{ path('app_stock_movements', {q: q ?: null, warehouse: warehouseId ?: null, date_from: dateFrom ?: null, date_to: dateTo ?: null}) }}" class="tab{{ type == '' ? ' active' }}">Tous les types <span class="tab-count">{{ total }}</span></a>
+        {% for key, label in types %}
+            {% if typeTotals[key] is defined %}
+                <a href="{{ path('app_stock_movements', {type: key, q: q ?: null, warehouse: warehouseId ?: null, date_from: dateFrom ?: null, date_to: dateTo ?: null}) }}" class="tab{{ type == key ? ' active' }}">{{ label }} <span class="tab-count">{{ typeTotals[key] }}</span></a>
+            {% endif %}
+        {% endfor %}
+    </div>
+
+    <div class="card filter-card">
+        <form method="get" action="{{ path('app_stock_movements') }}" class="filter-form">
+            {% if type %}<input type="hidden" name="type" value="{{ type }}">{% endif %}
+            <div class="filter-field grow">
+                <label for="movSearch">Rechercher</label>
+                <div class="input-icon">
+                    <i data-lucide="search"></i>
+                    <input type="search" id="movSearch" name="q" value="{{ q }}" class="form-control" placeholder="Article, SKU, référence, motif…">
+                </div>
+            </div>
+            <div class="filter-field">
+                <label for="movType">Type</label>
+                <select id="movType" name="type" class="form-select" data-auto-submit>
+                    <option value="">Tous les types</option>
+                    {% for key, label in types %}
+                        <option value="{{ key }}"{{ type == key ? ' selected' }}>{{ label }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="filter-field">
+                <label for="movWarehouse">Dépôt</label>
+                <select id="movWarehouse" name="warehouse" class="form-select" data-auto-submit>
+                    <option value="">Tous les dépôts</option>
+                    {% for w in warehouses %}
+                        <option value="{{ w.id }}"{{ warehouseId == w.id ? ' selected' }}>{{ w.name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="filter-field">
+                <label for="movFrom">Du</label>
+                <input type="date" id="movFrom" name="date_from" value="{{ dateFrom }}" class="form-control">
+            </div>
+            <div class="filter-field">
+                <label for="movTo">Au</label>
+                <input type="date" id="movTo" name="date_to" value="{{ dateTo }}" class="form-control">
+            </div>
+            <div class="filter-actions">
+                <button type="submit" class="btn btn-primary btn-sm"><i data-lucide="filter"></i>Filtrer</button>
+                {% if q or type or warehouseId or dateFrom or dateTo %}
+                    <a href="{{ path('app_stock_movements') }}" class="btn btn-ghost btn-sm"><i data-lucide="x"></i>Réinitialiser</a>
+                {% endif %}
+            </div>
+        </form>
+    </div>
+
+    <div class="card">
+        <div class="card-head">
+            <div>
+                <h3 class="card-title"><i data-lucide="history"></i>{{ total }} mouvement{{ total > 1 ? 's' : '' }}</h3>
+                <p class="card-subtitle">Chaque ligne est liée à un document, un transfert ou un ajustement ; le stock ne peut pas être modifié sans mouvement.</p>
+            </div>
+        </div>
+        {% if movements is empty %}
+            {{ ui.empty('history', 'Aucun mouvement de stock', q or type or warehouseId or dateFrom or dateTo ? 'Aucun mouvement ne correspond à ces critères. Élargissez la période ou réinitialisez les filtres.' : 'Les entrées et sorties apparaîtront ici dès la validation d’un document ou d’un ajustement.', null, null) }}
+        {% else %}
+            <div class="table-wrap">
+                <table class="table">
+                    <thead>
+                        <tr>
+                            <th>Date</th>
+                            <th>Type</th>
+                            <th>Article</th>
+                            <th>Dépôt</th>
+                            <th>Référence & motif</th>
+                            <th>Utilisateur</th>
+                            <th class="num">Quantité</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for m in movements %}
+                            <tr>
+                                <td class="nowrap">{{ datetime_fr(m.createdAt) }}</td>
+                                <td><span class="badge badge-{{ m.quantity >= 0 ? 'success' : 'warning' }}">{{ m.getTypeLabel() }}</span></td>
+                                <td>
+                                    {% if m.product %}
+                                        <a href="{{ path('app_product_show', {id: m.product.id}) }}" class="cell-title">{{ m.product.name }}</a>
+                                        <span class="cell-sub"><span class="code-tag">{{ m.product.sku }}</span> · {{ qty(m.quantity) }} {{ m.product.unit }}</span>
+                                    {% else %}—{% endif %}
+                                </td>
+                                <td>
+                                    {% if m.warehouse %}
+                                        <span class="cell-title">{{ m.warehouse.name }}</span>
+                                        <span class="cell-sub"><span class="code-tag">{{ m.warehouse.code }}</span></span>
+                                    {% else %}—{% endif %}
+                                </td>
+                                <td>
+                                    {% if m.reference %}<span class="mono text-sm font-semibold">{{ m.reference }}</span>{% endif %}
+                                    {% if m.reason %}<span class="cell-sub">{{ m.reason }}</span>{% endif %}
+                                    {% if not m.reference and not m.reason %}<span class="text-muted">—</span>{% endif %}
+                                </td>
+                                <td>
+                                    {% if m.createdBy %}
+                                        <div class="cell-main">
+                                            <span class="avatar avatar-sm" style="background: {{ m.createdBy.color }}">{{ initials(m.createdBy.name) }}</span>
+                                            <span class="text-sm">{{ m.createdBy.name }}</span>
+                                        </div>
+                                    {% else %}<span class="text-muted">Système</span>{% endif %}
+                                </td>
+                                <td class="num">
+                                    <span class="font-semibold {{ m.quantity >= 0 ? 'text-success' : 'text-danger' }}">{{ m.quantity >= 0 ? '+' : '−' }}{{ qty(m.quantity < 0 ? -m.quantity : m.quantity) }}</span>
+                                    {% if m.unitCost is not null %}<span class="cell-sub">{{ money(m.unitCost) }} / unité</span>{% endif %}
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {{ ui.pagination(page, pages, total, app.request.query.all) }}
+        {% endif %}
+    </div>
+{% endblock %}

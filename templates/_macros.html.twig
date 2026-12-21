@@ -1,0 +1,38 @@
+{% macro pagination(page, pages, total, query = {}) %}
+    {% if pages > 1 %}
+        {% set route = app.request.attributes.get('_route') %}
+        {% set params = app.request.attributes.get('_route_params') %}
+        {% set baseQuery = query|filter((v, k) => k != 'page') %}
+        <div class="pagination">
+            <span>{{ total }} résultat{{ total > 1 ? 's' : '' }} · page {{ page }} sur {{ pages }}</span>
+            <div class="pagination-links">
+                <a class="page-link{{ page <= 1 ? ' disabled' }}" href="{{ path(route, params|merge(baseQuery)|merge({page: page - 1})) }}" aria-label="Page précédente"><i data-lucide="chevron-left"></i></a>
+                {% set start = max(1, min(page - 2, pages - 4)) %}
+                {% set end = min(pages, start + 4) %}
+                {% for p in start..end %}
+                    <a class="page-link{{ p == page ? ' active' }}" href="{{ path(route, params|merge(baseQuery)|merge({page: p})) }}"{% if p == page %} aria-current="page"{% endif %}>{{ p }}</a>
+                {% endfor %}
+                <a class="page-link{{ page >= pages ? ' disabled' }}" href="{{ path(route, params|merge(baseQuery)|merge({page: page + 1})) }}" aria-label="Page suivante"><i data-lucide="chevron-right"></i></a>
+            </div>
+        </div>
+    {% endif %}
+{% endmacro %}
+
+{% macro empty(icon, title, text = '', actionUrl = null, actionLabel = null, actionIcon = 'plus') %}
+    <div class="empty-state">
+        <span class="empty-icon"><i data-lucide="{{ icon }}"></i></span>
+        <h3>{{ title }}</h3>
+        {% if text %}<p>{{ text }}</p>{% endif %}
+        {% if actionUrl and actionLabel %}
+            <a href="{{ actionUrl }}" class="btn btn-primary btn-sm"><i data-lucide="{{ actionIcon }}"></i>{{ actionLabel }}</a>
+        {% endif %}
+    </div>
+{% endmacro %}
+
+{% macro error(field, errors) %}
+    {% if errors[field] is defined %}<span class="form-error">{{ errors[field] }}</span>{% endif %}
+{% endmacro %}
+
+{% macro csrf() %}
+    <input type="hidden" name="_token" value="{{ csrf_token('app_csrf') }}">
+{% endmacro %}
