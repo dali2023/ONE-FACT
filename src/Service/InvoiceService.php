@@ -47,7 +47,7 @@ class InvoiceService
             ->getQuery()
             ->getSingleScalarResult();
 
-        return AmountService::roundForCompany($invoice->company, (float) $sum + (float) $invoice->earlyDiscountAmount);
+        return AmountService::roundForCompany($invoice->company, (float) $sum + (float) $invoice->earlyDiscountAmount + (float) $invoice->depositsApplied);
     }
 
     public function getBalance(CommercialDocument $invoice): float

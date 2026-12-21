@@ -2,7 +2,7 @@
 <html lang="fr">
 <head>
     <meta charset="UTF-8">
-    <title>{{ doc.getTypeLabel() }} {{ doc.number }}</title>
+    <title>{{ proforma|default(false) ? 'Facture pro forma ' ~ doc.proformaNumber : doc.getTypeLabel() ~ ' ' ~ doc.number }}</title>
     {% set lineCount = doc.lines|length %}
     {% set budget = fillBudget|default(0) %}
     {% set roomy = lineCount <= 6 %}
@@ -115,8 +115,14 @@
                 </table>
             </td>
             <td style="width: 42%">
-                <div class="doc-title">{{ doc.getTypeLabel() }}</div>
-                <div class="doc-number">{{ doc.number }}</div>
+                {% if proforma|default(false) %}
+                    <div class="doc-title">Facture pro forma</div>
+                    <div class="doc-number">{{ doc.proformaNumber }}</div>
+                    <div class="doc-number" style="font-weight:normal;font-size:9px">d’après {{ doc.getTypeLabel()|lower }} {{ doc.number }}</div>
+                {% else %}
+                    <div class="doc-title">{{ doc.getTypeLabel() }}</div>
+                    <div class="doc-number">{{ doc.number }}</div>
+                {% endif %}
                 <div class="doc-meta">Émis le {{ date_fr(doc.issueDate) }}{% if doc.dueDate %} · Échéance : {{ date_fr(doc.dueDate) }}{% endif %}</div>
                 <div style="text-align: right"><span class="status">{{ doc.getStatusLabel() }}</span></div>
             </td>
@@ -225,7 +231,12 @@
                     </div>
                 {% endif %}
 
-                {% if not doc.isCancelled() %}
+                {% if proforma|default(false) %}
+                    <div class="block">
+                        <div class="block-title">Facture pro forma</div>
+                        <div class="block-text">Document <strong>non comptable</strong>, établi à titre indicatif : il ne vaut pas facture et n’ouvre pas droit à déduction de TVA. Le règlement est attendu avant l’expédition de la commande ; la facture définitive sera émise à la livraison.{% if doc.dueDate %} Validité : jusqu’au {{ date_fr(doc.dueDate) }}.{% endif %}</div>
+                    </div>
+                {% elseif not doc.isCancelled() %}
                     <div class="block">
                         {% if doc.type == 'invoice' %}
                             <div class="block-title">Conditions de règlement</div>
@@ -285,6 +296,16 @@
                         <td>Total TTC</td>
                         <td class="val">{{ money(doc.total, doc.currency) }}</td>
                     </tr>
+                    {% if doc.type == 'invoice' and doc.depositsApplied > 0 %}
+                        <tr>
+                            <td class="label">Acomptes déjà facturés</td>
+                            <td class="val">−{{ money(doc.depositsApplied, doc.currency) }}</td>
+                        </tr>
+                        <tr class="grand">
+                            <td>Net à payer</td>
+                            <td class="val">{{ money(doc.total - doc.depositsApplied, doc.currency) }}</td>
+                        </tr>
+                    {% endif %}
                 </table>
 
                 {% if doc.type == 'invoice' and settlement %}

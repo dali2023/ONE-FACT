@@ -1,0 +1,32 @@
+{% extends 'base.html.twig' %}
+{% import '_macros.html.twig' as ui %}
+
+{% block title %}Contrat {{ contract.number }}{% endblock %}
+{% block page_title %}Contrat {{ contract.number }}{% endblock %}
+{% block page_subtitle %}{{ contract.title }} — {{ contract.customer.name }}{% endblock %}
+{% block breadcrumb %}<ol class="breadcrumb"><li><a href="{{ path('app_contracts') }}">Contrats</a></li><li class="current">{{ contract.number }}</li></ol>{% endblock %}
+{% block page_actions %}{% if canManage %}<a href="{{ path('app_contract_edit', {id: contract.id}) }}" class="btn btn-secondary"><i data-lucide="pencil"></i>Modifier</a>{% endif %}{% endblock %}
+
+{% block content %}
+<div style="display:grid;grid-template-columns:minmax(0,1fr) 18rem;gap:16px;align-items:start">
+<div>
+    <div class="card mb-2"><div class="card-header"><strong>Lignes facturées à chaque échéance</strong></div>
+        <div class="table-wrap"><table class="table"><thead><tr><th>Désignation</th><th class="text-right">Qté</th><th class="text-right">PU HT</th><th class="text-right">Remise %</th><th class="text-right">TVA %</th></tr></thead><tbody>
+        {% for l in contract.lines %}<tr><td>{{ l.designation }}</td><td class="text-right tabular">{{ qty(l.quantity) }}</td><td class="text-right tabular">{{ money(l.unitPrice) }}</td><td class="text-right tabular">{{ l.discountPercent }}</td><td class="text-right tabular">{{ l.taxRate }}</td></tr>{% endfor %}
+        </tbody><tfoot><tr><th colspan="2" class="text-right">Total HT par période</th><th colspan="3" class="text-right tabular">{{ money(contract.getPeriodTotalHt()) }}</th></tr></tfoot></table></div>
+    </div>
+    <div class="card"><div class="card-header"><strong>Factures générées</strong> <span class="text-muted">({{ contract.invoicesGenerated }})</span></div>
+        {% if invoices is empty %}<div class="card-body"><div class="note-box">Aucune facture générée pour l’instant.</div></div>{% else %}
+        <div class="table-wrap"><table class="table"><thead><tr><th>Facture</th><th>Date</th><th class="text-right">Total TTC</th><th>Statut</th></tr></thead><tbody>
+        {% for i in invoices %}<tr><td><a href="{{ path('app_document_show', {id: i.id}) }}">{{ i.number }}</a></td><td>{{ date_fr(i.issueDate) }}</td><td class="text-right tabular">{{ money(i.total) }}</td><td>{{ i.getStatusLabel() }}</td></tr>{% endfor %}
+        </tbody></table></div>{% endif %}
+    </div>
+</div>
+<aside class="card"><div class="card-body" style="display:flex;flex-direction:column;gap:8px">
+    <div>Périodicité : <strong>{{ contract.getFrequencyLabel() }}</strong><br>Début : {{ date_fr(contract.startDate) }}{% if contract.endDate %} · Fin : {{ date_fr(contract.endDate) }}{% endif %}<br>Prochaine facture : <strong>{{ contract.isExpired ? '—' : date_fr(contract.nextInvoiceDate) }}</strong><br>Règlement : {{ contract.paymentTerms }} j · {{ contract.autoValidate ? 'validation automatique' : 'brouillon à valider' }}</div>
+    {% if contract.notes %}<div class="text-muted">{{ contract.notes|nl2br }}</div>{% endif %}
+    {% if canRun and contract.active and not contract.isExpired %}<form method="post" action="{{ path('app_contract_invoice', {id: contract.id}) }}">{{ ui.csrf() }}<button class="btn btn-primary btn-block" type="submit"><i data-lucide="receipt"></i>Facturer l’échéance maintenant</button></form>{% endif %}
+    {% if canManage %}<form method="post" action="{{ path('app_contract_toggle', {id: contract.id}) }}">{{ ui.csrf() }}<button class="btn btn-ghost btn-block" type="submit">{{ contract.active ? 'Suspendre le contrat' : 'Réactiver le contrat' }}</button></form>{% endif %}
+</div></aside>
+</div>
+{% endblock %}

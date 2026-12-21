@@ -75,6 +75,30 @@ class CommercialDocument
     #[ORM\Id, ORM\GeneratedValue, ORM\Column]
     public ?int $id = null;
 
+    /** Numéro de facture pro forma délivré depuis un devis ou une commande (document non comptable). */
+    #[ORM\Column(length: 40, nullable: true)]
+    public ?string $proformaNumber = null;
+
+    #[ORM\Column(nullable: true)]
+    public ?\DateTimeImmutable $proformaIssuedAt = null;
+
+    /** Contrat de facturation périodique à l'origine de cette facture. */
+    #[ORM\ManyToOne]
+    #[ORM\JoinColumn(nullable: true, onDelete: 'SET NULL')]
+    public ?Contract $contract = null;
+
+    /** standard | deposit (facture d'acompte rattachée à une commande). */
+    #[ORM\Column(length: 10, options: ['default' => 'standard'])]
+    public string $invoiceKind = 'standard';
+
+    /** Acomptes (TTC) déjà facturés, déduits du solde de la facture finale. */
+    #[ORM\Column(type: Types::DECIMAL, precision: 14, scale: 3, options: ['default' => '0'])]
+    public string $depositsApplied = '0.000';
+
+    /** @var list<int>|null identifiants des factures d'acompte déduites */
+    #[ORM\Column(type: Types::JSON, nullable: true)]
+    public ?array $appliedDeposits = null;
+
     #[ORM\ManyToOne]
     #[ORM\JoinColumn(nullable: false, onDelete: 'CASCADE')]
     public ?Company $company = null;
@@ -255,6 +279,10 @@ class CommercialDocument
 
     public function getTypeLabel(): string
     {
+        if ($this->type === 'invoice' && $this->invoiceKind === 'deposit') {
+            return 'Facture d’acompte';
+        }
+
         return self::TYPE_LABELS[$this->type] ?? $this->type;
     }
 

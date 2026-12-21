@@ -266,7 +266,7 @@ class DashboardController extends BaseController
         $qb = $this->em->createQueryBuilder()->select('COALESCE(SUM(d.total), 0)')
             ->from(CommercialDocument::class, 'd')
             ->andWhere('d.company = :company')->andWhere('d.type IN (:types)')->andWhere('d.status IN (:statuses)')
-            ->andWhere('d.issueDate >= :start')->andWhere('d.issueDate < :end')
+            ->andWhere('d.issueDate >= :start')->andWhere('d.issueDate < :end')->andWhere("d.invoiceKind = 'standard'")
             ->setParameter('company', $company)->setParameter('types', $types)->setParameter('statuses', $statuses)
             ->setParameter('start', $start)->setParameter('end', $end);
         if ($ownerScope) {

@@ -649,6 +649,7 @@ class DocumentController extends BaseController
             'schedule' => in_array($doc->type, ['invoice', 'purchase_order'], true) ? ($doc->type === 'invoice' ? $this->invoices->getSchedule($doc) : $doc->installments->toArray()) : [],
             'earlyDiscount' => $this->invoices->getEarlyDiscountAvailable($doc),
             'latePenalty' => $this->invoices->getLatePenalty($doc),
+            'depositTotal' => $doc->type === 'order' ? $this->documents->getDepositTotal($doc) : 0.0,
             'paymentTerms' => in_array($doc->type, ['invoice', 'purchase_order'], true) && $doc->status === 'draft' ? $this->em->getRepository(\App\Entity\PaymentTerm::class)->findBy(['company' => $doc->company, 'active' => true], ['name' => 'ASC']) : [],
             'allocations' => $allocations,
             'sourceDeliveries' => array_values($sourceDeliveries),
@@ -823,6 +824,14 @@ class DocumentController extends BaseController
                     $this->audit->log('payment', 'document', $doc->id, sprintf('Paiement fournisseur de %s sur l’échéance du %s de %s', number_format($amount, 2, ',', ' '), $inst->dueDate->format('d/m/Y'), $doc->number), ['reference' => $inst->paymentReference]);
                     $this->addFlash('success', 'Paiement fournisseur enregistré.');
                     break;
+                case 'create_deposit':
+                    $this->requirePerm('sales.manage');
+                    $pct = str_replace(',', '.', trim((string) $request->request->get('deposit_percent', '')));
+                    $amt = str_replace(',', '.', trim((string) $request->request->get('deposit_amount', '')));
+                    $deposit = $this->documents->createDepositInvoice($doc, $user, $pct !== '' ? (float) $pct : null, $amt !== '' ? (float) $amt : null);
+                    $this->addFlash('success', sprintf('Facture d’acompte %s créée (brouillon) : validez-la pour l’encaisser.', $deposit->number));
+
+                    return $this->redirectToRoute('app_document_show', ['id' => $deposit->id]);
                 case 'grant_early_discount':
                     $this->requirePerm('finance.manage');
                     $dateRaw = trim((string) $request->request->get('payment_date', ''));
@@ -910,6 +919,34 @@ class DocumentController extends BaseController
         return new Response($content, 200, [
             'Content-Type' => 'application/pdf',
             'Content-Disposition' => sprintf('%s; filename="%s"', $disposition, $filename),
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
+    }
+
+    #[Route('/documents/{id}/proforma', name: 'app_document_proforma', methods: ['GET'], requirements: ['id' => '\d+'])]
+    public function proforma(int $id, Request $request): Response
+    {
+        $user = $this->currentUser();
+        $company = $this->company();
+        $doc = $this->em->getRepository(CommercialDocument::class)->find($id);
+        if (!$doc || $doc->company?->id !== $company->id) {
+            throw new NotFoundHttpException('Document introuvable.');
+        }
+        $this->denyPerm('sales.view');
+        $this->access->assertDocumentAccess($user, $doc);
+        try {
+            $this->documents->issueProforma($doc);
+        } catch (\DomainException $e) {
+            $this->addFlash('error', $e->getMessage());
+
+            return $this->redirectToRoute('app_document_show', ['id' => $doc->id]);
+        }
+        $content = $this->pdf->renderDocument($doc, null, ['proforma' => true]);
+        $filename = preg_replace('/[^A-Za-z0-9\-_]/', '_', (string) $doc->proformaNumber).'.pdf';
+
+        return new Response($content, 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => sprintf('%s; filename="%s"', $request->query->getBoolean('download') ? 'attachment' : 'inline', $filename),
             'X-Content-Type-Options' => 'nosniff',
         ]);
     }

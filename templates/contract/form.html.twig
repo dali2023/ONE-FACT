@@ -1,0 +1,41 @@
+{% extends 'base.html.twig' %}
+{% import '_macros.html.twig' as ui %}
+
+{% block title %}{{ contract ? 'Modifier ' ~ contract.number : 'Nouveau contrat' }}{% endblock %}
+{% block page_title %}{{ contract ? 'Modifier ' ~ contract.number : 'Nouveau contrat périodique' }}{% endblock %}
+{% block breadcrumb %}<ol class="breadcrumb"><li><a href="{{ path('app_contracts') }}">Contrats</a></li><li class="current">{{ contract ? contract.number : 'Nouveau' }}</li></ol>{% endblock %}
+
+{% block content %}
+    {% if error %}<div class="note-box mb-2" style="border-color:var(--danger,#dc2626)">{{ error }}</div>{% endif %}
+    {% set v = post ?? {} %}
+    <form method="post" class="card"><div class="card-body">
+        {{ ui.csrf() }}
+        <div class="form-grid">
+            <div class="form-group"><label class="form-label">Client *</label><select name="customer_id" class="form-select" required><option value="">—</option>{% for c in customers %}<option value="{{ c.id }}"{{ (v.customer_id ?? (contract ? contract.customer.id : 0)) == c.id ? ' selected' }}>{{ c.name }}</option>{% endfor %}</select></div>
+            <div class="form-group"><label class="form-label">Intitulé *</label><input type="text" name="title" class="form-control" maxlength="160" value="{{ v.title ?? (contract ? contract.title : '') }}" required></div>
+            <div class="form-group"><label class="form-label">Périodicité</label><select name="frequency" class="form-select">{% for k, l in frequencies %}<option value="{{ k }}"{{ (v.frequency ?? (contract ? contract.frequency : 'monthly')) == k ? ' selected' }}>{{ l }}</option>{% endfor %}</select></div>
+            <div class="form-group"><label class="form-label">Date de début (1re facture) *</label><input type="date" name="start_date" class="form-control" value="{{ v.start_date ?? (contract ? contract.startDate|date('Y-m-d') : 'now'|date('Y-m-d')) }}" required></div>
+            <div class="form-group"><label class="form-label">Date de fin</label><input type="date" name="end_date" class="form-control" value="{{ v.end_date ?? (contract and contract.endDate ? contract.endDate|date('Y-m-d') : '') }}"></div>
+            <div class="form-group"><label class="form-label">Délai de règlement (jours)</label><input type="number" name="payment_terms" min="0" max="365" class="form-control" value="{{ v.payment_terms ?? (contract ? contract.paymentTerms : 30) }}"></div>
+        </div>
+        <div style="display:flex;gap:18px;margin:8px 0">
+            <label class="switch"><input type="checkbox" name="auto_validate" value="1"{{ (post ? v.auto_validate is defined : (contract and contract.autoValidate)) ? ' checked' }}><span>Valider automatiquement les factures générées</span></label>
+            <label class="switch"><input type="checkbox" name="active" value="1"{{ (post ? v.active is defined : (contract ? contract.active : true)) ? ' checked' }}><span>Contrat actif</span></label>
+        </div>
+        <div class="table-wrap"><table class="table"><thead><tr><th>Article</th><th>Désignation</th><th style="width:6rem">Qté</th><th style="width:8rem">PU HT</th><th style="width:6rem">Remise %</th><th style="width:6rem">TVA %</th></tr></thead><tbody>
+        {% for l in lines %}
+            <tr>
+                <td><select name="product[]" class="form-select form-select-sm"><option value="">—</option>{% for p in products %}<option value="{{ p.id }}"{{ (l.product_id ?? 0) == p.id ? ' selected' }}>{{ p.sku }} — {{ p.name }}</option>{% endfor %}</select></td>
+                <td><input type="text" name="designation[]" class="form-control form-control-sm" value="{{ l.designation ?? '' }}"></td>
+                <td><input type="text" inputmode="decimal" name="qty[]" class="form-control form-control-sm" value="{{ l.quantity ?? '' }}"></td>
+                <td><input type="text" inputmode="decimal" name="price[]" class="form-control form-control-sm" value="{{ l.unit_price ?? '' }}"></td>
+                <td><input type="text" inputmode="decimal" name="discount[]" class="form-control form-control-sm" value="{{ l.discount ?? '' }}"></td>
+                <td><input type="text" inputmode="decimal" name="tax[]" class="form-control form-control-sm" value="{{ l.tax_rate ?? '' }}"></td>
+            </tr>
+        {% endfor %}
+        </tbody></table></div>
+        <div class="form-group mt-2"><label class="form-label">Notes</label><textarea name="notes" rows="2" class="form-control">{{ v.notes ?? (contract ? contract.notes : '') }}</textarea></div>
+        <button type="submit" class="btn btn-primary"><i data-lucide="save"></i> Enregistrer</button>
+        <a href="{{ path('app_contracts') }}" class="btn btn-ghost">Annuler</a>
+    </div></form>
+{% endblock %}

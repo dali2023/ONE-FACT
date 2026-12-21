@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><title>Reçu {{ payment.number }}</title>
+<style>
+ body{font-family:'DejaVu Sans',sans-serif;font-size:11px;color:#1a2233;margin:0}
+ .head{border-bottom:3px solid #3b5bfd;padding-bottom:10px;margin-bottom:22px}
+ .co{font-size:15px;font-weight:bold} .muted{color:#667}
+ h1{font-size:22px;color:#3b5bfd;text-transform:uppercase;letter-spacing:1px;margin:0 0 4px}
+ .box{border:1px solid #cdd5ea;border-radius:4px;padding:12px 14px;margin-bottom:16px}
+ .amount{font-size:22px;font-weight:bold}
+ table{width:100%;border-collapse:collapse} th{background:#e8eeff;text-align:left;padding:5px 7px;font-size:10px} td{padding:5px 7px;border-bottom:1px solid #e3e7f0} .r{text-align:right}
+ .sign{margin-top:46px;width:45%;float:right;border-top:1px solid #99a;padding-top:4px;text-align:center;font-size:10px;color:#667}
+</style></head><body>
+<div class="head"><div class="co">{{ company.name }}</div>
+<div class="muted">{{ company.address }}{% if company.postalCode or company.city %} — {{ company.postalCode }} {{ company.city }}{% endif %}{% if company.taxId %} · N° {{ company.taxId }}{% endif %}</div></div>
+<h1>Reçu de paiement</h1>
+<div class="muted" style="margin-bottom:14px">N° {{ payment.number }} · émis le {{ generatedAt|date('d/m/Y') }}</div>
+<div class="box">
+ Reçu de <strong>{{ payment.thirdParty ? payment.thirdParty.name : '—' }}</strong>{% if payment.thirdParty and payment.thirdParty.address %}<br><span class="muted">{{ payment.thirdParty.address }}{% if payment.thirdParty.city %}, {{ payment.thirdParty.postalCode }} {{ payment.thirdParty.city }}{% endif %}</span>{% endif %}
+ <div style="margin-top:10px">La somme de <span class="amount">{{ payment.amount|number_format(2, ',', ' ') }} {{ company.currency }}</span></div>
+ <div style="margin-top:6px">Mode de règlement : <strong>{{ payment.getMethodLabel() }}</strong> · Date : <strong>{{ payment.date|date('d/m/Y') }}</strong>{% if payment.reference %} · Référence : <strong>{{ payment.reference }}</strong>{% endif %}</div>
+</div>
+{% if allocations %}
+<table><thead><tr><th>Facture / document réglé</th><th>Date</th><th class="r">Montant imputé</th></tr></thead><tbody>
+{% for a in allocations %}<tr><td>{{ a.document.getTypeLabel() }} {{ a.document.number }}</td><td>{{ a.document.issueDate|date('d/m/Y') }}</td><td class="r">{{ a.amount|number_format(2, ',', ' ') }} {{ company.currency }}</td></tr>{% endfor %}
+</tbody></table>
+{% endif %}
+{% if unallocated > 0.005 %}<p class="muted">Dont {{ unallocated|number_format(2, ',', ' ') }} {{ company.currency }} non affectés (acompte / avance).</p>{% endif %}
+{% if payment.refundedAmount > 0 %}<p class="muted">Remboursé à ce jour : {{ payment.refundedAmount|number_format(2, ',', ' ') }} {{ company.currency }}.</p>{% endif %}
+<p class="muted" style="margin-top:20px">Ce reçu atteste l’encaissement de la somme indiquée ; il ne se substitue pas à la facture.</p>
+<div class="sign">Cachet et signature</div>
+</body></html>

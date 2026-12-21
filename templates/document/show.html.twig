@@ -206,6 +206,7 @@
                         {% endif %}
                         <div class="row muted"><span>TVA</span><span>{{ money(doc.taxTotal, doc.currency) }}</span></div>
                         <div class="row total"><span>Total TTC</span><span>{{ money(doc.total, doc.currency) }}</span></div>
+                        {% if doc.type == 'invoice' and doc.depositsApplied > 0 %}<div class="row muted"><span>Acomptes déduits</span><span>−{{ money(doc.depositsApplied, doc.currency) }}</span></div>{% endif %}
                     </div>
                 </div>
 
@@ -591,6 +592,19 @@
                                     </div>
                                     <button type="submit" class="btn btn-secondary btn-block"><i data-lucide="send"></i>Envoyer la facture par e-mail</button>
                                     <span class="form-hint">PDF joint automatiquement{% if doc.thirdParty and not doc.thirdParty.email %} — <strong class="text-danger">ce client n’a pas d’adresse e-mail</strong>{% endif %}.</span>
+                                </form>
+                            {% endif %}
+
+                            {% if doc.type in ['quote', 'order'] and doc.status not in ['cancelled', 'refused'] and can('sales.view') %}
+                                <a href="{{ path('app_document_proforma', {id: doc.id}) }}" target="_blank" class="btn btn-secondary btn-block"><i data-lucide="file-badge"></i>{{ doc.proformaNumber ? 'Facture pro forma ' ~ doc.proformaNumber : 'Émettre une facture pro forma' }}</a>
+                            {% endif %}
+                            {% if doc.type == 'order' and doc.status in ['confirmed', 'partially_delivered', 'delivered'] and can('sales.manage') %}
+                                <form method="post" action="{{ path('app_document_action', {id: doc.id}) }}" class="stack-sm">
+                                    {{ ui.csrf() }}<input type="hidden" name="action" value="create_deposit">
+                                    <label class="form-label">Facture d’acompte</label>
+                                    <div style="display:flex;gap:4px"><input type="text" inputmode="decimal" name="deposit_percent" class="form-control" placeholder="% du total"><input type="text" inputmode="decimal" name="deposit_amount" class="form-control" placeholder="ou montant TTC"></div>
+                                    <button type="submit" class="btn btn-secondary btn-block"><i data-lucide="wallet"></i>Créer l’acompte</button>
+                                    {% if depositTotal > 0 %}<span class="form-hint">Acomptes déjà facturés : {{ money(depositTotal, doc.currency) }}</span>{% endif %}
                                 </form>
                             {% endif %}
 

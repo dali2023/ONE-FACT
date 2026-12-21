@@ -380,6 +380,9 @@ class DocumentService
             throw new \DomainException('Sélectionnez au moins une quantité à transformer.');
         }
         $child->recalculate();
+        if ($targetType === 'invoice' && $source->type === 'delivery' && $source->parent?->type === 'order') {
+            $this->applyDeposits($child, [$source->parent]);
+        }
         $this->em->persist($child);
         $this->em->flush();
 
@@ -398,6 +401,152 @@ class DocumentService
         ]);
 
         return $child;
+    }
+
+
+    /** Délivre (une seule fois) un numéro de facture pro forma pour un devis ou une commande. */
+    public function issueProforma(CommercialDocument $doc): CommercialDocument
+    {
+        if (!in_array($doc->type, ['quote', 'order'], true)) {
+            throw new \DomainException('Une facture pro forma se délivre depuis un devis ou une commande client.');
+        }
+        if ($doc->status === 'cancelled' || $doc->status === 'refused') {
+            throw new \DomainException('Document annulé ou refusé : pro forma impossible.');
+        }
+        if (!$doc->proformaNumber) {
+            $doc->proformaNumber = $this->numbers->generate($doc->company, 'proforma');
+            $doc->proformaIssuedAt = new \DateTimeImmutable();
+            $this->em->flush();
+            $this->audit->log('update', 'document', $doc->id, sprintf('Facture pro forma %s délivrée pour %s %s', $doc->proformaNumber, $doc->getTypeLabel(), $doc->number));
+        }
+
+        return $doc;
+    }
+
+    /** Factures d'acompte actives (hors annulées) d'une commande. @return list<CommercialDocument> */
+    public function getDepositInvoices(CommercialDocument $order): array
+    {
+        return $this->em->getRepository(CommercialDocument::class)->findBy(['parent' => $order, 'type' => 'invoice', 'invoiceKind' => 'deposit'], ['id' => 'ASC']);
+    }
+
+    /** Total TTC des acomptes facturés (non annulés) sur la commande. */
+    public function getDepositTotal(CommercialDocument $order): float
+    {
+        $sum = 0.0;
+        foreach ($this->getDepositInvoices($order) as $d) {
+            if ($d->status !== 'cancelled') {
+                $sum += (float) $d->total;
+            }
+        }
+
+        return round($sum, 3);
+    }
+
+    /**
+     * Crée une facture d'acompte (brouillon) sur une commande confirmée : pourcentage du total
+     * ou montant TTC, ventilé par taux de TVA. Le cumul des acomptes ne peut dépasser le total.
+     */
+    public function createDepositInvoice(CommercialDocument $order, User $user, ?float $percent, ?float $amountTtc): CommercialDocument
+    {
+        if ($order->type !== 'order' || !in_array($order->status, ['confirmed', 'partially_delivered', 'delivered'], true)) {
+            throw new \DomainException('Un acompte se facture sur une commande client confirmée.');
+        }
+        $total = (float) $order->total;
+        if ($total <= 0) {
+            throw new \DomainException('La commande est à zéro : aucun acompte possible.');
+        }
+        $ratio = $percent !== null && $percent > 0 ? $percent / 100 : ($amountTtc !== null && $amountTtc > 0 ? $amountTtc / $total : 0.0);
+        if ($ratio <= 0 || $ratio > 1) {
+            throw new \DomainException('Indiquez un pourcentage (0–100) ou un montant TTC inférieur au total de la commande.');
+        }
+        $already = $this->getDepositTotal($order);
+        if ($already + $total * $ratio > $total + 0.005) {
+            throw new \DomainException(sprintf('Le cumul des acomptes (%.2f + %.2f) dépasserait le total de la commande (%.2f).', $already, $total * $ratio, $total));
+        }
+        $company = $order->company;
+        $date = new \DateTimeImmutable('today');
+        $invoice = new CommercialDocument();
+        $invoice->company = $company;
+        $invoice->type = 'invoice';
+        $invoice->invoiceKind = 'deposit';
+        $invoice->number = $this->numbers->generate($company, 'invoice', $date);
+        $invoice->status = 'draft';
+        $invoice->thirdParty = $order->thirdParty;
+        $invoice->owner = $order->owner ?? $user;
+        $invoice->createdBy = $user;
+        $invoice->parent = $order;
+        $invoice->issueDate = $date;
+        $invoice->currency = $order->currency ?: $company->currency;
+        $invoice->paymentTerms = 0;
+        $invoice->dueDate = $date;
+        $invoice->reference = $order->number;
+        $label = $percent !== null && $percent > 0 ? rtrim(rtrim(number_format($percent, 2, ',', ''), '0'), ',').' %' : 'montant convenu';
+        $groups = [];
+        foreach ($order->lines as $l) {
+            $rate = number_format((float) $l->taxRate, 2, '.', '');
+            $groups[$rate] = ($groups[$rate] ?? 0.0) + (float) $l->totalHt;
+        }
+        $pos = 0;
+        foreach ($groups as $rate => $ht) {
+            $line = new DocumentLine();
+            $line->designation = sprintf('Acompte (%s) sur commande %s%s', $label, $order->number, count($groups) > 1 ? sprintf(' — TVA %s %%', $rate) : '');
+            $line->quantity = '1.000';
+            $line->unit = 'u';
+            $line->unitPrice = number_format($ht * $ratio, max(3, AmountService::decimalsFor($company)), '.', '');
+            $line->taxRate = (string) $rate;
+            $line->position = $pos++;
+            $line->calculate();
+            $invoice->addLine($line);
+        }
+        $invoice->recalculate();
+        $this->em->persist($invoice);
+        $this->em->flush();
+        $this->audit->log('create', 'document', $invoice->id, sprintf('Facture d’acompte %s (%s) créée sur la commande %s', $invoice->number, $label, $order->number));
+
+        return $invoice;
+    }
+
+    /**
+     * Déduit de la facture finale les acomptes facturés (validés, non encore déduits) des commandes
+     * d'origine, dans la limite du total de la facture. Retourne le montant TTC déduit.
+     *
+     * @param list<CommercialDocument> $orders
+     */
+    private function applyDeposits(CommercialDocument $invoice, array $orders): float
+    {
+        $remaining = (float) $invoice->total;
+        $applied = [];
+        $sum = 0.0;
+        foreach ($orders as $order) {
+            foreach ($this->getDepositInvoices($order) as $deposit) {
+                if (!in_array($deposit->status, ['validated', 'partially_paid', 'paid'], true) || $this->isDepositApplied($deposit)) {
+                    continue;
+                }
+                $amount = (float) $deposit->total;
+                if ($amount <= $remaining + 0.005) {
+                    $applied[] = $deposit->id;
+                    $sum += $amount;
+                    $remaining -= $amount;
+                }
+            }
+        }
+        $invoice->appliedDeposits = $applied ?: null;
+        $invoice->depositsApplied = number_format($sum, 3, '.', '');
+
+        return $sum;
+    }
+
+    private function isDepositApplied(CommercialDocument $deposit): bool
+    {
+        foreach ($this->em->getRepository(CommercialDocument::class)->createQueryBuilder('d')
+            ->andWhere('d.type = :t')->andWhere("d.status != 'cancelled'")->andWhere('d.appliedDeposits IS NOT NULL')->andWhere('d.thirdParty = :tp')
+            ->setParameter('t', 'invoice')->setParameter('tp', $deposit->thirdParty)->getQuery()->getResult() as $inv) {
+            if (in_array($deposit->id, (array) $inv->appliedDeposits, true)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -507,6 +656,13 @@ class DocumentService
                 throw new \DomainException('Aucune quantité facturable sur les bons de livraison sélectionnés.');
             }
             $invoice->recalculate();
+            $depositOrders = [];
+            foreach ($deliveries as $dl) {
+                if ($dl->parent?->type === 'order') {
+                    $depositOrders[$dl->parent->id] = $dl->parent;
+                }
+            }
+            $this->applyDeposits($invoice, array_values($depositOrders));
             $this->em->persist($invoice);
             $this->em->flush();
 

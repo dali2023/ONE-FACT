@@ -24,6 +24,8 @@ class NumberGenerator
         'return_note' => 'RET',
         'purchase_request' => 'DA',
         'supplier_invoice' => 'FF',
+        'proforma' => 'PRO',
+        'contract' => 'CTR',
         'thirdparty' => 'TRS',
         'customer' => 'CL',
         'prospect' => 'PR',

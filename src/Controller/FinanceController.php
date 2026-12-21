@@ -29,6 +29,7 @@ class FinanceController extends BaseController
         AuditService $audit,
         private readonly PaymentService $payments,
         private readonly InvoiceService $invoices,
+        private readonly \App\Service\PdfService $pdf,
     ) {
         parent::__construct($em, $permissions, $access, $audit);
     }
@@ -370,6 +371,43 @@ class FinanceController extends BaseController
                 'overdue_rate' => $aging['total'] > 0 ? round($overdueTotal / $aging['total'] * 100, 1) : 0.0,
             ],
         ], 'finance_receivables');
+    }
+
+    /** Reçu / quittance de règlement client (PDF). */
+    #[Route('/finance/reglements/{id}/recu', name: 'app_finance_payment_receipt', methods: ['GET'], requirements: ['id' => '\d+'])]
+    public function paymentReceipt(int $id, Request $request): Response
+    {
+        $this->denyPerm('finance.view');
+        $user = $this->currentUser();
+        $company = $this->company();
+        $payment = $this->em->getRepository(Payment::class)->find($id);
+        if (!$payment || $payment->company?->id !== $company->id) {
+            throw new NotFoundHttpException('Règlement introuvable.');
+        }
+        $this->access->assertPaymentAccess($user, $payment);
+        if ($payment->status === 'cancelled') {
+            $this->addFlash('error', 'Un règlement annulé ne donne pas lieu à un reçu.');
+
+            return $this->redirectToRoute('app_finance_payment_show', ['id' => $payment->id]);
+        }
+        $allocations = $this->em->createQueryBuilder()->select('a', 'd')->from(PaymentAllocation::class, 'a')
+            ->join('a.document', 'd')->andWhere('a.payment = :payment')->setParameter('payment', $payment)
+            ->orderBy('d.issueDate', 'ASC')->addOrderBy('a.id', 'ASC')->getQuery()->getResult();
+        $allocated = 0.0;
+        foreach ($allocations as $a) {
+            $allocated += (float) $a->amount;
+        }
+        $content = $this->pdf->renderTemplate('finance/payment_receipt_pdf.html.twig', [
+            'payment' => $payment, 'company' => $company, 'allocations' => $allocations,
+            'allocated' => $allocated, 'unallocated' => max(0.0, (float) $payment->amount - $allocated), 'generatedAt' => new \DateTimeImmutable(),
+        ], 'portrait');
+        $this->audit->log('export', 'payment', $payment->id, sprintf('Reçu PDF du règlement %s', $payment->number));
+
+        return new Response($content, 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => sprintf('%s; filename="%s"', $request->query->getBoolean('download') ? 'attachment' : 'inline', preg_replace('/[^A-Za-z0-9\-_]/', '_', 'Recu_'.$payment->number).'.pdf'),
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
     }
 
     #[Route('/finance/reglements/{id}/modifier', name: 'app_finance_payment_edit', methods: ['GET', 'POST'], requirements: ['id' => '\d+'])]

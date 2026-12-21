@@ -246,6 +246,7 @@
                 <div class="card-head"><h3 class="card-title"><i data-lucide="zap"></i>Actions</h3></div>
                 <div class="card-body">
                     <div class="action-stack">
+                        {% if payment.status != 'cancelled' %}<a href="{{ path('app_finance_payment_receipt', {id: payment.id}) }}" target="_blank" class="btn btn-secondary"><i data-lucide="file-check"></i>Reçu / quittance (PDF)</a>{% endif %}
                         {% if payment.thirdParty %}
                             <a href="{{ path('app_thirdparty_show', {id: payment.thirdParty.id, tab: 'factures'}) }}" class="btn btn-secondary"><i data-lucide="user"></i>Voir la fiche client</a>
                         {% endif %}

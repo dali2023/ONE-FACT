@@ -1,0 +1,31 @@
+{% extends 'base.html.twig' %}
+{% import '_macros.html.twig' as ui %}
+
+{% block title %}Contrats périodiques{% endblock %}
+{% block page_title %}Contrats de facturation périodique{% endblock %}
+{% block page_subtitle %}Abonnements, maintenance, loyers : une facture est générée à chaque échéance.{% endblock %}
+{% block breadcrumb %}<ol class="breadcrumb"><li class="current">Contrats périodiques</li></ol>{% endblock %}
+{% block page_actions %}{% if canManage %}<a href="{{ path('app_contract_new') }}" class="btn btn-primary"><i data-lucide="plus"></i>Nouveau contrat</a>{% endif %}{% endblock %}
+
+{% block content %}
+    <div class="note-box mb-2">Génération automatique des échéances : <code>php bin/console app:contracts:invoice</code> (cron quotidien conseillé).</div>
+    <div class="card">
+        {% if rows is empty %}<div class="card-body"><div class="note-box">Aucun contrat.</div></div>{% else %}
+        <div class="table-wrap"><table class="table">
+            <thead><tr><th>N°</th><th>Client</th><th>Intitulé</th><th>Périodicité</th><th class="text-right">Montant HT / période</th><th>Prochaine facture</th><th>Fin</th><th>Statut</th></tr></thead>
+            <tbody>
+            {% for c in rows %}
+                <tr>
+                    <td><a href="{{ path('app_contract_show', {id: c.id}) }}">{{ c.number }}</a></td>
+                    <td>{{ c.customer.name }}</td><td>{{ c.title }}</td><td>{{ c.getFrequencyLabel() }}</td>
+                    <td class="text-right tabular">{{ money(c.getPeriodTotalHt()) }}</td>
+                    <td>{{ c.isExpired ? '—' : date_fr(c.nextInvoiceDate) }}{% if c.active and not c.isExpired and c.nextInvoiceDate <= today %} <span class="badge badge-warning">échue</span>{% endif %}</td>
+                    <td>{{ c.endDate ? date_fr(c.endDate) : '—' }}</td>
+                    <td>{% if c.isExpired %}<span class="badge badge-muted">Terminé</span>{% elseif c.active %}<span class="badge badge-success">Actif</span>{% else %}<span class="badge badge-muted">Suspendu</span>{% endif %}</td>
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table></div>
+        {% endif %}
+    </div>
+{% endblock %}

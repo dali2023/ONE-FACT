@@ -133,6 +133,10 @@ class ReportController extends BaseController
 
         /** @var CommercialDocument $doc */
         foreach ($finDocs as $doc) {
+            // Les factures d'acompte ne sont pas comptées : le chiffre d'affaires est reconnu à la facture finale (montant intégral).
+            if ($doc->invoiceKind === 'deposit') {
+                continue;
+            }
             $sign = $doc->type === 'invoice' ? 1 : -1;
             $docTtc = (float) $doc->total * $sign;
             $docHt = (float) $doc->subtotal * $sign;
@@ -272,6 +276,9 @@ class ReportController extends BaseController
             $owners[$key]['orders']++;
         }
         foreach ($finDocs as $doc) {
+            if ($doc->invoiceKind === 'deposit') {
+                continue;
+            }
             $key = $ensureOwner($doc->owner);
             $owners[$key]['revenue'] += ((float) $doc->total) * ($doc->type === 'invoice' ? 1 : -1);
         }
