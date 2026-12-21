@@ -18,6 +18,10 @@ class StockLot
     #[ORM\Id, ORM\GeneratedValue, ORM\Column]
     public ?int $id = null;
 
+    /** Verrou optimiste : un flush concurrent sur la même ligne de stock est rejeté. */
+    #[ORM\Version, ORM\Column(type: Types::INTEGER, options: ['default' => 1])]
+    public int $version = 1;
+
     #[ORM\ManyToOne]
     #[ORM\JoinColumn(nullable: false, onDelete: 'CASCADE')]
     public ?Company $company = null;

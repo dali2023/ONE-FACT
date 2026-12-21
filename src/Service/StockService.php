@@ -28,6 +28,18 @@ class StockService
             'warehouse' => $warehouse,
             'variant' => $variant,
         ]);
+        if (!$level) {
+            // Ligne créée plus tôt dans la même unité de travail mais pas encore flushée :
+            // évite d'en créer un doublon (violation de la contrainte d'unicité au flush).
+            foreach ($this->em->getUnitOfWork()->getScheduledEntityInsertions() as $pending) {
+                if ($pending instanceof StockLevel
+                    && $pending->product === $product
+                    && $pending->warehouse === $warehouse
+                    && $pending->variant === $variant) {
+                    return $pending;
+                }
+            }
+        }
         if (!$level && $create) {
             $level = new StockLevel();
             $level->product = $product;
