@@ -234,6 +234,7 @@ class ThirdPartyController extends BaseController
             'form' => $form,
             'errors' => $errors,
             'owners' => $owners,
+            'paymentTerms' => $this->em->getRepository(\App\Entity\PaymentTerm::class)->findBy(['company' => $company, 'active' => true], ['name' => 'ASC']),
         ], 'thirdparties');
     }
 
@@ -311,6 +312,7 @@ class ThirdPartyController extends BaseController
             'discountPercent' => $tp->discountPercent,
             'source' => $tp->source ?? '',
             'owner_id' => $tp->owner?->id,
+            'payment_term_id' => $tp->paymentTermTemplate?->id,
             'notes' => $tp->notes ?? '',
         ];
     }
@@ -326,6 +328,7 @@ class ThirdPartyController extends BaseController
         $data['creditLimit'] = (string) $request->request->get('creditLimit', '0');
         $data['discountPercent'] = (string) $request->request->get('discountPercent', '0');
         $data['owner_id'] = $request->request->get('owner_id') ?: null;
+        $data['payment_term_id'] = (int) $request->request->get('payment_term_id', 0) ?: null;
 
         return $data;
     }
@@ -388,6 +391,8 @@ class ThirdPartyController extends BaseController
         $tp->category = $form['category'] ?: null;
         $tp->segment = $form['segment'] ?: null;
         $tp->paymentTerms = (int) $form['paymentTerms'];
+        $term = $form['payment_term_id'] ? $this->em->getRepository(\App\Entity\PaymentTerm::class)->find((int) $form['payment_term_id']) : null;
+        $tp->paymentTermTemplate = $term && $term->company?->id === $tp->company?->id ? $term : null;
         $tp->creditLimit = number_format((float) $form['creditLimit'], 2, '.', '');
         $tp->discountPercent = number_format((float) $form['discountPercent'], 2, '.', '');
         $tp->source = $form['source'] ?: null;

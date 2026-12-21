@@ -645,6 +645,8 @@ class DocumentController extends BaseController
             'transformHint' => $transformHint,
             'alerts' => $alerts,
             'settlement' => $settlement,
+            'schedule' => $doc->type === 'invoice' ? $this->invoices->getSchedule($doc) : [],
+            'paymentTerms' => $doc->type === 'invoice' && $doc->status === 'draft' ? $this->em->getRepository(\App\Entity\PaymentTerm::class)->findBy(['company' => $doc->company, 'active' => true], ['name' => 'ASC']) : [],
             'allocations' => $allocations,
             'sourceDeliveries' => array_values($sourceDeliveries),
             'imputedCredits' => $imputedCredits,
@@ -778,6 +780,19 @@ class DocumentController extends BaseController
                     $this->requirePerm('stock.manage');
                     $this->documents->validateDelivery($doc, $user);
                     $this->addFlash('success', sprintf('Le bon de livraison %s est validé : le stock est sorti.', $doc->number));
+                    break;
+                case 'set_payment_term':
+                    $this->requirePerm('sales.manage');
+                    if ($doc->type !== 'invoice' || $doc->status !== 'draft') {
+                        throw new \DomainException('Seule une facture brouillon peut changer d’échéancier.');
+                    }
+                    $term = (int) $request->request->get('payment_term_id', 0) ? $this->em->getRepository(\App\Entity\PaymentTerm::class)->find((int) $request->request->get('payment_term_id')) : null;
+                    if ($term && $term->company?->id !== $doc->company?->id) {
+                        throw new \DomainException('Condition de règlement invalide.');
+                    }
+                    $doc->paymentTermTemplate = $term;
+                    $this->em->flush();
+                    $this->addFlash('success', $term ? 'Échéancier appliqué : '.$term->name.'.' : 'Échéancier retiré (délai simple).');
                     break;
                 case 'validate_invoice':
                     $this->requirePerm('sales.validate');

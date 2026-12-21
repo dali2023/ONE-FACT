@@ -765,6 +765,7 @@ class DocumentService
             $terms = $invoice->paymentTerms ?? $invoice->thirdParty?->paymentTerms ?? 30;
             $invoice->dueDate = $invoice->issueDate->modify('+'.$terms.' days');
         }
+        $planned = $this->invoices->generateInstallments($invoice);
         $invoice->status = 'validated';
         $invoice->validatedAt = new \DateTimeImmutable();
         $invoice->updatedAt = new \DateTimeImmutable();
@@ -776,6 +777,7 @@ class DocumentService
         $companyDecimals = AmountService::decimalsFor($invoice->company);
         $this->audit->log('validate', 'document', $invoice->id, sprintf('Facture %s validée (%s %s)', $invoice->number, number_format((float) $invoice->total, $companyDecimals, ',', "\u{202F}"), $invoice->currency), [
             'transferred_from_deliveries' => $transferred,
+            'installments' => $planned,
         ]);
         if ($transferred > AmountService::tolerance($invoice->company)) {
             $this->audit->log('payment', 'payment', null, sprintf('Acomptes sur bons de livraison transférés vers la facture %s : %s %s', $invoice->number, number_format($transferred, $companyDecimals, ',', "\u{202F}"), $invoice->currency), [

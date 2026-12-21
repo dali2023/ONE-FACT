@@ -78,6 +78,11 @@ class ThirdParty
     #[ORM\Column]
     public int $paymentTerms = 30;
 
+    /** Condition de règlement à échéances multiples par défaut (prioritaire sur le délai simple). */
+    #[ORM\ManyToOne]
+    #[ORM\JoinColumn(nullable: true, onDelete: 'SET NULL')]
+    public ?PaymentTerm $paymentTermTemplate = null;
+
     #[ORM\Column(type: Types::DECIMAL, precision: 14, scale: 2)]
     public string $creditLimit = '0.00';
 

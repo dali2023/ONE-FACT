@@ -89,6 +89,69 @@ class InvoiceService
             $invoice->status = 'validated';
         }
         $invoice->updatedAt = new \DateTimeImmutable();
+        // L'échéance de référence = prochaine échéance non soldée (relances, retards et balance âgée en découlent).
+        if (!$invoice->installments->isEmpty()) {
+            foreach ($this->getSchedule($invoice) as $row) {
+                if ($row['status'] !== 'paid') {
+                    $invoice->dueDate = $row['installment']->dueDate;
+                    break;
+                }
+            }
+        }
+    }
+
+    /** Génère l'échéancier de la facture depuis sa condition de règlement (facture, sinon client). Retourne le nombre d'échéances. */
+    public function generateInstallments(CommercialDocument $invoice): int
+    {
+        $term = $invoice->paymentTermTemplate ?? $invoice->thirdParty?->paymentTermTemplate;
+        $invoice->installments->clear();
+        if (!$term || !$term->active || !$term->installments) {
+            return 0;
+        }
+        $decimals = AmountService::decimalsFor($invoice->company);
+        foreach ($term->schedule((float) $invoice->total, $invoice->issueDate, $decimals) as $i => $row) {
+            $inst = new \App\Entity\InvoiceInstallment();
+            $inst->invoice = $invoice;
+            $inst->position = $i;
+            $inst->dueDate = $row['date'];
+            $inst->amount = number_format($row['amount'], 3, '.', '');
+            $inst->percent = number_format($row['percent'], 2, '.', '');
+            $inst->label = $row['label'] !== '' ? mb_substr($row['label'], 0, 80) : null;
+            $invoice->installments->add($inst);
+        }
+        $invoice->dueDate = $invoice->installments->first()->dueDate;
+        $invoice->paymentTerms = $term->installments[0]['days'] ?? $invoice->paymentTerms;
+
+        return $invoice->installments->count();
+    }
+
+    /**
+     * Échéancier avec imputation chronologique des règlements et avoirs.
+     *
+     * @return list<array{installment: \App\Entity\InvoiceInstallment, covered: float, remaining: float, status: string, daysOverdue: int}>
+     */
+    public function getSchedule(CommercialDocument $invoice): array
+    {
+        $available = $this->getPaidAmount($invoice) + $this->getCreditedAmount($invoice);
+        $tol = AmountService::tolerance($invoice->company);
+        $today = new \DateTimeImmutable('today');
+        $rows = [];
+        foreach ($invoice->installments as $inst) {
+            $amount = (float) $inst->amount;
+            $covered = min($amount, max(0.0, $available));
+            $available -= $covered;
+            $remaining = round($amount - $covered, 3);
+            $overdue = $inst->dueDate < $today && $remaining > $tol;
+            $rows[] = [
+                'installment' => $inst,
+                'covered' => round($covered, 3),
+                'remaining' => $remaining,
+                'status' => $remaining <= $tol ? 'paid' : ($overdue ? 'overdue' : ($covered > $tol ? 'partial' : 'pending')),
+                'daysOverdue' => $overdue ? (int) $inst->dueDate->diff($today)->days : 0,
+            ];
+        }
+
+        return $rows;
     }
 
     public function getDaysOverdue(CommercialDocument $invoice): int

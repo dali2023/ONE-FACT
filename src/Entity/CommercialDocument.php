@@ -170,9 +170,20 @@ class CommercialDocument
     #[ORM\OrderBy(['position' => 'ASC'])]
     public Collection $lines;
 
+    /** Condition de règlement à échéances multiples (sinon délai simple en jours). */
+    #[ORM\ManyToOne]
+    #[ORM\JoinColumn(nullable: true, onDelete: 'SET NULL')]
+    public ?PaymentTerm $paymentTermTemplate = null;
+
+    /** @var Collection<int, InvoiceInstallment> */
+    #[ORM\OneToMany(mappedBy: 'invoice', targetEntity: InvoiceInstallment::class, cascade: ['persist', 'remove'], orphanRemoval: true)]
+    #[ORM\OrderBy(['position' => 'ASC'])]
+    public Collection $installments;
+
     public function __construct()
     {
         $this->lines = new ArrayCollection();
+        $this->installments = new ArrayCollection();
         $this->issueDate = new \DateTimeImmutable('today');
         $this->createdAt = new \DateTimeImmutable();
         $this->updatedAt = new \DateTimeImmutable();

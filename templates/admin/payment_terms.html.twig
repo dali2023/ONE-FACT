@@ -1,0 +1,58 @@
+{% extends 'base.html.twig' %}
+{% import '_macros.html.twig' as ui %}
+
+{% block title %}Conditions de règlement{% endblock %}
+{% block page_title %}Conditions de règlement{% endblock %}
+{% block page_subtitle %}Échéanciers multiples : acompte + solde, plusieurs échéances, fin de mois. Affectables à un client ou à une facture brouillon ; l’échéancier est figé à la validation.{% endblock %}
+
+{% block breadcrumb %}
+    <ol class="breadcrumb"><li><a href="{{ path('app_admin_settings') }}">Administration</a></li><li class="current">Conditions de règlement</li></ol>
+{% endblock %}
+
+{% block page_actions %}
+    <form method="post" style="display:inline">{{ ui.csrf() }}<input type="hidden" name="op" value="presets"><button type="submit" class="btn btn-secondary"><i data-lucide="wand-2"></i>Charger les modèles usuels</button></form>
+{% endblock %}
+
+{% block content %}
+    <div class="grid grid-2-1">
+        <div class="card">
+            <div class="card-head"><h3 class="card-title"><i data-lucide="calendar-range"></i>Modèles <span class="tab-count">{{ terms|length }}</span></h3></div>
+            {% if terms is empty %}
+                <div class="card-body"><div class="note-box">Aucun modèle. Chargez les modèles usuels ou créez le vôtre.</div></div>
+            {% else %}
+                <div class="table-wrap"><table class="table">
+                    <thead><tr><th>Code</th><th>Nom</th><th>Échéances</th><th>Statut</th><th></th></tr></thead>
+                    <tbody>
+                    {% for t in terms %}
+                        <tr style="{{ t.active ? '' : 'opacity:.5' }}">
+                            <td>{{ t.code }}</td><td><strong>{{ t.name }}</strong></td><td>{{ t.getSummary() }}</td>
+                            <td>{{ t.active ? 'Actif' : 'Inactif' }}</td>
+                            <td><form method="post">{{ ui.csrf() }}<input type="hidden" name="op" value="toggle"><input type="hidden" name="id" value="{{ t.id }}"><button type="submit" class="btn btn-ghost btn-sm">{{ t.active ? 'Désactiver' : 'Activer' }}</button></form></td>
+                        </tr>
+                    {% endfor %}
+                    </tbody>
+                </table></div>
+            {% endif %}
+        </div>
+        <form method="post" class="card" novalidate>
+            {{ ui.csrf() }}<input type="hidden" name="op" value="save">
+            <div class="card-head"><h3 class="card-title"><i data-lucide="plus"></i>Nouveau modèle</h3></div>
+            <div class="card-body">
+                <div class="form-group"><label class="form-label">Nom *</label><input type="text" name="name" class="form-control" maxlength="120"></div>
+                <div class="form-group"><label class="form-label">Code *</label><input type="text" name="code" class="form-control" maxlength="30"></div>
+                <div id="inst">
+                    {% for i in 0..2 %}
+                    <div class="form-grid inst-row" style="grid-template-columns:1fr 1fr auto 2fr">
+                        <input type="text" inputmode="decimal" name="pct[]" class="form-control" placeholder="% *">
+                        <input type="number" name="days[]" class="form-control" placeholder="Jours" min="0" max="365">
+                        <label class="switch" title="Fin de mois"><input type="checkbox" name="eom[{{ i }}]" value="1"><span>FdM</span></label>
+                        <input type="text" name="label[]" class="form-control" placeholder="Libellé" maxlength="60">
+                    </div>
+                    {% endfor %}
+                </div>
+                <span class="form-hint">Le total doit faire 100 %. Délai en jours après la date de facture ; « FdM » reporte à la fin du mois.</span>
+                <div class="mt-1"><button type="submit" class="btn btn-primary">Créer</button></div>
+            </div>
+        </form>
+    </div>
+{% endblock %}

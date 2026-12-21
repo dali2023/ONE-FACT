@@ -310,6 +310,38 @@
                 </div>
             {% endif %}
 
+            {# ---------- Échéancier ---------- #}
+            {% if isInvoice and (schedule is not empty or paymentTerms is not empty) %}
+                <div class="card">
+                    <div class="card-head"><h3 class="card-title"><i data-lucide="calendar-range"></i>Échéancier de règlement</h3></div>
+                    {% if schedule is not empty %}
+                    <div class="table-wrap"><table class="table">
+                        <thead><tr><th>#</th><th>Échéance</th><th class="text-right">Montant</th><th class="text-right">Réglé</th><th class="text-right">Reste</th><th>Statut</th></tr></thead>
+                        <tbody>
+                        {% for r in schedule %}
+                            <tr>
+                                <td>{{ loop.index }}{{ r.installment.label ? ' · ' ~ r.installment.label }}</td>
+                                <td>{{ date_fr(r.installment.dueDate) }}</td>
+                                <td class="text-right tabular">{{ money(r.installment.amount) }}</td>
+                                <td class="text-right tabular">{{ money(r.covered) }}</td>
+                                <td class="text-right tabular">{{ money(r.remaining) }}</td>
+                                <td>{% if r.status == 'paid' %}<span class="badge badge-success">Soldée</span>{% elseif r.status == 'overdue' %}<span class="badge badge-danger">En retard de {{ r.daysOverdue }} j</span>{% elseif r.status == 'partial' %}<span class="badge badge-warning">Partielle</span>{% else %}<span class="badge badge-muted">À venir</span>{% endif %}</td>
+                            </tr>
+                        {% endfor %}
+                        </tbody>
+                    </table></div>
+                    {% endif %}
+                    {% if paymentTerms is not empty and permissions.manage %}
+                        <form method="post" action="{{ path('app_document_action', {id: doc.id}) }}" class="card-body">
+                            {{ ui.csrf() }}<input type="hidden" name="action" value="set_payment_term">
+                            <div class="form-group"><label class="form-label" for="payment_term_id">Échéancier à appliquer à la validation</label>
+                                <select id="payment_term_id" name="payment_term_id" class="form-select"><option value="">— Délai simple —</option>{% for t in paymentTerms %}<option value="{{ t.id }}"{{ doc.paymentTermTemplate and doc.paymentTermTemplate.id == t.id ? ' selected' }}>{{ t.name }} ({{ t.getSummary() }})</option>{% endfor %}</select></div>
+                            <button type="submit" class="btn btn-secondary btn-sm">Appliquer</button>
+                        </form>
+                    {% endif %}
+                </div>
+            {% endif %}
+
             {# ---------- Règlements affectés (facture ou BL) ---------- #}
             {% if (isInvoice or (doc.type == 'delivery' and doc.status == 'validated')) and allocations is not empty %}
                 <div class="card">

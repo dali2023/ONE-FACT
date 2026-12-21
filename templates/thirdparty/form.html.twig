@@ -148,6 +148,11 @@
                             {{ ui.error('paymentTerms', errors) }}
                         </div>
                         <div class="form-group">
+                            <label class="form-label" for="payment_term_id">Échéancier (échéances multiples)</label>
+                            <select id="payment_term_id" name="payment_term_id" class="form-select"><option value="">— Délai simple ci-contre —</option>{% for t in paymentTerms %}<option value="{{ t.id }}"{{ form.payment_term_id == t.id ? ' selected' }}>{{ t.name }} ({{ t.getSummary() }})</option>{% endfor %}</select>
+                            <span class="form-hint">Prioritaire sur le délai simple. Paramétrable dans Administration → Conditions de règlement.</span>
+                        </div>
+                        <div class="form-group">
                             <label class="form-label" for="discountPercent">Remise contractuelle (%)</label>
                             <input type="text" inputmode="decimal" id="discountPercent" name="discountPercent" value="{{ form.discountPercent }}" class="form-control{{ errors.discountPercent is defined ? ' is-invalid' }}" placeholder="0">
                             <span class="form-hint">Appliquée automatiquement aux lignes de devis et commandes.</span>

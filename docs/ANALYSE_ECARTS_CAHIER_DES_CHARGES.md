@@ -70,7 +70,7 @@ Légende : ✅ traité · 🟡 partiel · ❌ non traité
 31. **Campagnes et listes de prospection (§5.2)**, **concurrents** sur l'opportunité.
 
 ### Facturation / finance
-32. **Échéanciers multiples** (plusieurs échéances, fin de mois, acompte + solde — §10.2) : un seul délai de paiement par tiers.
+32. ~~**Échéanciers multiples** (§10.2)~~ — **traité le 21/12/2026** : conditions de règlement paramétrables (`/admin/conditions-reglement` : % + délai + fin de mois), affectables au client ou à une facture brouillon, échéancier figé à la validation, règlements et avoirs imputés chronologiquement, échéance de référence = prochaine non soldée (relances, retards, balance âgée). Migration `Version20261221170000`. Reste : escompte pour paiement anticipé, pénalités de retard, échéancier sur commandes fournisseurs.
 33. **Litiges, promesses de paiement, niveaux de relance paramétrables, modèles de courriers (§10.4)**.
 34. **Trop-perçus / avances non affectées (§10.3)** : à confirmer, non repéré.
 
