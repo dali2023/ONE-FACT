@@ -1,0 +1,61 @@
+{% extends 'base.html.twig' %}
+{% import '_macros.html.twig' as ui %}
+
+{% block title %}Import d’articles{% endblock %}
+{% block page_title %}Import d’articles{% endblock %}
+{% block page_subtitle %}Importez un fichier Excel ou CSV : les colonnes sont reconnues automatiquement puis mappables à votre guise.{% endblock %}
+
+{% block breadcrumb %}
+    <ol class="breadcrumb">
+        <li><a href="{{ path('app_products') }}">Catalogue</a></li>
+        <li class="current">Import</li>
+    </ol>
+{% endblock %}
+
+{% block page_actions %}
+    <a href="{{ path('app_product_import_template') }}" class="btn btn-secondary"><i data-lucide="download"></i>Télécharger un fichier modèle</a>
+    <a href="{{ path('app_products') }}" class="btn btn-secondary"><i data-lucide="arrow-left"></i>Retour au catalogue</a>
+{% endblock %}
+
+{% block content %}
+    <div class="grid grid-2-1">
+        <div class="stack">
+            <form method="post" action="{{ path('app_product_import') }}" enctype="multipart/form-data" class="card" novalidate>
+                {{ ui.csrf() }}
+                <div class="card-head">
+                    <div>
+                        <h3 class="card-title"><i data-lucide="file-spreadsheet"></i>1. Choisir le fichier</h3>
+                        <p class="card-subtitle">Formats : .xlsx, .csv, .tsv — 10 Mo et 20 000 lignes maximum. La première ligne doit contenir les en-têtes.</p>
+                    </div>
+                </div>
+                <div class="card-body">
+                    {% if error %}<div class="alert alert-danger"><i data-lucide="alert-circle"></i><div>{{ error }}</div></div>{% endif %}
+                    <div class="form-group">
+                        <label class="form-label" for="file">Fichier Excel ou CSV <span class="req">*</span></label>
+                        <input type="file" id="file" name="file" class="form-control" accept=".xlsx,.csv,.tsv,.txt" required>
+                    </div>
+                    {% if models %}
+                        <div class="note-box mt-2"><i data-lucide="bookmark"></i> {{ models|length }} modèle(s) de mappage enregistré(s) : celui dont les en-têtes correspondent sera appliqué automatiquement.</div>
+                    {% endif %}
+                </div>
+                <div class="card-foot">
+                    <button type="submit" class="btn btn-primary"><i data-lucide="upload"></i>Téléverser et continuer</button>
+                </div>
+            </form>
+        </div>
+        <div class="stack">
+            <div class="card">
+                <div class="card-head"><h3 class="card-title"><i data-lucide="list-checks"></i>Champs importables</h3></div>
+                <div class="card-body">
+                    {% for group in ['Article', 'Variante', 'Stock'] %}
+                        <h4 class="section-title">{{ group }}</h4>
+                        <ul class="plain-list">
+                            {% for key, f in fields|filter(f => f[1] == group) %}<li>{{ f[0] }}</li>{% endfor %}
+                        </ul>
+                    {% endfor %}
+                    <p class="text-soft text-sm mt-2">Plusieurs lignes avec le même SKU = un article et ses variantes (taille, couleur, attributs libres).</p>
+                </div>
+            </div>
+        </div>
+    </div>
+{% endblock %}

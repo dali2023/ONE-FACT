@@ -1,0 +1,117 @@
+{% extends 'base.html.twig' %}
+{% import '_macros.html.twig' as ui %}
+
+{% block title %}Import d’articles — mappage{% endblock %}
+{% block page_title %}Mappage des colonnes{% endblock %}
+{% block page_subtitle %}{{ filename }} — {{ data.rows|length }} ligne(s) de données{% if data.truncated %} (tronqué à {{ data.rows|length }}){% endif %}.{% endblock %}
+
+{% block breadcrumb %}
+    <ol class="breadcrumb">
+        <li><a href="{{ path('app_products') }}">Catalogue</a></li>
+        <li><a href="{{ path('app_product_import') }}">Import</a></li>
+        <li class="current">Mappage</li>
+    </ol>
+{% endblock %}
+
+{% block page_actions %}
+    <a href="{{ path('app_product_import') }}" class="btn btn-secondary"><i data-lucide="arrow-left"></i>Changer de fichier</a>
+{% endblock %}
+
+{% block content %}
+    {% if data.sheets|length > 1 %}
+        <div class="card mb-2"><div class="card-body">
+            <strong>Feuille :</strong>
+            {% for s in data.sheets %}
+                <a href="{{ path('app_product_import_mapping', {token: token, sheet: loop.index0}) }}" class="btn btn-sm {{ data.sheet == loop.index0 ? 'btn-primary' : 'btn-secondary' }}">{{ s }}</a>
+            {% endfor %}
+        </div></div>
+    {% endif %}
+    <form method="post" action="{{ path('app_product_import_analyze', {token: token}) }}" novalidate>
+        {{ ui.csrf() }}
+        <input type="hidden" name="sheet" value="{{ data.sheet }}">
+        <div class="card mb-2">
+            <div class="card-head">
+                <div>
+                    <h3 class="card-title"><i data-lucide="columns-3"></i>2. Associer chaque colonne à un champ</h3>
+                    <p class="card-subtitle">Colonnes reconnues automatiquement : vérifiez et corrigez si besoin. « — Ignorer — » exclut la colonne. Le SKU est obligatoire.</p>
+                </div>
+            </div>
+            <div class="table-wrap">
+                <table class="table">
+                    <thead><tr><th>Colonne du fichier</th><th>Aperçu</th><th>Champ de destination</th></tr></thead>
+                    <tbody>
+                        {% for header in data.headers %}
+                            {% set i = loop.index0 %}
+                            <tr>
+                                <td><strong>{{ header }}</strong></td>
+                                <td><small>{% for r in preview|slice(0, 3) %}{{ r[i] ?? '' }}{% if not loop.last %} · {% endif %}{% endfor %}</small></td>
+                                <td>
+                                    <select name="map[{{ i }}]" class="form-select">
+                                        <option value="">— Ignorer —</option>
+                                        {% for group in groups %}
+                                            <optgroup label="{{ group }}">
+                                                {% for key, f in fields|filter(f => f[1] == group) %}
+                                                    <option value="{{ key }}"{{ mapping[i] == key ? ' selected' }}>{{ f[0] }}</option>
+                                                {% endfor %}
+                                            </optgroup>
+                                        {% endfor %}
+                                    </select>
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <div class="card mb-2">
+            <div class="card-head"><h3 class="card-title"><i data-lucide="sliders-horizontal"></i>3. Options d’import</h3></div>
+            <div class="card-body">
+                <div class="form-grid">
+                    <div class="form-group">
+                        <label class="form-label" for="on_existing">Article déjà existant (même SKU)</label>
+                        <select id="on_existing" name="on_existing" class="form-select">
+                            <option value="update"{{ options.on_existing|default('update') == 'update' ? ' selected' }}>Mettre à jour les champs renseignés</option>
+                            <option value="skip"{{ options.on_existing|default('update') == 'skip' ? ' selected' }}>Ignorer (ne rien modifier)</option>
+                        </select>
+                        <span class="form-hint">Les cellules vides ne remplacent jamais une valeur existante.</span>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label" for="default_type">Type par défaut (si non mappé)</label>
+                        <select id="default_type" name="default_type" class="form-select">
+                            <option value="stockable"{{ options.default_type|default('stockable') == 'stockable' ? ' selected' }}>Article stockable</option>
+                            <option value="service"{{ options.default_type|default('stockable') == 'service' ? ' selected' }}>Service / prestation</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label" for="default_unit">Unité par défaut</label>
+                        <input type="text" id="default_unit" name="default_unit" class="form-control" maxlength="20" value="{{ options.default_unit|default('u') }}">
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label" for="default_warehouse_id">Dépôt du stock initial (si non mappé)</label>
+                        <select id="default_warehouse_id" name="default_warehouse_id" class="form-select">
+                            {% for w in warehouses %}<option value="{{ w.id }}"{{ options.default_warehouse_id|default(0) == w.id ? ' selected' }}>{{ w.name }} ({{ w.code }})</option>{% endfor %}
+                        </select>
+                        <span class="form-hint">Le stock initial n’est enregistré que pour les articles/variantes créés par l’import.</span>
+                    </div>
+                    <div class="form-group span-2">
+                        <label class="form-label" for="model_name">Enregistrer ce mappage comme modèle (optionnel)</label>
+                        <input type="text" id="model_name" name="model_name" class="form-control" maxlength="120" placeholder="Ex. Catalogue fournisseur Textile" list="modelNames">
+                        <datalist id="modelNames">{% for m in models %}<option value="{{ m.name }}">{% endfor %}</datalist>
+                        <span class="form-hint">Il sera réappliqué automatiquement aux fichiers ayant les mêmes en-têtes.</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="card mb-2">
+            <div class="card-head"><h3 class="card-title"><i data-lucide="table"></i>Aperçu des {{ preview|length }} premières lignes</h3></div>
+            <div class="table-wrap"><table class="table">
+                <thead><tr>{% for h in data.headers %}<th>{{ h }}</th>{% endfor %}</tr></thead>
+                <tbody>{% for r in preview %}<tr>{% for c in r %}<td>{{ c }}</td>{% endfor %}</tr>{% endfor %}</tbody>
+            </table></div>
+        </div>
+
+        <button type="submit" class="btn btn-primary btn-lg"><i data-lucide="search-check"></i>Analyser (aucune donnée modifiée)</button>
+    </form>
+{% endblock %}

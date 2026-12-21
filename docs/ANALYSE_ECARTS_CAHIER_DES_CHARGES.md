@@ -84,7 +84,7 @@ Légende : ✅ traité · 🟡 partiel · ❌ non traité
 39. **OAuth2/OIDC pour l'API** (jetons Bearer personnels seulement) ; **webhooks entrants / file de messages**.
 40. **Permissions granulaires (§2.2)** : seuils de montant/remise/marge par rôle, restrictions par dépôt/site, séparation créateur/validateur, rôles personnalisables. Actuellement : 6 rôles figés dans `PermissionService::ROLE_PERMISSIONS`.
 41. **Hiérarchie société > établissement > agence > magasin**, **numérotation par établissement/exercice**, **transferts inter-sociétés** (§2.3).
-42. **Imports CSV/XLSX avec assistant de mapping, prévisualisation, rapport d'erreurs, reprise, tâche de fond** (§16.5) et le « **modèle d'import intelligent** » demandé en §4.3. Seul l'import de relevé bancaire existe.
+42. ~~Imports CSV/XLSX avec assistant de mapping~~ — **traité pour les articles le 21/12/2026** (mappage dynamique, simulation, rapport d'erreurs, modèles enregistrés, variantes taille/couleur, stock initial). Reste : import des tiers (clients/fournisseurs), exécution en tâche de fond pour les très gros fichiers, reprise après échec partiel.
 43. **Files de tâches asynchrones** (Messenger/Redis) : e-mails, webhooks, imports, relances synchrones.
 44. **Masquage des données sensibles dans les journaux, antivirus des fichiers, chiffrement des sauvegardes** : non implémentés / non vérifiés.
 

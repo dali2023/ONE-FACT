@@ -1,0 +1,109 @@
+{% extends 'base.html.twig' %}
+{% import '_macros.html.twig' as ui %}
+
+{% block title %}Import d’articles — {{ result ? 'résultat' : 'contrôle' }}{% endblock %}
+{% block page_title %}{{ result ? 'Import terminé' : 'Contrôle avant import' }}{% endblock %}
+{% block page_subtitle %}{{ filename }}{% endblock %}
+
+{% block breadcrumb %}
+    <ol class="breadcrumb">
+        <li><a href="{{ path('app_products') }}">Catalogue</a></li>
+        <li><a href="{{ path('app_product_import') }}">Import</a></li>
+        <li class="current">{{ result ? 'Résultat' : 'Contrôle' }}</li>
+    </ol>
+{% endblock %}
+
+{% block page_actions %}
+    <a href="{{ path('app_products') }}" class="btn btn-secondary"><i data-lucide="package"></i>Catalogue</a>
+{% endblock %}
+
+{% block content %}
+    {% set s = plan.summary %}
+    {% if plan.fatal %}
+        <div class="alert alert-danger"><i data-lucide="alert-circle"></i><div>{% for f in plan.fatal %}{{ f }}<br>{% endfor %}</div></div>
+        <a href="{{ path('app_product_import_mapping', {token: token, sheet: data.sheet}) }}" class="btn btn-primary"><i data-lucide="arrow-left"></i>Corriger le mappage</a>
+    {% else %}
+        {% if result %}
+            <div class="alert alert-success"><i data-lucide="check-circle-2"></i><div>
+                <strong>{{ result.articles_created }} article(s) créé(s), {{ result.articles_updated }} mis à jour</strong>
+                — {{ result.variants_created }} variante(s) créée(s), {{ result.variants_updated }} mise(s) à jour,
+                {{ result.stock_movements }} mouvement(s) de stock initial, {{ result.articles_skipped }} ignoré(s), {{ result.articles_rejected }} rejeté(s) pour erreur.
+            </div></div>
+        {% endif %}
+        <div class="kpi-grid">
+            <div class="kpi-card"><span class="kpi-label">Articles détectés</span><div class="kpi-value">{{ s.articles }}</div></div>
+            <div class="kpi-card"><span class="kpi-label">À créer</span><div class="kpi-value text-success">{{ s.articles_create }}</div></div>
+            <div class="kpi-card"><span class="kpi-label">À mettre à jour</span><div class="kpi-value">{{ s.articles_update }}</div></div>
+            <div class="kpi-card"><span class="kpi-label">Variantes (nouvelles / maj)</span><div class="kpi-value">{{ s.variants_create }} / {{ s.variants_update }}</div></div>
+            <div class="kpi-card"><span class="kpi-label">En erreur</span><div class="kpi-value text-danger">{{ s.articles_error + s.errors }}</div></div>
+            <div class="kpi-card"><span class="kpi-label">Avertissements</span><div class="kpi-value text-warning">{{ s.warnings }}</div></div>
+        </div>
+
+        {% if plan.errors %}
+            <div class="card mb-2">
+                <div class="card-head"><h3 class="card-title"><i data-lucide="x-circle"></i>Lignes rejetées ({{ plan.errors|length }})</h3></div>
+                <div class="card-body"><ul class="plain-list">{% for e in plan.errors|slice(0, 100) %}<li>Ligne {{ e.line }} : {{ e.message }}</li>{% endfor %}</ul></div>
+            </div>
+        {% endif %}
+
+        <div class="card mb-2">
+            <div class="card-head"><h3 class="card-title"><i data-lucide="list"></i>Détail par article{% if plan.articles|length > 200 %} (200 premiers){% endif %}</h3></div>
+            <div class="table-wrap"><table class="table">
+                <thead><tr><th>SKU</th><th>Désignation</th><th>Action</th><th>Variantes</th><th>Stock initial</th><th>Contrôles</th></tr></thead>
+                <tbody>
+                {% for a in plan.articles|slice(0, 200) %}
+                    <tr>
+                        <td><span class="code-tag">{{ a.sku }}</span><div><small>ligne{{ a.lines|length > 1 ? 's' }} {{ a.lines|join(', ') }}</small></div></td>
+                        <td>{{ a.data.name ?? '—' }}</td>
+                        <td>
+                            {% if a.errors %}<span class="badge badge-danger">Rejeté</span>
+                            {% elseif a.action == 'create' %}<span class="badge badge-success">Création</span>
+                            {% elseif a.action == 'update' %}<span class="badge badge-info">Mise à jour</span>
+                            {% else %}<span class="badge badge-muted">Ignoré</span>{% endif %}
+                        </td>
+                        <td>
+                            {% for v in a.variants %}
+                                <div><span class="code-tag">{{ v.sku }}</span>
+                                {% for k, val in v.attributes %}<small>{{ k }} : {{ val }}</small>{% if not loop.last %} · {% endif %}{% endfor %}
+                                <span class="badge badge-{{ v.action == 'create' ? 'success' : (v.action == 'update' ? 'info' : 'muted') }}">{{ v.action == 'create' ? 'nouvelle' : (v.action == 'update' ? 'maj' : 'ignorée') }}</span></div>
+                            {% else %}—{% endfor %}
+                        </td>
+                        <td>
+                            {% set total = a.stock.qty ?? 0 %}
+                            {% for v in a.variants %}{% set total = total + (v.stock.qty ?? 0) %}{% endfor %}
+                            {{ total > 0 ? total : '—' }}
+                        </td>
+                        <td>
+                            {% for e in a.errors %}<div class="text-danger"><small>{{ e }}</small></div>{% endfor %}
+                            {% for w in a.warnings %}<div class="text-warning"><small>{{ w }}</small></div>{% endfor %}
+                        </td>
+                    </tr>
+                {% endfor %}
+                </tbody>
+            </table></div>
+        </div>
+
+        {% if not result %}
+            <form method="post" action="{{ path('app_product_import_execute', {token: token}) }}" class="card">
+                {{ ui.csrf() }}
+                <input type="hidden" name="sheet" value="{{ data.sheet }}">
+                {% for i, t in mapping %}<input type="hidden" name="map[{{ i }}]" value="{{ t }}">{% endfor %}
+                <input type="hidden" name="on_existing" value="{{ options.on_existing }}">
+                <input type="hidden" name="default_type" value="{{ options.default_type }}">
+                <input type="hidden" name="default_unit" value="{{ options.default_unit }}">
+                <input type="hidden" name="default_warehouse_id" value="{{ options.default_warehouse_id }}">
+                <input type="hidden" name="model_name" value="{{ model_name }}">
+                <div class="card-body d-flex align-center justify-between gap-2">
+                    <span>Les articles en erreur sont ignorés ; tous les autres sont importés dans une seule transaction (tout ou rien).{% if model_name %} Le mappage sera enregistré sous « {{ model_name }} ».{% endif %}</span>
+                    <span>
+                        <a href="{{ path('app_product_import_mapping', {token: token, sheet: data.sheet}) }}" class="btn btn-secondary"><i data-lucide="arrow-left"></i>Modifier le mappage</a>
+                        <button type="submit" class="btn btn-primary" {{ (s.articles_create + s.articles_update + s.variants_create + s.variants_update) == 0 ? 'disabled' }}><i data-lucide="database-zap"></i>Importer maintenant</button>
+                    </span>
+                </div>
+            </form>
+        {% else %}
+            <a href="{{ path('app_products') }}" class="btn btn-primary"><i data-lucide="package"></i>Voir le catalogue</a>
+            <a href="{{ path('app_product_import') }}" class="btn btn-secondary"><i data-lucide="upload"></i>Nouvel import</a>
+        {% endif %}
+    {% endif %}
+{% endblock %}
