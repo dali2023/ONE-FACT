@@ -1,0 +1,105 @@
+{% extends 'base.html.twig' %}
+{% import '_macros.html.twig' as ui %}
+
+{% block title %}Générateur d’états{% endblock %}
+{% block page_title %}Générateur d’états{% endblock %}
+{% block page_subtitle %}Composez un état : jeu de données, colonnes, filtres, regroupement, tri — puis enregistrez la vue et exportez-la.{% endblock %}
+{% block breadcrumb %}<ol class="breadcrumb"><li><a href="{{ path('app_reports') }}">Rapports</a></li><li class="current">Générateur</li></ol>{% endblock %}
+
+{% block content %}
+{% set fieldKeys = fields|keys %}
+<div class="grid" style="display:grid;grid-template-columns:minmax(0,1fr) 16rem;gap:16px;align-items:start">
+<div>
+    <form method="get" action="{{ path('app_report_builder') }}" id="builderForm" class="card mb-2"><div class="card-body">
+        <div class="form-grid">
+            <div class="form-group span-full">
+                <label class="form-label" for="dataset">Jeu de données</label>
+                <select name="dataset" id="dataset" class="form-select" onchange="this.form.querySelectorAll('input[name=\'columns[]\']').forEach(function(i){i.checked=false});this.form.removeAttribute('data-run');this.form.querySelector('[name=run]').disabled=true;this.form.submit()">
+                    {% for key, ds in datasets %}<option value="{{ key }}"{{ spec.dataset == key ? ' selected' }}>{{ ds.label }}</option>{% endfor %}
+                </select>
+            </div>
+            <div class="form-group span-full">
+                <label class="form-label">Colonnes <small class="text-muted">(aucune cochée = 6 premières)</small></label>
+                <div style="display:flex;flex-wrap:wrap;gap:6px 16px">
+                    {% for key, f in fields %}<label class="switch" style="min-width:12rem"><input type="checkbox" name="columns[]" value="{{ key }}"{{ key in spec.columns ? ' checked' }}><span>{{ f.label }}</span></label>{% endfor %}
+                </div>
+            </div>
+            <div class="form-group span-full">
+                <label class="form-label">Filtres <small class="text-muted">(dates : AAAA-MM-JJ ou JJ/MM/AAAA)</small></label>
+                {% for f in spec.filtersPadded %}
+                    <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-bottom:4px">
+                        <select name="f_field[]" class="form-select"><option value="">— champ —</option>{% for key, fd in fields %}<option value="{{ key }}"{{ f.field == key ? ' selected' }}>{{ fd.label }}</option>{% endfor %}</select>
+                        <select name="f_op[]" class="form-select">{% for k, l in operators %}<option value="{{ k }}"{{ f.op == k ? ' selected' }}>{{ l }}</option>{% endfor %}</select>
+                        <input type="text" name="f_value[]" class="form-control" value="{{ f.value }}" placeholder="valeur">
+                    </div>
+                {% endfor %}
+            </div>
+            <div class="form-group">
+                <label class="form-label" for="groupBy">Regrouper par</label>
+                <select name="groupBy" id="groupBy" class="form-select"><option value="">Aucun regroupement</option>{% for key, f in fields %}<option value="{{ key }}"{{ spec.groupBy == key ? ' selected' }}>{{ f.label }}</option>{% endfor %}</select>
+                <span class="form-hint">Les colonnes numériques cochées sont totalisées par groupe.</span>
+            </div>
+            <div class="form-group">
+                <label class="form-label" for="sortBy">Trier par</label>
+                <div style="display:flex;gap:6px">
+                    <select name="sortBy" id="sortBy" class="form-select"><option value="">—</option>{% for key, f in fields %}<option value="{{ key }}"{{ spec.sortBy == key ? ' selected' }}>{{ f.label }}</option>{% endfor %}</select>
+                    <select name="sortDir" class="form-select" style="max-width:8rem"><option value="asc"{{ spec.sortDir == 'asc' ? ' selected' }}>Croissant</option><option value="desc"{{ spec.sortDir == 'desc' ? ' selected' }}>Décroissant</option></select>
+                </div>
+            </div>
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">
+            <button type="submit" name="run" value="1" class="btn btn-primary"><i data-lucide="play"></i> Générer</button>
+            {% if canExport and result %}
+                <button type="submit" name="format" value="xlsx" class="btn btn-secondary"><i data-lucide="file-spreadsheet"></i> XLSX</button>
+                <button type="submit" name="format" value="csv" class="btn btn-secondary"><i data-lucide="file-down"></i> CSV</button>
+                <button type="submit" name="format" value="pdf" class="btn btn-secondary" formtarget="_blank"><i data-lucide="file-text"></i> PDF</button>
+            {% endif %}
+        </div>
+    </div></form>
+
+    {% if error %}<div class="note-box mb-2">{{ error }}</div>{% endif %}
+
+    {% if result %}
+    <div class="card mb-2">
+        <div class="card-header"><strong>{{ view ? view.name : 'Résultat' }}</strong> <span class="text-muted">— {{ result.count }} ligne(s){{ result.grouped ? ' (regroupées)' : '' }}</span>{% if result.truncated %} <span class="badge badge-warning">Tronqué à 5 000 lignes : affinez les filtres</span>{% endif %}</div>
+        {% if result.rows is empty %}<div class="card-body"><div class="note-box">Aucune ligne ne correspond aux filtres.</div></div>{% else %}
+        <div class="table-wrap"><table class="table">
+            <thead><tr>{% for h in result.headers %}<th{% if h.type in ['number','money'] %} class="text-right"{% endif %}>{{ h.label }}</th>{% endfor %}</tr></thead>
+            <tbody>
+            {% for row in result.rows|slice(0, 500) %}<tr>{% for h in result.headers %}{% set v = row[h.key] ?? '' %}<td{% if h.type in ['number','money'] %} class="text-right tabular"{% endif %}>{% if h.type == 'money' and v is not same as('') %}{{ money(v) }}{% elseif h.type == 'number' and v is not same as('') %}{{ qty(v) }}{% else %}{{ v }}{% endif %}</td>{% endfor %}</tr>{% endfor %}
+            </tbody>
+            {% if result.totals %}<tfoot><tr>{% for h in result.headers %}<th{% if h.type in ['number','money'] %} class="text-right tabular"{% endif %}>{% if result.totals[h.key] is defined %}{{ h.type == 'money' ? money(result.totals[h.key]) : qty(result.totals[h.key]) }}{% elseif loop.first %}Total{% endif %}</th>{% endfor %}</tr></tfoot>{% endif %}
+        </table></div>
+        {% if result.rows|length > 500 %}<div class="card-body text-muted">Aperçu limité aux 500 premières lignes ; les exports contiennent tout le résultat.</div>{% endif %}
+        {% endif %}
+    </div>
+
+    <form method="post" action="{{ path('app_report_builder_save') }}" class="card"><div class="card-body">
+        {{ ui.csrf() }}
+        <input type="hidden" name="dataset" value="{{ spec.dataset }}">
+        {% for c in spec.columns %}<input type="hidden" name="columns[]" value="{{ c }}">{% endfor %}
+        {% for f in spec.filters %}<input type="hidden" name="f_field[]" value="{{ f.field }}"><input type="hidden" name="f_op[]" value="{{ f.op }}"><input type="hidden" name="f_value[]" value="{{ f.value }}">{% endfor %}
+        <input type="hidden" name="groupBy" value="{{ spec.groupBy }}"><input type="hidden" name="sortBy" value="{{ spec.sortBy }}"><input type="hidden" name="sortDir" value="{{ spec.sortDir }}">
+        {% if view and (view.owner and view.owner.id == userId or canAdmin) %}<input type="hidden" name="id" value="{{ view.id }}">{% endif %}
+        <div style="display:flex;gap:8px;align-items:end;flex-wrap:wrap">
+            <div class="form-group" style="flex:1;min-width:14rem;margin:0"><label class="form-label" for="viewName">Enregistrer cette vue sous le nom</label><input type="text" id="viewName" name="name" class="form-control" maxlength="120" value="{{ view ? view.name : '' }}" required></div>
+            <label class="switch"><input type="checkbox" name="shared" value="1"{{ view and view.shared ? ' checked' }}><span>Partager avec la société</span></label>
+            <button type="submit" class="btn btn-primary"><i data-lucide="save"></i> {{ view ? 'Mettre à jour' : 'Enregistrer' }}</button>
+        </div>
+    </div></form>
+    {% endif %}
+</div>
+
+<aside class="card"><div class="card-header"><strong>Vues enregistrées</strong></div>
+    <div class="card-body" style="display:flex;flex-direction:column;gap:6px">
+        {% for v in saved %}
+            <div style="display:flex;justify-content:space-between;gap:4px;align-items:center">
+                <a href="{{ path('app_report_builder', {id: v.id}) }}"{% if view and view.id == v.id %} style="font-weight:700"{% endif %}>{{ v.name }}</a>
+                <span>{% if v.shared %}<span class="badge badge-muted" title="Partagée">partagée</span>{% endif %}
+                {% if v.owner and v.owner.id == userId or canAdmin %}<form method="post" action="{{ path('app_report_builder_delete', {id: v.id}) }}" style="display:inline">{{ ui.csrf() }}<button class="btn btn-ghost btn-sm" type="submit" title="Supprimer" onclick="return confirm('Supprimer cette vue ?')"><i data-lucide="trash-2"></i></button></form>{% endif %}</span>
+            </div>
+        {% else %}<div class="text-muted">Aucune vue enregistrée.</div>{% endfor %}
+    </div>
+</aside>
+</div>
+{% endblock %}

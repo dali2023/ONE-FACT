@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8">
+<style>
+ body{font-family:'DejaVu Sans',sans-serif;font-size:9px;color:#1a2233}
+ h1{font-size:15px;margin:0 0 2px} .meta{color:#667;margin-bottom:10px}
+ table{width:100%;border-collapse:collapse} th{background:#e8eeff;text-align:left;padding:4px 5px;border-bottom:1px solid #b9c6ee}
+ td{padding:3px 5px;border-bottom:1px solid #e3e7f0} .r{text-align:right} tfoot td{font-weight:bold;border-top:2px solid #b9c6ee}
+</style></head><body>
+<h1>{{ title }}</h1>
+<div class="meta">{{ company.name }} · {{ dataset }} · {{ result.count }} ligne(s){% if result.grouped %} (regroupé){% endif %} · généré le {{ generatedAt|date('d/m/Y H:i') }}{% if result.truncated %} · <strong>résultat tronqué</strong>{% endif %}</div>
+<table>
+<thead><tr>{% for h in result.headers %}<th{% if h.type in ['number','money'] %} class="r"{% endif %}>{{ h.label }}</th>{% endfor %}</tr></thead>
+<tbody>
+{% for row in result.rows %}<tr>{% for h in result.headers %}{% set v = row[h.key] ?? '' %}<td{% if h.type in ['number','money'] %} class="r"{% endif %}>{% if h.type == 'money' %}{{ v is not same as('') ? v|number_format(2, ',', ' ') : v }}{% elseif h.type == 'number' %}{{ v is not same as('') ? v|number_format(v == v|round ? 0 : 3, ',', ' ') : v }}{% else %}{{ v }}{% endif %}</td>{% endfor %}</tr>{% endfor %}
+</tbody>
+{% if result.totals %}<tfoot><tr>{% for h in result.headers %}<td{% if h.type in ['number','money'] %} class="r"{% endif %}>{% if result.totals[h.key] is defined %}{{ result.totals[h.key]|number_format(2, ',', ' ') }}{% elseif loop.first %}Total{% endif %}</td>{% endfor %}</tr></tfoot>{% endif %}
+</table></body></html>

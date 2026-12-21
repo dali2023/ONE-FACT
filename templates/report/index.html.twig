@@ -6,6 +6,7 @@
 {% block page_subtitle %}Analysez l’activité commerciale du {{ from|date('d/m/Y') }} au {{ to|date('d/m/Y') }} : ventes, marges, encours, stocks et performance par commercial.{% endblock %}
 
 {% block page_actions %}
+    <a href="{{ path('app_report_builder') }}" class="btn btn-secondary"><i data-lucide="sliders-horizontal"></i>Générateur d’états</a>
     {% if canExport %}
         <div class="dropdown" data-dropdown>
             <button type="button" class="btn btn-primary dropdown-toggle" data-dropdown-toggle><i data-lucide="download"></i>Exporter en CSV</button>

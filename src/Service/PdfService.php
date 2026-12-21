@@ -66,6 +66,22 @@ class PdfService
         return $bestPdf;
     }
 
+    /** Rend un gabarit Twig quelconque en PDF A4 (états, listes). */
+    public function renderTemplate(string $template, array $data, string $orientation = 'landscape'): string
+    {
+        $options = new Options();
+        $options->set('defaultFont', 'DejaVu Sans');
+        $options->set('isRemoteEnabled', false);
+        $options->set('isHtml5ParserEnabled', true);
+        $options->set('chroot', false);
+        $dompdf = new Dompdf($options);
+        $dompdf->loadHtml($this->twig->render($template, $data), 'UTF-8');
+        $dompdf->setPaper('A4', $orientation);
+        $dompdf->render();
+
+        return (string) $dompdf->output();
+    }
+
     /**
      * @param array<string, mixed> $data
      * @return array{0: string, 1: int}
