@@ -1,0 +1,21 @@
+{% extends 'base.html.twig' %}
+{% import '_macros.html.twig' as ui %}
+
+{% block title %}Doublons de tiers{% endblock %}
+{% block page_title %}Doublons de tiers{% endblock %}
+{% block page_subtitle %}Fiches proches (identifiant fiscal, e-mail, raison sociale, téléphone). La fusion reporte documents, règlements, opportunités… sur la fiche conservée.{% endblock %}
+{% block breadcrumb %}<ol class="breadcrumb"><li><a href="{{ path('app_thirdparties') }}">Tiers</a></li><li class="current">Doublons</li></ol>{% endblock %}
+
+{% block content %}
+{% for g in groups %}
+<div class="card mb-2">
+    <div class="card-head"><h3 class="card-title"><i data-lucide="copy"></i>{{ g.reason }}</h3></div>
+    <div class="table-wrap"><table class="table"><thead><tr><th>Code</th><th>Nom</th><th>Type</th><th>E-mail</th><th>Ville</th><th></th></tr></thead><tbody>
+    {% for t in g.items %}<tr><td>{{ t.code }}</td><td><a href="{{ path('app_thirdparty_show', {id: t.id}) }}">{{ t.name }}</a></td><td>{{ t.getTypeLabel() }}</td><td>{{ t.email ?: '—' }}</td><td>{{ t.city ?: '—' }}</td>
+        <td>{% if loop.index > 1 %}<form method="post" onsubmit="return confirm('Fusionner {{ t.code }} dans {{ g.items[0].code }} ? Action irréversible.')">{{ ui.csrf() }}<input type="hidden" name="keep" value="{{ g.items[0].id }}"><input type="hidden" name="drop" value="{{ t.id }}"><button class="btn btn-secondary btn-sm" type="submit">Fusionner dans {{ g.items[0].code }}</button></form>{% endif %}</td></tr>{% endfor %}
+    </tbody></table></div>
+</div>
+{% else %}
+<div class="card"><div class="card-body text-muted">Aucun doublon détecté.</div></div>
+{% endfor %}
+{% endblock %}

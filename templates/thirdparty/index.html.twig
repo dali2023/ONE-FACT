@@ -6,6 +6,7 @@
 {% block page_subtitle %}Pilotez votre portefeuille : coordonnées, encours, chiffre d’affaires et historique commercial de chaque tiers.{% endblock %}
 
 {% block page_actions %}
+    {% if can('thirdparty.manage') %}<a href="{{ path('app_thirdparty_duplicates') }}" class="btn btn-secondary"><i data-lucide="copy"></i>Doublons</a>{% endif %}
     {% if can('thirdparty.manage') %}<a href="{{ path('app_thirdparty_import') }}" class="btn btn-secondary"><i data-lucide="upload"></i>Importer</a>{% endif %}
     {% if can('thirdparty.manage') %}
         <div class="dropdown" data-dropdown>

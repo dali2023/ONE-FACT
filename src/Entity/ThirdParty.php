@@ -113,8 +113,18 @@ class ThirdParty
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE)]
     public \DateTimeImmutable $updatedAt;
 
+    /** @var \Doctrine\Common\Collections\Collection<int, ThirdPartyContact> */
+    #[ORM\OneToMany(targetEntity: ThirdPartyContact::class, mappedBy: 'thirdParty', cascade: ['persist', 'remove'], orphanRemoval: true)]
+    public \Doctrine\Common\Collections\Collection $contacts;
+
+    /** @var \Doctrine\Common\Collections\Collection<int, ThirdPartyAddress> */
+    #[ORM\OneToMany(targetEntity: ThirdPartyAddress::class, mappedBy: 'thirdParty', cascade: ['persist', 'remove'], orphanRemoval: true)]
+    public \Doctrine\Common\Collections\Collection $addresses;
+
     public function __construct()
     {
+        $this->contacts = new \Doctrine\Common\Collections\ArrayCollection();
+        $this->addresses = new \Doctrine\Common\Collections\ArrayCollection();
         $this->createdAt = new \DateTimeImmutable();
         $this->updatedAt = new \DateTimeImmutable();
     }

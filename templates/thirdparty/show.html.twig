@@ -153,6 +153,20 @@
             </div>
             <div class="stack">
                 <div class="card">
+                    <div class="card-head"><h3 class="card-title"><i data-lucide="contact"></i>Contacts &amp; adresses</h3></div>
+                    <div class="card-body">
+                        {% for c in tp.contacts %}<div style="display:flex;gap:8px;align-items:center;margin-bottom:4px"><span><strong>{{ c.name }}</strong>{% if c.role %} · {{ c.role }}{% endif %}{% if c.email %} · {{ c.email }}{% endif %}{% if c.phone %} · {{ c.phone }}{% endif %}</span>
+                            {% if can('thirdparty.manage') %}<form method="post" action="{{ path('app_thirdparty_contacts', {id: tp.id}) }}">{{ ui.csrf() }}<input type="hidden" name="op" value="remove"><input type="hidden" name="contact_id" value="{{ c.id }}"><button class="btn btn-ghost btn-sm" type="submit">Retirer</button></form>{% endif %}</div>{% endfor %}
+                        {% for a in tp.addresses %}<div style="display:flex;gap:8px;align-items:center;margin-bottom:4px"><span><span class="code-tag">{{ a.getKindLabel() }}</span> {% if a.label %}{{ a.label }} — {% endif %}{{ a.address }}, {{ a.postalCode }} {{ a.city }}{% if a.country %}, {{ a.country }}{% endif %}</span>
+                            {% if can('thirdparty.manage') %}<form method="post" action="{{ path('app_thirdparty_addresses', {id: tp.id}) }}">{{ ui.csrf() }}<input type="hidden" name="op" value="remove"><input type="hidden" name="address_id" value="{{ a.id }}"><button class="btn btn-ghost btn-sm" type="submit">Retirer</button></form>{% endif %}</div>{% endfor %}
+                        {% if not tp.contacts|length and not tp.addresses|length %}<div class="text-muted">Aucun contact ni adresse supplémentaire.</div>{% endif %}
+                        {% if can('thirdparty.manage') %}
+                        <form method="post" action="{{ path('app_thirdparty_contacts', {id: tp.id}) }}" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">{{ ui.csrf() }}<input name="name" class="form-control" style="max-width:9rem" placeholder="Nom" required><input name="role" class="form-control" style="max-width:8rem" placeholder="Fonction"><input name="email" class="form-control" style="max-width:11rem" placeholder="E-mail"><input name="phone" class="form-control" style="max-width:8rem" placeholder="Téléphone"><button class="btn btn-secondary btn-sm" type="submit">Ajouter contact</button></form>
+                        <form method="post" action="{{ path('app_thirdparty_addresses', {id: tp.id}) }}" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">{{ ui.csrf() }}<select name="kind" class="form-control" style="max-width:8rem">{% for k, l in {billing: 'Facturation', delivery: 'Livraison', other: 'Autre site'} %}<option value="{{ k }}">{{ l }}</option>{% endfor %}</select><input name="label" class="form-control" style="max-width:8rem" placeholder="Libellé"><input name="address" class="form-control" style="max-width:12rem" placeholder="Adresse" required><input name="postalCode" class="form-control" style="max-width:6rem" placeholder="CP"><input name="city" class="form-control" style="max-width:8rem" placeholder="Ville"><button class="btn btn-secondary btn-sm" type="submit">Ajouter adresse</button></form>
+                        {% endif %}
+                    </div>
+                </div>
+                <div class="card">
                     <div class="card-head"><h3 class="card-title"><i data-lucide="hand-coins"></i>Conditions commerciales</h3></div>
                     <div class="card-body">
                         <dl class="detail-list">
