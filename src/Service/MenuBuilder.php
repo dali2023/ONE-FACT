@@ -106,7 +106,13 @@ class MenuBuilder
                 ],
             ],
             [
-                'key' => 'reports', 'label' => 'Rapports & états', 'icon' => 'bar-chart-3', 'path' => '/rapports', 'permission' => 'report.view',
+                'key' => 'reports', 'label' => 'Rapports & états', 'icon' => 'bar-chart-3', 'permission' => 'report.view', 'children' => [
+                    ['key' => 'reports', 'label' => 'Synthèse', 'icon' => 'bar-chart-3', 'path' => '/rapports', 'permission' => 'report.view'],
+                    ['key' => 'rc_sales', 'label' => 'Rapports vente', 'icon' => 'shopping-cart', 'path' => '/rapports/centre/sales_revenue', 'permission' => 'report.view'],
+                    ['key' => 'rc_purchase', 'label' => 'Rapports achat', 'icon' => 'shopping-bag', 'path' => '/rapports/centre/purchases', 'permission' => 'report.view'],
+                    ['key' => 'rc_transfer', 'label' => 'Rapports transfert', 'icon' => 'arrow-left-right', 'path' => '/rapports/centre/transfers', 'permission' => 'report.view'],
+                    ['key' => 'rc_stock', 'label' => 'Rapports stock', 'icon' => 'boxes', 'path' => '/rapports/centre/stock_capital', 'permission' => 'report.view'],
+                ],
             ],
             [
                 'key' => 'admin', 'label' => 'Administration', 'icon' => 'settings', 'permissions' => ['admin.users', 'admin.settings', 'admin.audit'], 'children' => [

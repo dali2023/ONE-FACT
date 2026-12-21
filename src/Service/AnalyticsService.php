@@ -119,7 +119,7 @@ class AnalyticsService
                 ++$overdueCount;
             }
         }
-        $stockValue = (float) $this->em->createQuery('SELECT COALESCE(SUM(l.quantity * p.avgCost), 0) FROM '.StockLevel::class.' l JOIN l.product p WHERE p.company = :c')->setParameter('c', $company)->getSingleScalarResult();
+        $stockValue = (float) $this->em->createQuery('SELECT COALESCE(SUM(l.quantity * CASE WHEN p.avgCost > 0 THEN p.avgCost ELSE p.purchaseCost END), 0) FROM '.StockLevel::class.' l JOIN l.product p WHERE p.company = :c')->setParameter('c', $company)->getSingleScalarResult();
         $ruptures = 0;
         $totals = $this->em->createQuery('SELECT p.id, p.minStock, COALESCE(SUM(l.quantity - l.reserved - l.blocked), 0) av FROM '.Product::class.' p LEFT JOIN '.StockLevel::class." l WITH l.product = p WHERE p.company = :c AND p.active = true AND p.type = 'stockable' GROUP BY p.id, p.minStock")->setParameter('c', $company)->getResult();
         foreach ($totals as $t) {

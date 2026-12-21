@@ -1,0 +1,69 @@
+{% extends 'base.html.twig' %}
+{% import '_macros.html.twig' as ui %}
+
+{% block title %}{{ def.label }} — Centre de rapports{% endblock %}
+{% block page_title %}Centre de rapports{% endblock %}
+{% block page_subtitle %}Rapports multicritères regroupés par bloc : vente, achat, transfert et stock.{% endblock %}
+{% block page_actions %}
+    <a href="{{ path('app_reports') }}" class="btn btn-secondary"><i data-lucide="bar-chart-3"></i>Synthèse</a>
+    <a href="{{ path('app_analytics') }}" class="btn btn-secondary"><i data-lucide="chart-no-axes-combined"></i>Tableau de bord avancé</a>
+{% endblock %}
+
+{% macro cell(v, type) %}{% if v is null or v is same as('') %}—{% elseif type == 'money' %}{{ money(v) }}{% elseif type == 'pct' %}{{ v|number_format(1, ',', ' ') }} %{% elseif type == 'int' %}{{ v|number_format(0, ',', ' ') }}{% elseif type == 'qty' %}{{ v|number_format(3, ',', ' ')|trim('0')|trim(',') ?: '0' }}{% else %}{{ v }}{% endif %}{% endmacro %}
+
+{% block content %}
+    <div class="card mb-2"><div class="card-body" style="display:flex;gap:18px;flex-wrap:wrap">
+        {% for bk, b in blocks %}
+            <div style="min-width:220px;flex:1">
+                <div class="section-title"><i data-lucide="{{ b.icon }}"></i> {{ b.label }}</div>
+                {% for rk, r in reports|filter(r => r.block == bk) %}
+                    <div><a href="{{ path('app_report_center', {key: rk}) }}" style="{{ rk == key ? 'font-weight:700' : '' }}">{{ r.label }}</a></div>
+                {% endfor %}
+            </div>
+        {% endfor %}
+    </div></div>
+
+    <form method="get" class="card mb-2"><div class="card-body" style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">
+        <div style="flex-basis:100%"><strong>{{ def.label }}</strong> <span class="text-muted">— {{ def.desc }}</span></div>
+        <label class="form-group" style="margin:0"><span class="form-label">Regrouper par</span>
+            <select name="group" class="form-select">{% for k, v in def.groups %}<option value="{{ k }}"{{ f.group == k ? ' selected' }}>{{ v }}</option>{% endfor %}</select></label>
+        {% if def.period %}
+            <label class="form-group" style="margin:0"><span class="form-label">Du</span><input type="date" name="from" class="form-control" value="{{ f.from|date('Y-m-d') }}"></label>
+            <label class="form-group" style="margin:0"><span class="form-label">Au</span><input type="date" name="to" class="form-control" value="{{ f.to|date('Y-m-d') }}"></label>
+        {% endif %}
+        {% if 'party' in def.filters %}<label class="form-group" style="margin:0"><span class="form-label">{{ def.block == 'purchase' ? 'Fournisseur' : 'Client' }}</span>
+            <select name="party" class="form-select"><option value="">Tous</option>{% for p in parties|filter(p => (def.block == 'purchase') == (p.type == 'supplier') or p.type == 'both') %}<option value="{{ p.id }}"{{ f.party == p.id ~ '' ? ' selected' }}>{{ p.name }}</option>{% endfor %}</select></label>{% endif %}
+        {% if 'category' in def.filters %}<label class="form-group" style="margin:0"><span class="form-label">Catégorie</span>
+            <select name="category" class="form-select"><option value="">Toutes</option>{% for c in categories %}<option{{ f.category == c ? ' selected' }}>{{ c }}</option>{% endfor %}</select></label>{% endif %}
+        {% if 'product' in def.filters %}<label class="form-group" style="margin:0"><span class="form-label">Article</span>
+            <select name="product" class="form-select"><option value="">Tous</option>{% for p in products %}<option value="{{ p.id }}"{{ f.product == p.id ~ '' ? ' selected' }}>{{ p.sku }} — {{ p.name }}</option>{% endfor %}</select></label>{% endif %}
+        {% if 'brand' in def.filters %}<label class="form-group" style="margin:0"><span class="form-label">Marque</span>
+            <select name="brand" class="form-select"><option value="">Toutes</option>{% for b in brands %}<option value="{{ b.id }}"{{ f.brand == b.id ~ '' ? ' selected' }}>{{ b.name }}</option>{% endfor %}</select></label>{% endif %}
+        {% if 'owner' in def.filters %}<label class="form-group" style="margin:0"><span class="form-label">Commercial</span>
+            <select name="owner" class="form-select"><option value="">Tous</option>{% for u in owners %}<option value="{{ u.id }}"{{ f.owner == u.id ~ '' ? ' selected' }}>{{ u.name }}</option>{% endfor %}</select></label>{% endif %}
+        {% if 'warehouse' in def.filters %}<label class="form-group" style="margin:0"><span class="form-label">Dépôt</span>
+            <select name="warehouse" class="form-select"><option value="">Tous</option>{% for w in warehouses %}<option value="{{ w.id }}"{{ f.warehouse == w.id ~ '' ? ' selected' }}>{{ w.name }}</option>{% endfor %}</select></label>{% endif %}
+        {% if 'from' in def.filters %}<label class="form-group" style="margin:0"><span class="form-label">Dépôt source</span>
+            <select name="from_wh" class="form-select"><option value="">Tous</option>{% for w in warehouses %}<option value="{{ w.id }}"{{ f.from_wh == w.id ~ '' ? ' selected' }}>{{ w.name }}</option>{% endfor %}</select></label>{% endif %}
+        {% if 'to' in def.filters %}<label class="form-group" style="margin:0"><span class="form-label">Dépôt destination</span>
+            <select name="to_wh" class="form-select"><option value="">Tous</option>{% for w in warehouses %}<option value="{{ w.id }}"{{ f.to_wh == w.id ~ '' ? ' selected' }}>{{ w.name }}</option>{% endfor %}</select></label>{% endif %}
+        {% if 'status' in def.filters %}<label class="form-group" style="margin:0"><span class="form-label">Statut</span>
+            <select name="status" class="form-select"><option value="">Tous</option>{% for k, v in transferStatuses %}<option value="{{ k }}"{{ f.status == k ? ' selected' }}>{{ v }}</option>{% endfor %}</select></label>{% endif %}
+        {% if 'source' in def.filters %}<label class="form-group" style="margin:0"><span class="form-label">Source</span>
+            <select name="source" class="form-select"><option value="order">Bons de commande</option><option value="receipt"{{ f.source == 'receipt' ? ' selected' }}>Réceptions</option></select></label>{% endif %}
+        {% if 'mtype' in def.filters %}<label class="form-group" style="margin:0"><span class="form-label">Type de mouvement</span>
+            <select name="mtype" class="form-select"><option value="">Tous</option>{% for k, v in moveTypes %}<option value="{{ k }}"{{ f.mtype == k ? ' selected' }}>{{ v }}</option>{% endfor %}</select></label>{% endif %}
+        <button class="btn btn-primary" type="submit"><i data-lucide="filter"></i>Appliquer</button>
+        {% if canExport %}<a class="btn btn-secondary" href="{{ path('app_report_center_export', app.request.query.all|merge({key: key})) }}"><i data-lucide="download"></i>Export CSV</a>{% endif %}
+    </div></form>
+
+    <div class="card"><div class="table-wrap"><table class="table">
+        <thead><tr>{% for c in result.columns %}<th{{ c[1] != 'text' ? ' class="num"' }}>{{ c[0] }}</th>{% endfor %}</tr></thead>
+        <tbody>
+            {% for row in result.rows %}<tr>{% for v in row %}{% set t = result.columns[loop.index0][1] %}<td{{ t != 'text' ? ' class="num"' }}>{{ _self.cell(v, t) }}</td>{% endfor %}</tr>
+            {% else %}<tr><td colspan="{{ result.columns|length }}" class="text-muted">Aucune donnée pour ces critères.</td></tr>{% endfor %}
+        </tbody>
+        {% if result.totals and result.rows %}<tfoot><tr style="font-weight:700">{% for v in result.totals %}{% set t = result.columns[loop.index0][1] %}<td{{ t != 'text' ? ' class="num"' }}>{{ _self.cell(v, t) }}</td>{% endfor %}</tr></tfoot>{% endif %}
+    </table></div></div>
+    {% if result.note %}<p class="text-sm text-muted" style="margin-top:8px">{{ result.note }}</p>{% endif %}
+{% endblock %}
