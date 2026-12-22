@@ -55,7 +55,7 @@ class StockInventory
     public bool $blind = false;
 
     /** Gel des mouvements du dépôt pendant l'inventaire. */
-    #[ORM\Column(options: ['default' => false])]
+    #[ORM\Column(name: '`freeze`', options: ['default' => false])]
     public bool $freeze = false;
 
     /** Écart relatif (%) au-delà duquel un second comptage est exigé. */
