@@ -969,7 +969,7 @@ class DocumentService
         foreach ($delivery->lines as $line) {
             if ($line->product && !$line->product->isStockable() && $line->product->isKit()) {
                 foreach ($line->product->components as $comp) {
-                    $this->stock->move($comp->component, $delivery->warehouse, -(float) $comp->quantity * (float) $line->quantity, 'delivery', $delivery->number, sprintf('Livraison kit %s — %s', $line->product->name, $delivery->thirdParty?->name), $user, $delivery->company, (float) $comp->component->purchaseCost, 'delivery', $delivery->id, 0.0);
+                    $this->stock->move($comp->component, $delivery->warehouse, -(float) $comp->quantity * (float) $line->quantity, 'delivery', $delivery->number, sprintf('Livraison kit %s — %s', $line->product->name, $delivery->thirdParty?->name), $user, $delivery->company, $comp->component->getValuationCost(), 'delivery', $delivery->id, 0.0);
                 }
                 continue;
             }
@@ -984,7 +984,7 @@ class DocumentService
                     'Livraison '.$delivery->thirdParty?->name,
                     $user,
                     $delivery->company,
-                    (float) $line->product->purchaseCost,
+                    $line->product->getValuationCost(),
                     'delivery',
                     $delivery->id,
                     $release,
@@ -1108,7 +1108,7 @@ class DocumentService
                         'Retour client '.$credit->thirdParty?->name,
                         $user,
                         $credit->company,
-                        (float) $line->product->purchaseCost,
+                        $line->product->getValuationCost(),
                         'credit_note',
                         $credit->id,
                         0.0,

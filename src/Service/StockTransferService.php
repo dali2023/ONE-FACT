@@ -146,6 +146,18 @@ class StockTransferService
         if ($transfer->status !== 'prepared') {
             throw new \DomainException('Seul un transfert préparé peut être expédié.');
         }
+        // Contrôles avant toute écriture : une exception levée dans la transaction fermerait l'EntityManager.
+        $total = 0.0;
+        foreach ($transfer->lines as $line) {
+            $qty = round((float) ($shipped[$line->id] ?? $line->quantity), 3);
+            if ($qty < 0 || $qty > (float) $line->quantity + 0.0005) {
+                throw new \DomainException(sprintf('Quantité expédiée invalide pour « %s » (maximum %s).', $line->getLabel(), $line->quantity));
+            }
+            $total += $qty;
+        }
+        if ($total <= 0.0005) {
+            throw new \DomainException('Aucune quantité à expédier.');
+        }
         $this->em->wrapInTransaction(function () use ($transfer, $user, $shipped): void {
             $total = 0.0;
             foreach ($transfer->lines as $line) {
@@ -169,7 +181,7 @@ class StockTransferService
                         if ($remaining <= 0.0005) {
                             break;
                         }
-                        $take = min($lot->getQuantityFloat(), $remaining);
+                        $take = min($lot->getFreeQuantity(), $remaining);
                         if ($take > 0.0005) {
                             $lots[] = ['lot' => $lot->lotNumber, 'expiry' => $lot->expiryDate?->format('Y-m-d'), 'cost' => (float) $lot->unitCost, 'qty' => round($take, 3), 'received' => 0.0];
                             $remaining = round($remaining - $take, 3);
@@ -204,6 +216,20 @@ class StockTransferService
     {
         if (!in_array($transfer->status, ['shipped', 'partially_received'], true)) {
             throw new \DomainException('Ce transfert n’est pas en attente de réception.');
+        }
+        $anyQty = false;
+        foreach ($transfer->lines as $line) {
+            $qty = round((float) ($received[$line->id] ?? 0), 3);
+            if ($qty <= 0.0005) {
+                continue;
+            }
+            if ($qty > $line->getInTransit() + 0.0005) {
+                throw new \DomainException(sprintf('Réception supérieure au restant en transit pour « %s » (%s).', $line->getLabel(), $line->getInTransit()));
+            }
+            $anyQty = true;
+        }
+        if (!$anyQty) {
+            throw new \DomainException('Saisissez au moins une quantité reçue.');
         }
         $this->em->wrapInTransaction(function () use ($transfer, $user, $received): void {
             $any = false;

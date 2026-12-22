@@ -84,9 +84,35 @@ class StockService
         if ($variant !== null) {
             $qb->andWhere('l.variant = :variant')->setParameter('variant', $variant);
         }
-        $total = (float) $qb->getQuery()->getSingleScalarResult();
+        $total = (float) $qb->getQuery()->getSingleScalarResult() + $this->pendingQuantity($product, $variant);
 
         return round($total, 3);
+    }
+
+    /**
+     * Quantités déjà modifiées en mémoire mais pas encore enregistrées (autre ligne du même document, par exemple) :
+     * sans elles, le CUMP d'une seconde entrée du même article serait calculé sur un stock périmé.
+     */
+    private function pendingQuantity(Product $product, ?ProductVariant $variant): float
+    {
+        $uow = $this->em->getUnitOfWork();
+        $delta = 0.0;
+        $matches = static fn (StockLevel $l): bool => $l->product === $product && ($variant === null || $l->variant === $variant);
+        foreach ($uow->getScheduledEntityInsertions() as $e) {
+            if ($e instanceof StockLevel && $matches($e)) {
+                $delta += (float) $e->quantity;
+            }
+        }
+        foreach ($uow->getIdentityMap()[StockLevel::class] ?? [] as $l) {
+            if ($l instanceof StockLevel && $matches($l) && !$uow->isScheduledForInsert($l)) {
+                $orig = $uow->getOriginalEntityData($l)['quantity'] ?? null;
+                if ($orig !== null) {
+                    $delta += (float) $l->quantity - (float) $orig;
+                }
+            }
+        }
+
+        return $delta;
     }
 
     public function getTotalAvailable(Product $product, ?ProductVariant $variant = null): float
@@ -147,7 +173,9 @@ class StockService
 
         if ($signedQuantity < 0) {
             $needed = abs($signedQuantity);
-            $available = $level->getAvailable() + $releaseReserved;
+            // Une régularisation d'inventaire constate le stock physique réel : les réservations ne la bloquent pas
+            // (elles peuvent alors dépasser le stock, ce que les contrôles de disponibilité signaleront ensuite).
+            $available = $type === 'adjustment' ? $level->getQuantityFloat() - (float) $level->blocked : $level->getAvailable() + $releaseReserved;
             // Stock négatif : possible uniquement si la société l'autorise et hors suivi par lot.
             $negativeAllowed = $company?->allowNegativeStock === true && !$tracked;
             if (!$negativeAllowed && $available + 0.0005 < $needed) {
@@ -614,7 +642,7 @@ class StockService
                 if ($remaining <= 0.0005) {
                     break;
                 }
-                $take = min($lot->getQuantityFloat(), $remaining);
+                $take = min($lot->getFreeQuantity(), $remaining);
                 if ($take > 0.0005) {
                     $plan[] = ['lot' => $lot, 'quantity' => round($take, 3)];
                     $remaining = round($remaining - $take, 3);
