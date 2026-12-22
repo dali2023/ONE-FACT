@@ -46,14 +46,32 @@ class ReturnService
     /** Quantité déjà reprise sur une ligne d'origine (retours brouillon ou validés). */
     public function alreadyReturned(DocumentLine $line, ?ReturnNote $except = null): float
     {
-        $qb = $this->em->createQueryBuilder()->select('COALESCE(SUM(l.quantity), 0)')->from(ReturnNoteLine::class, 'l')
-            ->join('l.returnNote', 'r')->andWhere('l.sourceLine = :line')->andWhere('r.status != :cancelled')
-            ->setParameter('line', $line)->setParameter('cancelled', 'cancelled');
+        // Les lignes du BL, de la facture et de la commande d'origine désignent les mêmes marchandises : on cumule les
+        // retours de toute la chaîne (sinon un même article pourrait être repris une fois via le BL puis via la facture).
+        $root = $this->rootLine($line);
+        $qb = $this->em->createQueryBuilder()->select('l')->from(ReturnNoteLine::class, 'l')
+            ->join('l.returnNote', 'r')->andWhere('l.sourceLine IS NOT NULL')->andWhere('l.product = :product')->andWhere('r.status != :cancelled')
+            ->setParameter('product', $line->product)->setParameter('cancelled', 'cancelled');
         if ($except?->id) {
             $qb->andWhere('r.id != :me')->setParameter('me', $except->id);
         }
+        $sum = 0.0;
+        foreach ($qb->getQuery()->getResult() as $rl) {
+            if ($rl->sourceLine === $line || $this->rootLine($rl->sourceLine) === $root) {
+                $sum += (float) $rl->quantity;
+            }
+        }
 
-        return (float) $qb->getQuery()->getSingleScalarResult();
+        return $sum;
+    }
+
+    private function rootLine(DocumentLine $line): DocumentLine
+    {
+        for ($i = 0; $i < 10 && $line->sourceLine !== null; ++$i) {
+            $line = $line->sourceLine;
+        }
+
+        return $line;
     }
 
     /** @return list<array{line: DocumentLine, remaining: float}> */
@@ -191,7 +209,7 @@ class ReturnService
                 if ($l->product->usesLots() && !$l->lotNumber) {
                     throw new \DomainException(sprintf('« %s » est suivi par lot : indiquez le numéro de lot du retour.', $l->product->name));
                 }
-                $this->stock->move($l->product, $warehouse, $qty, 'return', $ret->reference, $reason, $user, $company, (float) $l->unitPrice ?: null, 'return_note', $ret->id, 0.0, $l->variant, $l->lotNumber, $l->expiryDate);
+                $this->stock->move($l->product, $warehouse, $qty, 'return', $ret->reference, $reason, $user, $company, null, 'return_note', $ret->id, 0.0, $l->variant, $l->lotNumber, $l->expiryDate);
             }
             $ret->status = 'validated';
             $ret->validatedBy = $user;

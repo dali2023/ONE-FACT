@@ -895,6 +895,15 @@ class DocumentController extends BaseController
                     $this->documents->validateReceipt($doc, $user);
                     $this->addFlash('success', sprintf('Le bon de réception %s est validé : les articles sont entrés en stock.', $doc->number));
                     break;
+                case 'close_remainder':
+                    if ($doc->isPurchase()) {
+                        $this->requireAny(['purchase.manage', 'purchase.validate']);
+                    } else {
+                        $this->requirePerm('sales.validate');
+                    }
+                    $this->documents->closeRemainder($doc, $user, (string) $request->request->get('reason', ''));
+                    $this->addFlash('success', sprintf('Le reliquat de %s est soldé : les réservations restantes sont libérées.', $doc->number));
+                    break;
                 case 'cancel':
                     if ($doc->isPurchase()) {
                         $this->requireAny(['purchase.manage', 'sales.cancel']);
@@ -1164,7 +1173,7 @@ class DocumentController extends BaseController
         if ($doc->type === 'quote' && in_array($doc->status, ['sent', 'accepted', 'refused'], true)) {
             return !$this->documents->hasActiveChildren($doc);
         }
-        if ($doc->type === 'order' && $doc->status === 'confirmed') {
+        if (in_array($doc->type, ['order', 'purchase_order'], true) && $doc->status === 'confirmed') {
             return !$this->documents->hasActiveChildren($doc);
         }
 

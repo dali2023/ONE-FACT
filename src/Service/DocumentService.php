@@ -961,7 +961,8 @@ class DocumentService
             if ($line->product && $line->product->isStockable()) {
                 $release = $this->releaseForDeliveryLine($delivery, $line);
                 $available = $this->stock->getAvailable($line->product, $delivery->warehouse, $line->variant) + $release;
-                if ($available + 0.0001 < (float) $line->quantity) {
+                $negativeAllowed = $delivery->company?->allowNegativeStock === true && !$line->product->usesLots();
+                if (!$negativeAllowed && $available + 0.0001 < (float) $line->quantity) {
                     throw new \DomainException(sprintf('Stock insuffisant pour « %s »%s : %.2f disponible(s), %.2f demandé(s).', $line->designation, $line->variant ? ' ('.$line->variant->getLabel().')' : '', max(0, $available), (float) $line->quantity));
                 }
             }
@@ -1243,6 +1244,45 @@ class DocumentService
         $this->webhooks->dispatchEvent($order->company, 'document.validated', $this->documentPayload($order));
     }
 
+    /**
+     * Solde le reliquat d'une commande partiellement livrée (client) ou reçue (fournisseur) : les quantités restantes
+     * sont abandonnées, les réservations correspondantes sont libérées et la commande passe à « livrée » / « reçue ».
+     */
+    public function closeRemainder(CommercialDocument $order, User $user, string $reason): void
+    {
+        $reason = trim($reason);
+        if ($reason === '') {
+            throw new \DomainException('Un motif est obligatoire pour solder le reliquat.');
+        }
+        $partial = ['order' => 'partially_delivered', 'purchase_order' => 'partially_received'][$order->type] ?? null;
+        if ($partial === null || $order->status !== $partial) {
+            throw new \DomainException('Seule une commande partiellement livrée ou reçue peut être soldée.');
+        }
+        if ($this->hasDraftChildren($order)) {
+            throw new \DomainException('Validez ou annulez d’abord les bons en brouillon liés à cette commande.');
+        }
+        $released = 0.0;
+        if ($order->type === 'order' && $order->warehouse) {
+            foreach ($order->lines as $line) {
+                if ($line->product && $line->product->isStockable() && (float) $line->reservedQuantity > 0.0005) {
+                    $this->stock->releaseReservation($line->product, $order->warehouse, (float) $line->reservedQuantity, $line->variant);
+                    $released += (float) $line->reservedQuantity;
+                    $line->reservedQuantity = '0.000';
+                }
+            }
+        }
+        $order->status = $order->type === 'order' ? 'delivered' : 'received';
+        $order->updatedAt = new \DateTimeImmutable();
+        $this->em->flush();
+        $this->audit->log('update', 'document', $order->id, sprintf('Reliquat de %s %s soldé — %s', $order->getTypeLabel(), $order->number, $reason), ['released_reservation' => $released]);
+    }
+
+    private function hasDraftChildren(CommercialDocument $doc): bool
+    {
+        return (int) $this->em->createQueryBuilder()->select('COUNT(d.id)')->from(CommercialDocument::class, 'd')
+            ->andWhere('d.parent = :p')->andWhere("d.status = 'draft'")->setParameter('p', $doc)->getQuery()->getSingleScalarResult() > 0;
+    }
+
     public function cancelDocument(CommercialDocument $doc, User $user, string $reason): void
     {
         $reason = trim($reason);
@@ -1254,7 +1294,8 @@ class DocumentService
         }
         $canCancelDirectly = $doc->isDraft()
             || ($doc->type === 'quote' && in_array($doc->status, ['sent', 'accepted', 'refused'], true))
-            || ($doc->type === 'order' && $doc->status === 'confirmed');
+            || ($doc->type === 'order' && $doc->status === 'confirmed')
+            || ($doc->type === 'purchase_order' && $doc->status === 'confirmed');
         if (!$canCancelDirectly) {
             throw new \DomainException(match ($doc->type) {
                 'invoice' => 'Une facture validée ne peut pas être annulée : créez un avoir.',

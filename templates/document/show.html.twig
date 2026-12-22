@@ -502,7 +502,8 @@
                 or (doc.type == 'receipt' and doc.status == 'draft') %}
                 {% set hasWorkflowAction = true %}
             {% endif %}
-            {% if hasWorkflowAction or permissions.manage or permissions.cancel or permissions.remind %}
+            {% set canCloseRemainder = (doc.type == 'order' and doc.status == 'partially_delivered' and can('sales.validate')) or (doc.type == 'purchase_order' and doc.status == 'partially_received' and (can('purchase.manage') or can('purchase.validate'))) %}
+                    {% if hasWorkflowAction or permissions.manage or permissions.cancel or permissions.remind or canCloseRemainder %}
                 <div class="card side-card">
                     <div class="card-head">
                         <h3 class="card-title"><i data-lucide="zap"></i>Actions</h3>
@@ -673,6 +674,19 @@
                                 <a href="{{ path('app_finance_payment_new', {delivery: doc.id}) }}" class="btn btn-success btn-block"><i data-lucide="banknote"></i>Encaisser un acompte sur ce BL</a>
                             {% endif %}
                         </div>
+
+                        {% if canCloseRemainder %}
+                            <div class="divider"></div>
+                            <form method="post" action="{{ path('app_document_action', {id: doc.id}) }}" data-confirm="Solder le reliquat ? Les quantités restantes sont abandonnées et les réservations libérées.">
+                                {{ ui.csrf() }}
+                                <input type="hidden" name="action" value="close_remainder">
+                                <div class="form-group">
+                                    <label class="form-label" for="remainderReason">Motif du solde <span class="req">*</span></label>
+                                    <input type="text" id="remainderReason" name="reason" class="form-control" required maxlength="255" placeholder="Ex. Le client abandonne le reliquat, fournisseur en rupture…">
+                                </div>
+                                <button type="submit" class="btn btn-secondary btn-block"><i data-lucide="check-check"></i>Solder le reliquat</button>
+                            </form>
+                        {% endif %}
 
                         {% if permissions.cancel %}
                             <div class="divider"></div>
