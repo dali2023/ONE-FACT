@@ -1,0 +1,41 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Objectifs de CA{% endblock %}
+{% block page_title %}Objectifs de chiffre d’affaires {{ year }}{% endblock %}
+{% block page_subtitle %}Objectif mensuel HT pour la société et pour chaque commercial ; l’avancement s’affiche dans le tableau de bord avancé. Laisser vide ou 0 pour supprimer.{% endblock %}
+
+{% block content %}
+    {% set ml = ['Jan','Fév','Mar','Avr','Mai','Juin','Juil','Août','Sep','Oct','Nov','Déc'] %}
+    <div class="card mb-2"><div class="card-body" style="display:flex;gap:8px;align-items:center">
+        <a class="btn btn-secondary" href="{{ path('app_sales_targets', {year: year - 1}) }}">‹ {{ year - 1 }}</a>
+        <b>{{ year }}</b>
+        <a class="btn btn-secondary" href="{{ path('app_sales_targets', {year: year + 1}) }}">{{ year + 1 }} ›</a>
+    </div></div>
+    <form method="post">
+        <input type="hidden" name="_token" value="{{ csrf_token('app_csrf') }}">
+        <div class="card"><div class="table-wrap"><table class="table">
+            <thead><tr><th>Périmètre</th>{% for m in ml %}<th class="num">{{ m }}</th>{% endfor %}<th class="num">Total</th></tr></thead>
+            <tbody>
+                {% set rows = [{id: 0, name: 'Société (tous commerciaux)'}] %}
+                {% for u in users %}{% set rows = rows|merge([{id: u.id, name: u.name}]) %}{% endfor %}
+                {% for r in rows %}
+                    <tr>
+                        <td><b>{{ r.name }}</b></td>
+                        {% set tot = 0 %}
+                        {% for m in 1..12 %}
+                            {% set v = targets[r.id][m] ?? 0 %}{% set tot = tot + v %}
+                            <td class="num"><input type="text" inputmode="decimal" name="t[{{ r.id }}][{{ m }}]" value="{{ v > 0 ? v|number_format(decimals, '.', '') : '' }}" class="form-control" style="width:86px;text-align:right;padding:4px 6px"></td>
+                        {% endfor %}
+                        <td class="num"><b>{{ tot > 0 ? tot|number_format(decimals, ',', ' ') : '—' }}</b></td>
+                    </tr>
+                    {% if r.id == 0 %}
+                        <tr class="text-sm text-muted"><td>Réalisé société</td>{% for m in 1..12 %}{% set a = actual[m] ?? null %}<td class="num" style="color:{{ a is not null and (targets[0][m] ?? 0) > 0 ? (a >= targets[0][m] ? '#15803d' : '#b45309') : 'inherit' }}">{{ a is null ? '' : a|number_format(0, ',', ' ') }}</td>{% endfor %}<td></td></tr>
+                    {% else %}
+                        {% if byOwnerActual[r.name] is defined %}<tr class="text-sm text-muted"><td>Réalisé {{ r.name }}</td>{% for m in 1..12 %}{% set a = byOwnerActual[r.name][m] ?? null %}<td class="num" style="color:{{ a is not null and (targets[r.id][m] ?? 0) > 0 ? (a >= targets[r.id][m] ? '#15803d' : '#b45309') : 'inherit' }}">{{ a is null ? '' : a|number_format(0, ',', ' ') }}</td>{% endfor %}<td></td></tr>{% endif %}
+                    {% endif %}
+                {% endfor %}
+            </tbody>
+        </table></div></div>
+        <div style="margin-top:12px"><button class="btn btn-primary" type="submit">Enregistrer les objectifs</button></div>
+    </form>
+{% endblock %}

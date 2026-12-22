@@ -12,6 +12,7 @@ use App\Entity\Opportunity;
 use App\Entity\PaymentPromise;
 use App\Entity\Product;
 use App\Entity\StockLevel;
+use App\Entity\SalesTarget;
 use App\Entity\StockLot;
 use App\Entity\StockMovement;
 use App\Entity\SupplierInvoice;
@@ -64,7 +65,30 @@ class IndicatorService
         }
         usort($ownerRows, static fn ($a, $b) => $b[1] <=> $a[1]);
         $inactive = $this->inactiveCustomers($company, 90, $scope);
+        // Objectif mensuel : société (owner null) et par commercial, avancement et projection linéaire fin de mois
+        $targets = $this->em->getRepository(SalesTarget::class)->findBy(['company' => $company, 'year' => (int) $today->format('Y'), 'month' => (int) $today->format('n')]);
+        $daysIn = (int) $today->format('t');
+        $elapsed = (int) $today->format('j');
+        $targetRows = [];
+        foreach ($targets as $t) {
+            $amount = (float) $t->amount;
+            if ($amount <= 0) {
+                continue;
+            }
+            if ($t->owner === null) {
+                $done = $month['revenue'];
+                $label = 'Société';
+                $sales[] = $i('Objectif du mois (société)', $dec($amount), 'money', 'réalisé '.number_format($done, AmountService::decimalsFor($company), ',', ' '), '/objectifs');
+                $sales[] = $i('Avancement de l’objectif', round($done / $amount * 100, 1), 'pct', 'projection fin de mois : '.number_format($done / max(1, $elapsed) * $daysIn / $amount * 100, 0).' %', '/objectifs', $done / max(1, $elapsed) * $daysIn >= $amount ? 'ok' : ($done / $amount * 100 >= $elapsed / $daysIn * 100 * 0.8 ? 'warn' : 'bad'));
+            } else {
+                $done = (float) ($month['byOwner'][$t->owner->name] ?? 0.0);
+                $label = $t->owner->name;
+            }
+            $targetRows[] = [$label, $dec($amount), $dec($done), round($done / $amount * 100, 1)];
+        }
+        usort($targetRows, static fn ($a, $b) => [$a[0] !== 'Société', $a[0]] <=> [$b[0] !== 'Société', $b[0]]);
         $salesTables = [
+            ['title' => 'Objectifs du mois', 'columns' => ['Périmètre', 'Objectif|money', 'Réalisé|money', 'Avancement %|pct'], 'rows' => $targetRows],
             ['title' => 'Marge par commercial (mois en cours)', 'columns' => ['Commercial', 'CA HT|money', 'Marge|money', 'Taux %|pct'], 'rows' => $ownerRows],
             ['title' => 'Clients sans commande depuis 90 jours', 'columns' => ['Client', 'Dernière facture|date', 'CA cumulé|money'], 'rows' => array_slice($inactive, 0, 10)],
         ];

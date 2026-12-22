@@ -35,6 +35,9 @@ class MenuBuilder
                 'key' => 'analytics', 'label' => 'Tableau de bord avancé', 'icon' => 'chart-no-axes-combined', 'path' => '/analyse', 'permission' => 'report.view',
             ],
             [
+                'key' => 'sales_targets', 'label' => 'Objectifs de CA', 'icon' => 'goal', 'path' => '/objectifs', 'permission' => 'sales.manage',
+            ],
+            [
                 'key' => 'insights', 'label' => 'Assistant analytique', 'icon' => 'sparkles', 'path' => '/assistant', 'permission' => 'report.view',
             ],
             [

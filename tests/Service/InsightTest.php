@@ -39,4 +39,21 @@ class InsightTest extends DatabaseTestCase
         $g = self::getContainer()->get(IndicatorService::class)->domains($c);
         $this->assertCount(6, $g);
     }
+
+    public function testSalesTargetProgressAppearsInIndicators(): void
+    {
+        $c = $this->company();
+        $t = new \App\Entity\SalesTarget();
+        $t->company = $c;
+        $t->year = (int) date('Y');
+        $t->month = (int) date('n');
+        $t->amount = '1000.000';
+        $this->em->persist($t);
+        $this->em->flush();
+        $g = self::getContainer()->get(IndicatorService::class)->domains($c);
+        $labels = array_column($g[0]['items'], 'label');
+        $this->assertContains('Objectif du mois (société)', $labels);
+        $this->assertContains('Avancement de l’objectif', $labels);
+        $this->assertSame('Société', $g[0]['tables'][0]['rows'][0][0]);
+    }
 }
