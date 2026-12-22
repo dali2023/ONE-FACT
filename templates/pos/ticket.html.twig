@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><title>Ticket {{ doc.number }}</title>
+<style>
+ @page{size:80mm auto;margin:3mm}
+ body{font-family:'DejaVu Sans Mono','Courier New',monospace;font-size:12px;width:74mm;margin:0 auto;color:#000}
+ h1{font-size:15px;text-align:center;margin:6px 0 2px}.c{text-align:center}.sm{font-size:10px}
+ hr{border:0;border-top:1px dashed #000;margin:6px 0}
+ table{width:100%;border-collapse:collapse}td{padding:1px 0;vertical-align:top}.r{text-align:right;white-space:nowrap}
+ .tot td{font-weight:bold;font-size:14px}.noprint{margin:10px 0;text-align:center}
+ @media print{.noprint{display:none}}
+</style></head><body>
+<h1>{{ company.name }}</h1>
+<div class="c sm">{% if company.address %}{{ company.address|nl2br }}<br>{% endif %}{% if company.phone %}Tél {{ company.phone }}<br>{% endif %}{% if company.taxId %}N° TVA {{ company.taxId }}{% endif %}</div>
+<hr>
+<div>Ticket {{ doc.number }}<br>{{ doc.validatedAt ? doc.validatedAt|date('d/m/Y H:i') : doc.issueDate|date('d/m/Y') }}<br>Caissier : {{ doc.createdBy ? doc.createdBy.name : '' }}{% if doc.thirdParty.code != 'CPT' %}<br>Client : {{ doc.thirdParty.name }}{% endif %}</div>
+<hr>
+<table>
+{% for l in doc.lines %}
+  <tr><td colspan="2">{{ l.designation }}</td></tr>
+  <tr><td class="sm">&nbsp;&nbsp;{{ l.quantity|number_format(l.quantity == l.quantity|round ? 0 : 3, ',', ' ') }} × {{ (l.totalTtc / (l.quantity ?: 1))|number_format(2, ',', ' ') }}{% if l.discountPercent > 0 %} (−{{ l.discountPercent|number_format(0) }}%){% endif %}</td><td class="r">{{ l.totalTtc|number_format(2, ',', ' ') }}</td></tr>
+{% endfor %}
+</table>
+<hr>
+<table>
+<tr class="tot"><td>TOTAL TTC</td><td class="r">{{ doc.total|number_format(2, ',', ' ') }} {{ doc.currency }}</td></tr>
+{% for p in payments %}<tr><td>{{ p.method }}</td><td class="r">{{ p.amount|number_format(2, ',', ' ') }}</td></tr>{% endfor %}
+{% if given is not null and given > doc.total %}<tr><td>Remis</td><td class="r">{{ given|number_format(2, ',', ' ') }}</td></tr><tr class="tot"><td>Rendu</td><td class="r">{{ (given - doc.total)|number_format(2, ',', ' ') }}</td></tr>{% endif %}
+</table>
+<hr>
+<table class="sm"><tr><td>Taux</td><td class="r">HT</td><td class="r">TVA</td><td class="r">TTC</td></tr>
+{% for rate, v in vat %}<tr><td>{{ rate }} %</td><td class="r">{{ v.ht|number_format(2, ',', ' ') }}</td><td class="r">{{ v.tva|number_format(2, ',', ' ') }}</td><td class="r">{{ v.ttc|number_format(2, ',', ' ') }}</td></tr>{% endfor %}</table>
+{% if company.loyaltyEnabled and doc.thirdParty.code != 'CPT' %}<hr><div class="sm">Points gagnés : {{ earned }} · Solde : {{ doc.thirdParty.loyaltyPoints }} pts</div>{% endif %}
+<hr><div class="c">Merci de votre visite !</div>
+<div class="noprint"><button onclick="window.print()" style="font-size:16px;padding:10px 20px">🖨 Imprimer</button></div>
+{% if print %}<script>window.addEventListener('load',function(){setTimeout(function(){window.print()},300)})</script>{% endif %}
+</body></html>

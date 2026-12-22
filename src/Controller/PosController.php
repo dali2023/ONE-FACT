@@ -176,6 +176,43 @@ class PosController extends BaseController
         ]);
     }
 
+    /** Ticket de caisse imprimable (format rouleau 80 mm). */
+    #[Route('/caisse/ticket/{id}', name: 'app_pos_ticket', methods: ['GET'], requirements: ['id' => '\d+'])]
+    public function ticket(int $id, Request $request): Response
+    {
+        $this->denyPerm('sales.manage');
+        $doc = $this->em->getRepository(\App\Entity\CommercialDocument::class)->findOneBy(['id' => $id, 'company' => $this->company(), 'type' => 'invoice']);
+        if (!$doc || !$doc->cashSession) {
+            throw new NotFoundHttpException('Ticket introuvable.');
+        }
+        $payments = [];
+        foreach ($this->em->getRepository(\App\Entity\PaymentAllocation::class)->findBy(['document' => $doc]) as $al) {
+            if ($al->payment && $al->payment->status !== 'cancelled') {
+                $payments[] = ['method' => Payment::METHODS[$al->payment->method] ?? $al->payment->method, 'amount' => (float) $al->amount];
+            }
+        }
+        $vat = [];
+        foreach ($doc->lines as $l) {
+            $r = number_format((float) $l->taxRate, 2, ',', '');
+            $vat[$r] ??= ['ht' => 0.0, 'tva' => 0.0, 'ttc' => 0.0];
+            $vat[$r]['ht'] += (float) $l->totalHt;
+            $vat[$r]['ttc'] += (float) $l->totalTtc;
+            $vat[$r]['tva'] += (float) $l->totalTtc - (float) $l->totalHt;
+        }
+        ksort($vat);
+        $earned = 0;
+        foreach ($this->em->getRepository(LoyaltyEntry::class)->findBy(['reference' => $doc->number, 'kind' => 'earn']) as $e) {
+            $earned += $e->points;
+        }
+        $given = $request->query->get('given');
+
+        return $this->render('pos/ticket.html.twig', [
+            'doc' => $doc, 'payments' => $payments, 'vat' => $vat, 'earned' => $earned,
+            'given' => is_numeric($given) ? (float) $given : null, 'print' => $request->query->getBoolean('print'),
+            'company' => $doc->company,
+        ]);
+    }
+
     /** Encaissement JSON de l'écran tactile. */
     #[Route('/caisse/tactile/vente', name: 'app_pos_touch_sell', methods: ['POST'])]
     public function touchSell(Request $request): Response
@@ -212,6 +249,7 @@ class PosController extends BaseController
             'ok' => true, 'number' => $inv->number, 'id' => $inv->id, 'total' => (float) $inv->total,
             'tendered' => $tendered, 'change' => max(0.0, round($tendered - (float) $inv->total, 2)),
             'url' => $this->generateUrl('app_document_show', ['id' => $inv->id]),
+            'ticket' => $this->generateUrl('app_pos_ticket', ['id' => $inv->id, 'print' => 1, 'given' => $tendered]),
         ]);
     }
 

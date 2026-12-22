@@ -159,7 +159,7 @@
   function done(d) {
     modal(`<div class="done"><div class="ok-ico">✅</div><h2>Vente enregistrée</h2><div>Ticket <b>${esc(d.number)}</b> · ${money(d.total)}</div>
       ${d.change > 0 ? `<div>Monnaie à rendre</div><div class="chg">${money(d.change)}</div>` : ''}
-      <div class="mrow" style="justify-content:center;margin-top:14px"><a class="btn" href="${esc(d.url)}" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;text-decoration:none;color:inherit">Voir / imprimer</a><button class="btn ok" id="dn" type="button">Nouveau ticket</button></div></div>`);
+      <div class="mrow" style="justify-content:center;margin-top:14px"><a class="btn pri" href="${esc(d.ticket)}" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;text-decoration:none">🖨 Imprimer le ticket</a><a class="btn" href="${esc(d.url)}" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;text-decoration:none;color:inherit">Facture</a><button class="btn ok" id="dn" type="button">Nouveau ticket</button></div></div>`);
     $('dn').onclick = () => { closeModal(); reset(); refreshStock(d); };
     // Mise à jour locale du stock affiché
     cart.forEach((l) => { const t = tilesByKey[l.key]; if (t && t.stock !== null) t.stock = Math.max(0, t.stock - l.qty); });
