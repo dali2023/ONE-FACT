@@ -5,6 +5,7 @@ namespace App\Service;
 use App\Entity\CommercialDocument;
 use App\Entity\Payment;
 use App\Entity\SupplierInvoice;
+use App\Entity\SupplierInvoiceEntry;
 use App\Entity\ThirdParty;
 use Doctrine\ORM\EntityManagerInterface;
 
@@ -104,12 +105,31 @@ class StatementService
                 continue;
             }
             $events[] = ['date' => $i->invoiceDate, 'order' => 1, 'ref' => $i->number, 'label' => 'Facture fournisseur', 'detail' => $i->supplierReference, 'debit' => 0.0, 'credit' => (float) $i->total];
-            if ((float) $i->creditedAmount > 0.0005) {
-                $events[] = ['date' => $i->invoiceDate, 'order' => 2, 'ref' => $i->number, 'label' => 'Avoir fournisseur', 'detail' => $i->supplierReference, 'debit' => (float) $i->creditedAmount, 'credit' => 0.0];
+            $entries = $this->em->getRepository(SupplierInvoiceEntry::class)->findBy(['invoice' => $i], ['date' => 'ASC', 'id' => 'ASC']);
+            $paid = 0.0;
+            $credited = 0.0;
+            foreach ($entries as $e) {
+                $amt = (float) $e->amount;
+                if ($e->kind === SupplierInvoiceEntry::KIND_PAYMENT) {
+                    $paid += $amt;
+                    $events[] = ['date' => $e->date, 'order' => 3, 'ref' => $i->number, 'label' => 'Règlement', 'detail' => trim($i->supplierReference.' '.($e->reference ?? '')), 'debit' => $amt, 'credit' => 0.0];
+                } elseif ($e->kind === SupplierInvoiceEntry::KIND_REVERSAL) {
+                    $paid -= $amt;
+                    $events[] = ['date' => $e->date, 'order' => 4, 'ref' => $i->number, 'label' => 'Règlement annulé', 'detail' => trim($i->supplierReference.' '.($e->reason ?? '')), 'debit' => 0.0, 'credit' => $amt];
+                } else {
+                    $credited += $amt;
+                    $events[] = ['date' => $e->date, 'order' => 2, 'ref' => $i->number, 'label' => 'Avoir fournisseur', 'detail' => trim($i->supplierReference.' '.($e->reference ?? '')), 'debit' => $amt, 'credit' => 0.0];
+                }
             }
-            if ((float) $i->paidAmount > 0.0005) {
+            // Mouvements antérieurs au journal : régularisation pour que le relevé reste égal au solde de la facture.
+            $gapPaid = (float) $i->paidAmount - $paid;
+            if (abs($gapPaid) > 0.0005) {
                 $d = $i->lastPaymentAt ? \DateTimeImmutable::createFromInterface($i->lastPaymentAt)->setTime(0, 0) : $i->invoiceDate;
-                $events[] = ['date' => $d, 'order' => 3, 'ref' => $i->number, 'label' => 'Règlement', 'detail' => trim($i->supplierReference.' '.($i->paymentReference ?? '')), 'debit' => (float) $i->paidAmount, 'credit' => 0.0];
+                $events[] = ['date' => $d, 'order' => 3, 'ref' => $i->number, 'label' => 'Règlements antérieurs (non détaillés)', 'detail' => $i->supplierReference, 'debit' => max(0.0, $gapPaid), 'credit' => max(0.0, -$gapPaid)];
+            }
+            $gapCredit = (float) $i->creditedAmount - $credited;
+            if (abs($gapCredit) > 0.0005) {
+                $events[] = ['date' => $i->invoiceDate, 'order' => 2, 'ref' => $i->number, 'label' => 'Avoirs antérieurs (non détaillés)', 'detail' => $i->supplierReference, 'debit' => max(0.0, $gapCredit), 'credit' => max(0.0, -$gapCredit)];
             }
         }
 

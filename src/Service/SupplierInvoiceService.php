@@ -7,6 +7,7 @@ use App\Entity\Company;
 use App\Entity\DocumentLine;
 use App\Entity\Product;
 use App\Entity\SupplierInvoice;
+use App\Entity\SupplierInvoiceEntry;
 use App\Entity\SupplierInvoiceLine;
 use App\Entity\ThirdParty;
 use App\Entity\User;
@@ -316,7 +317,7 @@ class SupplierInvoiceService
         $this->audit->log('cancel', 'supplier_invoice', $invoice->id, sprintf('Facture fournisseur %s annulée', $invoice->number), ['reason' => $reason]);
     }
 
-    public function pay(SupplierInvoice $invoice, User $user, float $amount, ?string $reference): void
+    public function pay(SupplierInvoice $invoice, User $user, float $amount, ?string $reference, ?\DateTimeImmutable $date = null): void
     {
         if (!in_array($invoice->status, ['approved', 'partially_paid'], true)) {
             throw new \DomainException('Seule une facture au bon à payer peut être réglée.');
@@ -325,7 +326,8 @@ class SupplierInvoiceService
             throw new \DomainException(sprintf('Montant invalide : le solde à payer est de %.2f.', $invoice->getBalance()));
         }
         $invoice->paidAmount = number_format((float) $invoice->paidAmount + $amount, 3, '.', '');
-        $invoice->lastPaymentAt = new \DateTimeImmutable();
+        $invoice->lastPaymentAt = $date ?? new \DateTimeImmutable();
+        $this->record($invoice, $user, SupplierInvoiceEntry::KIND_PAYMENT, $amount, $date, $reference, null);
         $invoice->paymentReference = $reference ? mb_substr($reference, 0, 80) : $invoice->paymentReference;
         $this->refreshPaymentStatus($invoice);
         $this->em->flush();
@@ -333,7 +335,7 @@ class SupplierInvoiceService
     }
 
     /** Avoir reçu du fournisseur : réduit le solde dû. Après paiement intégral, il crée une créance sur le fournisseur. */
-    public function applyCredit(SupplierInvoice $invoice, User $user, float $amount, string $reason, ?string $reference = null): void
+    public function applyCredit(SupplierInvoice $invoice, User $user, float $amount, string $reason, ?string $reference = null, ?\DateTimeImmutable $date = null): void
     {
         if (!in_array($invoice->status, ['approved', 'partially_paid', 'paid'], true)) {
             throw new \DomainException('Un avoir ne peut être imputé que sur une facture au bon à payer ou réglée.');
@@ -346,13 +348,14 @@ class SupplierInvoiceService
             throw new \DomainException(sprintf('Montant d’avoir invalide : il ne peut dépasser %.2f (total de la facture moins les avoirs déjà reçus).', max(0.0, $room)));
         }
         $invoice->creditedAmount = number_format((float) $invoice->creditedAmount + $amount, 3, '.', '');
+        $this->record($invoice, $user, SupplierInvoiceEntry::KIND_CREDIT, $amount, $date, $reference, $reason);
         $this->refreshPaymentStatus($invoice);
         $this->em->flush();
         $this->audit->log('update', 'supplier_invoice', $invoice->id, sprintf('Avoir fournisseur de %.2f imputé sur %s — %s', $amount, $invoice->number, trim($reason)), ['reference' => $reference, 'refund_due' => $invoice->getSupplierRefundDue()]);
     }
 
     /** Annule tout ou partie d'un règlement fournisseur (chèque rejeté, virement retourné, erreur de saisie). */
-    public function reversePayment(SupplierInvoice $invoice, User $user, float $amount, string $reason): void
+    public function reversePayment(SupplierInvoice $invoice, User $user, float $amount, string $reason, ?\DateTimeImmutable $date = null): void
     {
         if (trim($reason) === '') {
             throw new \DomainException('Un motif est obligatoire pour annuler un règlement.');
@@ -364,9 +367,23 @@ class SupplierInvoiceService
             throw new \DomainException(sprintf('Montant invalide : %.2f ont été réglés.', (float) $invoice->paidAmount));
         }
         $invoice->paidAmount = number_format(max(0.0, (float) $invoice->paidAmount - $amount), 3, '.', '');
+        $this->record($invoice, $user, SupplierInvoiceEntry::KIND_REVERSAL, $amount, $date, null, $reason);
         $this->refreshPaymentStatus($invoice);
         $this->em->flush();
         $this->audit->log('cancel', 'supplier_invoice', $invoice->id, sprintf('Règlement de %.2f annulé sur la facture fournisseur %s — %s', $amount, $invoice->number, trim($reason)));
+    }
+
+    private function record(SupplierInvoice $invoice, User $user, string $kind, float $amount, ?\DateTimeImmutable $date, ?string $reference, ?string $reason): void
+    {
+        $e = new SupplierInvoiceEntry();
+        $e->invoice = $invoice;
+        $e->kind = $kind;
+        $e->amount = number_format($amount, 3, '.', '');
+        $e->date = $date ? $date->setTime(0, 0) : new \DateTimeImmutable('today');
+        $e->reference = $reference !== null && $reference !== '' ? mb_substr($reference, 0, 80) : null;
+        $e->reason = $reason !== null && trim($reason) !== '' ? mb_substr(trim($reason), 0, 255) : null;
+        $e->createdBy = $user;
+        $this->em->persist($e);
     }
 
     private function refreshPaymentStatus(SupplierInvoice $invoice): void

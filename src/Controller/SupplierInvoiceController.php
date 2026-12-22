@@ -206,6 +206,13 @@ class SupplierInvoiceController extends BaseController
         ], 'supplier_invoices');
     }
 
+    private function opDate(Request $request): ?\DateTimeImmutable
+    {
+        $d = \DateTimeImmutable::createFromFormat('!Y-m-d', (string) $request->request->get('date', ''));
+
+        return $d ?: null;
+    }
+
     #[Route('/achats/factures/{id}/action', name: 'app_supplier_invoice_action', methods: ['POST'], requirements: ['id' => '\d+'])]
     public function action(Request $request, int $id): Response
     {
@@ -220,9 +227,9 @@ class SupplierInvoiceController extends BaseController
                 'rematch' => $this->guard('purchase.manage') ?? $this->service->rematch($invoice, $user),
                 'approve' => $this->guardValidate() ?? $this->service->approve($invoice, $user, trim((string) $request->request->get('reason', '')) ?: null),
                 'cancel' => $this->guard('purchase.manage') ?? $this->service->cancel($invoice, $user, (string) $request->request->get('reason', '')),
-                'pay' => $this->guardPay() ?? $this->service->pay($invoice, $user, (float) str_replace(',', '.', (string) $request->request->get('amount', '0')), trim((string) $request->request->get('reference', '')) ?: null),
-                'credit' => $this->guardPay() ?? $this->service->applyCredit($invoice, $user, (float) str_replace(',', '.', (string) $request->request->get('amount', '0')), (string) $request->request->get('reason', ''), trim((string) $request->request->get('reference', '')) ?: null),
-                'unpay' => $this->guardPay() ?? $this->service->reversePayment($invoice, $user, (float) str_replace(',', '.', (string) $request->request->get('amount', '0')), (string) $request->request->get('reason', '')),
+                'pay' => $this->guardPay() ?? $this->service->pay($invoice, $user, (float) str_replace(',', '.', (string) $request->request->get('amount', '0')), trim((string) $request->request->get('reference', '')) ?: null, $this->opDate($request)),
+                'credit' => $this->guardPay() ?? $this->service->applyCredit($invoice, $user, (float) str_replace(',', '.', (string) $request->request->get('amount', '0')), (string) $request->request->get('reason', ''), trim((string) $request->request->get('reference', '')) ?: null, $this->opDate($request)),
+                'unpay' => $this->guardPay() ?? $this->service->reversePayment($invoice, $user, (float) str_replace(',', '.', (string) $request->request->get('amount', '0')), (string) $request->request->get('reason', ''), $this->opDate($request)),
                 default => throw new \DomainException('Action inconnue.'),
             };
             $this->addFlash('success', match ($op) {

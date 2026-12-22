@@ -294,8 +294,54 @@ class SupplierPaymentsTest extends DatabaseTestCase
         $this->svc->reversePayment($b, $this->user, 20, 'Erreur');
         $r = $st->build($this->supplier, null, new \DateTimeImmutable('today'));
         $this->assertEqualsWithDelta($a->getBalance() + $b->getBalance(), $r['closing'], 0.0005, 'solde du relevé = reste à payer');
-        $this->assertEqualsWithDelta(600 + 120, $r['credit'], 0.0005, 'factures');
-        $this->assertEqualsWithDelta(200 + 100 + 100, $r['debit'], 0.0005, 'règlements nets + avoir');
+        $this->assertEqualsWithDelta(600 + 120 + 20, $r['credit'], 0.0005, 'factures + règlement annulé');
+        $this->assertEqualsWithDelta(200 + 120 + 100, $r['debit'], 0.0005, 'règlements bruts + avoir');
         $this->assertEqualsWithDelta($r['closing'], array_sum($r['aging']), 0.0005);
+    }
+
+    public function testStatementDatesEachMovementAndShowsCreditsAndReversalsSeparately(): void
+    {
+        $st = self::getContainer()->get(\App\Service\StatementService::class);
+        $d = static fn (string $s) => new \DateTimeImmutable($s);
+        $i = $this->invoice(500); // 600
+        $i->invoiceDate = new \DateTimeImmutable('2026-01-15');
+        $this->em->flush();
+        $this->svc->pay($i, $this->user, 200, 'VIR-A', $d('2026-03-10'));
+        $this->svc->pay($i, $this->user, 100, 'VIR-B', $d('2026-05-02'));
+        $this->svc->applyCredit($i, $this->user, 50, 'Remise', 'AV-1', $d('2026-04-01'));
+        $this->svc->reversePayment($i, $this->user, 100, 'Virement retourné', $d('2026-05-20'));
+        $to = $d('2026-12-31');
+        $r = $st->build($this->supplier, null, $to);
+        $byLabel = [];
+        foreach ($r['rows'] as $row) {
+            $byLabel[$row['label']][] = $row['date']->format('Y-m-d').'|'.$row['debit'].'|'.$row['credit'];
+        }
+        $this->assertSame(['2026-03-10|200|0', '2026-05-02|100|0'], $byLabel['Règlement']);
+        $this->assertSame(['2026-04-01|50|0'], $byLabel['Avoir fournisseur']);
+        $this->assertSame(['2026-05-20|0|100'], $byLabel['Règlement annulé']);
+        $this->assertArrayNotHasKey('Règlements antérieurs (non détaillés)', $byLabel, 'journal complet : aucune régularisation');
+        $this->assertEqualsWithDelta($i->getBalance(), $r['closing'], 0.0005);
+        // solde à une date intermédiaire : après le 2e règlement, avant son annulation
+        $mid = $st->build($this->supplier, null, $d('2026-05-10'));
+        $this->assertEqualsWithDelta(600 - 200 - 100 - 50, $mid['closing'], 0.0005);
+        // période démarrant le 1er mai : l'ouverture contient le 10/03 et l'avoir du 01/04
+        $may = $st->build($this->supplier, $d('2026-05-01'), $to);
+        $this->assertEqualsWithDelta(600 - 200 - 50, $may['opening'], 0.0005, 'ouverture au 1er mai');
+        $this->assertEqualsWithDelta($r['closing'], $may['closing'], 0.0005);
+    }
+
+    public function testPaymentsMadeBeforeTheJournalExistedAreShownAsARegularisation(): void
+    {
+        $st = self::getContainer()->get(\App\Service\StatementService::class);
+        $i = $this->invoice(500);
+        $i->paidAmount = '250.000'; // ancien règlement sans journal
+        $i->status = 'partially_paid';
+        $this->em->flush();
+        $this->svc->pay($i, $this->user, 100, 'VIR-C');
+        $r = $st->build($this->supplier, null, new \DateTimeImmutable('today'));
+        $labels = array_column($r['rows'], 'label');
+        $this->assertContains('Règlements antérieurs (non détaillés)', $labels);
+        $this->assertEqualsWithDelta($i->getBalance(), $r['closing'], 0.0005, 'le relevé reste égal au solde de la facture');
+        $this->assertEqualsWithDelta(250.0, (float) array_sum(array_map(fn ($x) => $x['label'] === 'Règlements antérieurs (non détaillés)' ? $x['debit'] : 0, $r['rows'])), 0.0005);
     }
 }

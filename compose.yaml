@@ -82,7 +82,8 @@ services:
       - app_var:/app/var
       - app_uploads:/app/public/uploads
 
-  # Sauvegarde quotidienne de la base (profil optionnel) : docker compose --profile backup up -d
+  # Sauvegarde de la base (profil optionnel) : `docker compose --profile backup up -d` = une sauvegarde par jour ;
+  # `make backup` = sauvegarde ponctuelle. Fichiers dans ./backups, rotation BACKUP_KEEP_DAYS.
   backup:
     image: postgres:16-alpine
     profiles: ["backup"]
@@ -95,16 +96,10 @@ services:
       PGPASSWORD: ${POSTGRES_PASSWORD}
       PGDATABASE: ${POSTGRES_DB:-onefact}
       BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
-    entrypoint: ["/bin/sh", "-c"]
-    command:
-      - |
-        while true; do
-          f=/backups/onefact-$$(date +%Y%m%d-%H%M).sql.gz
-          pg_dump --no-owner | gzip > "$$f" && echo "sauvegarde $$f"
-          find /backups -name 'onefact-*.sql.gz' -mtime +$${BACKUP_KEEP_DAYS} -delete
-          sleep 86400
-        done
+      BACKUP_LOOP: "1"
+    entrypoint: ["/bin/sh", "/usr/local/bin/backup.sh"]
     volumes:
+      - ./docker/backup.sh:/usr/local/bin/backup.sh:ro
       - ./backups:/backups
 
 volumes:
