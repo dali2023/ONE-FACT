@@ -35,27 +35,33 @@
   }
 
   /* ---------- panier ---------- */
-  const subtotal = () => cart.reduce((s, l) => s + l.price * l.qty, 0);
+  let gdisc = 0;            // remise ticket (%)
+  const r2 = (x) => Math.round((x + Number.EPSILON) * 100) / 100;
+  const effDisc = (l) => r2(100 - (100 - (l.disc || 0)) * (100 - gdisc) / 100);
+  // Même arithmétique que le serveur (remise, HT, TVA arrondis à 2 décimales).
+  const lineTtc = (l) => { const gross = l.qty * l.ht; const ht = r2(gross - r2(gross * effDisc(l) / 100)); return r2(ht + r2(ht * l.tax / 100)); };
+  const subtotal = () => cart.reduce((s, l) => s + lineTtc(l), 0);
   const redeemValue = () => (cfg.loyalty ? redeem * cfg.loyalty.perPoint : 0);
   const total = () => Math.max(0, subtotal() - redeemValue());
   function add(t, qty = 1) {
     const l = cart.find((x) => x.key === t.key);
-    if (l) l.qty += qty; else cart.push({ key: t.key, id: t.id, variant: t.variant, name: t.name, price: t.price, qty, stock: t.stock });
+    if (l) l.qty += qty; else cart.push({ key: t.key, id: t.id, variant: t.variant, name: t.name, price: t.price, ht: t.ht, tax: t.tax, qty, stock: t.stock, disc: 0 });
     renderCart();
   }
   function renderCart() {
     $('lines').innerHTML = cart.length ? cart.map((l, i) => `
-      <div class="line"><div><div class="nm">${esc(l.name)}</div><div class="unit">${fmt(l.price)} × ${l.qty}${l.stock !== null && l.qty > l.stock ? ' <b style="color:#b91c1c">· stock insuffisant</b>' : ''}</div></div><div class="amt">${fmt(l.price * l.qty)}</div>
-        <div class="qty" style="grid-column:1/3"><button type="button" data-a="dec" data-i="${i}">−</button><button type="button" class="q" data-a="qty" data-i="${i}">${l.qty}</button><button type="button" data-a="inc" data-i="${i}">+</button><button type="button" class="rm" data-a="rm" data-i="${i}">🗑</button></div></div>`).join('')
+      <div class="line"><div><div class="nm">${esc(l.name)}</div><div class="unit">${fmt(l.price)} × ${l.qty}${effDisc(l) > 0 ? ' <b style="color:#b45309">−' + effDisc(l) + ' %</b>' : ''}${l.stock !== null && l.qty > l.stock ? ' <b style="color:#b91c1c">· stock insuffisant</b>' : ''}</div></div><div class="amt">${fmt(lineTtc(l))}</div>
+        <div class="qty" style="grid-column:1/3"><button type="button" data-a="dec" data-i="${i}">−</button><button type="button" class="q" data-a="qty" data-i="${i}">${l.qty}</button><button type="button" data-a="inc" data-i="${i}">+</button><button type="button" class="q" data-a="disc" data-i="${i}">% ${l.disc ? l.disc : ''}</button><button type="button" class="rm" data-a="rm" data-i="${i}">🗑</button></div></div>`).join('')
       : '<div class="empty">Touchez un article ou scannez un code-barres</div>';
     $('count').textContent = cart.reduce((s, l) => s + l.qty, 0);
     $('total').textContent = money(total());
+    $('gdiscTxt').textContent = gdisc > 0 ? '−' + gdisc + ' %' : 'Remise ticket';
     $('redeemRow').hidden = !(redeem > 0);
     $('redeemTxt').textContent = redeem + ' pts (−' + money(redeemValue()) + ')';
     $('btnPay').disabled = cart.length === 0;
     $('custName').textContent = customer ? customer.name : 'Client comptoir';
   }
-  function reset() { cart = []; customer = null; redeem = 0; $('search').value = ''; renderGrid(); renderCart(); focusSearch(); }
+  function reset() { cart = []; customer = null; redeem = 0; gdisc = 0; $('search').value = ''; renderGrid(); renderCart(); focusSearch(); }
 
   /* ---------- modale ---------- */
   const modal = (html) => { $('modalCard').innerHTML = html; $('modal').hidden = false; };
@@ -147,7 +153,7 @@
       try {
         const res = await fetch('/caisse/tactile/vente', {
           method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-          body: JSON.stringify({ _token: csrf, customer: customer ? customer.id : null, redeem, items: cart.map((l) => ({ product: l.id, variant: l.variant, qty: l.qty })), tenders }),
+          body: JSON.stringify({ _token: csrf, customer: customer ? customer.id : null, redeem, items: cart.map((l) => ({ product: l.id, variant: l.variant, qty: l.qty, discount: effDisc(l) })), tenders }),
         });
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || 'Erreur lors de l’encaissement.');
@@ -171,7 +177,7 @@
   const saveHeld = (l) => { localStorage.setItem(cfg.storageKey, JSON.stringify(l)); $('heldCount').textContent = l.length; };
   function holdCurrent() {
     if (!cart.length) return toast('Ticket vide.', true);
-    const l = held(); l.push({ at: Date.now(), cart, customer, redeem }); saveHeld(l); reset(); toast('Ticket mis en attente.');
+    const l = held(); l.push({ at: Date.now(), cart, customer, redeem, gdisc }); saveHeld(l); reset(); toast('Ticket mis en attente.');
   }
   function heldModal() {
     const l = held();
@@ -181,7 +187,7 @@
       const b = e.target.closest('[data-h]'); if (!b) return;
       if (cart.length && !confirm('Remplacer le ticket en cours ?')) return;
       const all = held(); const h = all.splice(+b.dataset.h, 1)[0]; saveHeld(all);
-      cart = h.cart; customer = h.customer; redeem = h.redeem; renderCart(); closeModal();
+      cart = h.cart.map((l) => ({ ...l, ht: l.ht ?? (tilesByKey[l.key] || {}).ht, tax: l.tax ?? (tilesByKey[l.key] || {}).tax, disc: l.disc || 0 })).filter((l) => l.ht !== undefined); customer = h.customer; redeem = h.redeem; gdisc = h.gdisc || 0; renderCart(); closeModal();
     });
   }
 
@@ -193,6 +199,7 @@
     if (b.dataset.a === 'inc') l.qty += 1;
     else if (b.dataset.a === 'dec') { l.qty -= 1; if (l.qty <= 0) cart.splice(i, 1); }
     else if (b.dataset.a === 'rm') cart.splice(i, 1);
+    else if (b.dataset.a === 'disc') return padModal('Remise sur la ligne (%, max ' + cfg.maxDiscount + ')', String(l.disc || 0), (n) => { l.disc = Math.min(cfg.maxDiscount, Math.max(0, r2(n))); renderCart(); });
     else if (b.dataset.a === 'qty') return padModal('Quantité — ' + l.name, String(l.qty), (n) => { if (n <= 0) cart.splice(i, 1); else l.qty = n; renderCart(); });
     renderCart();
   });
@@ -208,6 +215,7 @@
   $('btnCustomer').onclick = customerModal;
   $('btnVoid').onclick = () => { if (cart.length && confirm('Vider le ticket ?')) reset(); };
   $('btnPay').onclick = payModal;
+  $('btnGdisc').onclick = () => padModal('Remise sur tout le ticket (%, max ' + cfg.maxDiscount + ')', String(gdisc), (n) => { gdisc = Math.min(cfg.maxDiscount, Math.max(0, r2(n))); renderCart(); });
   $('btnHold').onclick = holdCurrent;
   $('btnHeld').onclick = heldModal;
   $('btnFull').onclick = () => { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen?.(); };

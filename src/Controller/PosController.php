@@ -144,7 +144,7 @@ class PosController extends BaseController
             $add = function (string $key, ?int $variantId, string $name, string $sku, ?string $barcode, float $price) use (&$tiles, $p, $stock, $tax): void {
                 $tiles[] = [
                     'key' => $key, 'id' => $p->id, 'variant' => $variantId, 'name' => $name, 'sku' => $sku, 'barcode' => $barcode,
-                    'category' => $p->category ?: 'Divers', 'price' => round($price * (1 + $tax / 100), 2),
+                    'category' => $p->category ?: 'Divers', 'price' => round($price * (1 + $tax / 100), 2), 'ht' => $price, 'tax' => $tax,
                     'stock' => $p->isStockable() ? ($stock[$p->id.'-'.($variantId ?? 0)] ?? 0.0) : null,
                     'codes' => array_map(static fn (ProductBarcode $b) => $b->code, $p->barcodes->toArray()),
                 ];
@@ -170,7 +170,7 @@ class PosController extends BaseController
                 'tiles' => $tiles, 'customers' => $customers,
                 'methods' => array_diff_key(Payment::METHODS, ['fidelite' => 1, 'virement' => 1, 'prelevement' => 1, 'traite' => 1]),
                 'loyalty' => $company->loyaltyEnabled ? ['perPoint' => (float) $company->loyaltyPointValue] : null,
-                'currency' => $company->currency, 'warehouse' => $session->warehouse->name,
+                'maxDiscount' => (float) $company->maxDiscountPercent, 'currency' => $company->currency, 'warehouse' => $session->warehouse->name,
                 'cashier' => $this->currentUser()->name, 'storageKey' => 'pos-held-'.$company->id.'-'.$this->currentUser()->id,
             ],
         ]);
@@ -230,7 +230,12 @@ class PosController extends BaseController
         try {
             $items = [];
             foreach ((array) ($data['items'] ?? []) as $it) {
-                $items[] = ['product_id' => (int) ($it['product'] ?? 0), 'variant_id' => ($it['variant'] ?? null) ? (int) $it['variant'] : null, 'quantity' => max(0.001, (float) ($it['qty'] ?? 1))];
+                $disc = round(min(100.0, max(0.0, (float) ($it['discount'] ?? 0))), 2);
+                $max = (float) $session->company->maxDiscountPercent;
+                if ($disc > $max + 0.005) {
+                    throw new \DomainException(sprintf('Remise de %.2f %% supérieure au plafond autorisé (%.2f %%).', $disc, $max));
+                }
+                $items[] = ['product_id' => (int) ($it['product'] ?? 0), 'variant_id' => ($it['variant'] ?? null) ? (int) $it['variant'] : null, 'quantity' => max(0.001, (float) ($it['qty'] ?? 1)), 'discount_percent' => $disc];
             }
             $customer = ($cid = (int) ($data['customer'] ?? 0)) ? $this->em->getRepository(ThirdParty::class)->findOneBy(['id' => $cid, 'company' => $session->company]) : null;
             $tenders = [];
