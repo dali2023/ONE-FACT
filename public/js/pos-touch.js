@@ -72,8 +72,18 @@
     $('redeemRow').hidden = !(redeem > 0);
     $('redeemTxt').textContent = redeem + ' pts (−' + money(redeemValue()) + ')';
     $('btnPay').disabled = cart.length === 0;
+    renderReco();
     $('custName').textContent = customer ? customer.name : 'Client comptoir';
   }
+  // Suggestions « souvent achetés avec » (règles d'association calculées sur les factures)
+  function renderReco() {
+    const el = $('reco'); const inCart = new Set(cart.map((l) => l.key));
+    const seen = new Set(); const out = [];
+    cart.forEach((l) => (cfg.reco[l.id] || []).forEach((k) => { if (!inCart.has(k) && !seen.has(k) && tilesByKey[k]) { seen.add(k); out.push(tilesByKey[k]); } }));
+    el.hidden = out.length === 0;
+    el.innerHTML = out.length ? '<b>Souvent achetés avec :</b>' + out.slice(0, 4).map((t) => `<button type="button" data-r="${t.key}">+ ${esc(t.name)}</button>`).join('') : '';
+  }
+  $('reco').addEventListener('click', (e) => { const b = e.target.closest('[data-r]'); if (b) add(tilesByKey[b.dataset.r]); });
   function reset() { cart = []; customer = null; redeem = 0; gdisc = 0; $('search').value = ''; renderGrid(); renderCart(); focusSearch(); }
 
   /* ---------- modale ---------- */

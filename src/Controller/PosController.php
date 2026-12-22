@@ -31,7 +31,7 @@ class PosController extends BaseController
         PermissionService $permissions,
         AccessService $access,
         AuditService $audit,
-        private readonly PosService $pos,
+        private readonly PosService $pos, private readonly \App\Service\InsightService $insights,
         private readonly LoyaltyService $loyalty,
         private readonly CommissionService $commissions,
     ) {
@@ -157,6 +157,14 @@ class PosController extends BaseController
                 $add($p->id.'-0', null, $p->name, $p->sku, $p->barcode, (float) $p->salePrice);
             }
         }
+        $reco = [];
+        $keys = array_column($tiles, 'key');
+        foreach ($this->insights->recommendations($company) as $pid => $sugg) {
+            $list = array_values(array_filter(array_map(static fn ($s) => $s['id'].'-0', $sugg), static fn ($k) => in_array($k, $keys, true)));
+            if ($list) {
+                $reco[$pid] = $list;
+            }
+        }
         $customers = [];
         foreach ($this->em->getRepository(ThirdParty::class)->findBy(['company' => $company, 'type' => 'customer', 'status' => 'active'], ['name' => 'ASC']) as $c) {
             if ($c->code !== 'CPT') {
@@ -167,7 +175,7 @@ class PosController extends BaseController
         return $this->render('pos/touch.html.twig', [
             'session' => $session,
             'config' => [
-                'tiles' => $tiles, 'customers' => $customers,
+                'tiles' => $tiles, 'customers' => $customers, 'reco' => (object) $reco,
                 'methods' => array_diff_key(Payment::METHODS, ['fidelite' => 1, 'virement' => 1, 'prelevement' => 1, 'traite' => 1]),
                 'loyalty' => $company->loyaltyEnabled ? ['perPoint' => (float) $company->loyaltyPointValue] : null,
                 'maxDiscount' => (float) $company->maxDiscountPercent, 'decimals' => \App\Service\AmountService::decimalsFor($company), 'mode' => \App\Service\AmountService::modeFor($company), 'currency' => $company->currency, 'warehouse' => $session->warehouse->name,

@@ -10,6 +10,9 @@
     {% if canExport %}<a href="{{ path('app_analytics_export', {period: preset, compare: compare, from: app.request.query.get('from'), to: app.request.query.get('to')}) }}" class="btn btn-secondary"><i data-lucide="download"></i>Export CSV</a>{% endif %}
 {% endblock %}
 
+{% macro fmtval(v, fmt) %}{% if v is null %}—{% elseif fmt == 'money' %}{{ money(v) }}{% elseif fmt == 'pct' %}{{ v|number_format(1, ',', ' ') }} %{% elseif fmt == 'days' %}{{ v|number_format(0, ',', ' ') }} j{% elseif fmt == 'qty' %}{{ v|number_format(2, ',', ' ') }}{% else %}{{ v|number_format(0, ',', ' ') }}{% endif %}{% endmacro %}
+{% macro cellval(v, kind) %}{% if v is null %}—{% elseif kind == 'money' %}{{ money(v) }}{% elseif kind == 'pct' %}{{ v|number_format(1, ',', ' ') }} %{% elseif kind == 'int' %}{{ v|number_format(0, ',', ' ') }}{% elseif kind == 'date' %}{{ v|date('d/m/Y') }}{% else %}{{ v }}{% endif %}{% endmacro %}
+
 {% block content %}
     <form method="get" class="card mb-2"><div class="card-body" style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">
         <label class="form-group" style="margin:0"><span class="form-label">Période</span>
@@ -84,6 +87,30 @@
         {% if 'pipeline' not in hidden %}<div class="card chart-card"><div class="card-header"><h3 class="card-title">Pipeline CRM par étape</h3></div><div class="card-body"><div class="chart-box chart-box-sm"><canvas id="chartAnPipeline"></canvas></div></div></div>{% endif %}
         {% if 'aging' not in hidden %}<div class="card chart-card"><div class="card-header"><h3 class="card-title">Balance âgée des créances</h3></div><div class="card-body"><div class="chart-box chart-box-sm"><canvas id="chartAnAging"></canvas></div></div></div>{% endif %}
     </div>
+
+    {% if domains %}
+        <h2 class="section-title" style="margin:22px 0 8px">Indicateurs par domaine</h2>
+        {% for g in domains %}
+            <div class="card mb-2"><div class="card-header"><h3 class="card-title"><i data-lucide="{{ g.icon }}"></i>{{ g.label }}</h3></div><div class="card-body">
+                <div class="kpi-grid">
+                    {% for it in g.items %}
+                        {% set col = it.status == 'bad' ? '#b91c1c' : (it.status == 'warn' ? '#b45309' : (it.status == 'ok' ? '#15803d' : 'inherit')) %}
+                        <div class="kpi-card" style="{{ it.status ? 'border-left:4px solid ' ~ col : '' }}">
+                            <div class="kpi-top"><span class="kpi-label">{% if it.link %}<a href="{{ it.link }}">{{ it.label }}</a>{% else %}{{ it.label }}{% endif %}</span></div>
+                            <div class="kpi-value">{{ _self.fmtval(it.value, it.fmt) }}</div>
+                            {% if it.hint %}<div class="text-sm text-muted">{{ it.hint }}</div>{% endif %}
+                        </div>
+                    {% endfor %}
+                </div>
+                {% for t in g.tables %}{% if t.rows %}
+                    <div class="section-title" style="margin-top:14px">{{ t.title }}</div>
+                    <div class="table-wrap"><table class="table"><thead><tr>{% for c in t.columns %}{% set parts = c|split('|') %}<th{{ parts[1] is defined and parts[1] in ['money','pct','int'] ? ' class="num"' }}>{{ parts[0] }}</th>{% endfor %}</tr></thead><tbody>
+                        {% for row in t.rows %}<tr>{% for v in row %}{% set parts = t.columns[loop.index0]|split('|') %}<td{{ parts[1] is defined and parts[1] in ['money','pct','int'] ? ' class="num"' }}>{{ _self.cellval(v, parts[1] ?? 'text') }}</td>{% endfor %}</tr>{% endfor %}
+                    </tbody></table></div>
+                {% endif %}{% endfor %}
+            </div></div>
+        {% endfor %}
+    {% endif %}
 {% endblock %}
 
 {% block scripts %}

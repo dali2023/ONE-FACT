@@ -35,6 +35,9 @@ class MenuBuilder
                 'key' => 'analytics', 'label' => 'Tableau de bord avancé', 'icon' => 'chart-no-axes-combined', 'path' => '/analyse', 'permission' => 'report.view',
             ],
             [
+                'key' => 'insights', 'label' => 'Assistant analytique', 'icon' => 'sparkles', 'path' => '/assistant', 'permission' => 'report.view',
+            ],
+            [
                 'key' => 'notifications', 'label' => 'Notifications', 'icon' => 'bell-ring', 'path' => '/notifications', 'permission' => 'dashboard.view',
             ],
             [

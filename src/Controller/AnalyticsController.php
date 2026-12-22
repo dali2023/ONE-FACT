@@ -26,11 +26,12 @@ class AnalyticsController extends BaseController
         'owners' => 'CA par commercial',
         'pipeline' => 'Pipeline CRM',
         'aging' => 'Balance âgée des créances',
+        'domains' => 'Indicateurs par domaine (ventes, stock, achats, finance, caisse, CRM)',
     ];
     public const PERIODS = ['7d' => '7 jours', '30d' => '30 jours', '90d' => '90 jours', 'month' => 'Mois en cours', 'quarter' => 'Trimestre en cours', 'year' => 'Année en cours', 'custom' => 'Personnalisée'];
     public const COMPARES = ['previous' => 'Période précédente', 'year' => 'Même période N-1', 'none' => 'Sans comparaison'];
 
-    public function __construct(EntityManagerInterface $em, PermissionService $permissions, AccessService $access, AuditService $audit, private readonly AnalyticsService $analytics)
+    public function __construct(EntityManagerInterface $em, PermissionService $permissions, AccessService $access, AuditService $audit, private readonly AnalyticsService $analytics, private readonly \App\Service\IndicatorService $indicators)
     {
         parent::__construct($em, $permissions, $access, $audit);
     }
@@ -197,11 +198,12 @@ class AnalyticsController extends BaseController
             'preset' => $preset, 'compare' => $cmpMode, 'from' => $from, 'to' => $to->modify('-1 day'), 'cmp' => $cmp ? [$cmp[0], $cmp[1]->modify('-1 day')] : null,
             'kpis' => $kpis, 'trend' => $trend,
             'topCustomers' => $top($cur['byCustomer'], 'rev', 10), 'topProducts' => $top($cur['byProduct'], 'rev', 10),
-            'categories' => ['labels' => array_keys($cats), 'values' => array_map(static fn ($v) => $this->r($v), array_values($cats))],
-            'owners' => ['labels' => array_keys($owners), 'values' => array_map(static fn ($v) => $this->r($v), array_values($owners))],
+            'categories' => ['labels' => array_keys($cats), 'values' => array_map(fn ($v) => $this->r($v), array_values($cats))],
+            'owners' => ['labels' => array_keys($owners), 'values' => array_map(fn ($v) => $this->r($v), array_values($owners))],
             'cash' => $this->analytics->cashForecast($company, $scope),
-            'pipeline' => ['labels' => array_keys($snap['pipeline']), 'values' => array_map(static fn ($v) => $this->r($v), array_values($snap['pipeline']))],
+            'pipeline' => ['labels' => array_keys($snap['pipeline']), 'values' => array_map(fn ($v) => $this->r($v), array_values($snap['pipeline']))],
             'aging' => $snap['aging'],
+            'domains' => in_array('domains', $layout->hidden, true) ? [] : $this->indicators->domains($company, $scope),
         ];
     }
 }

@@ -38,7 +38,7 @@ class AnalyticsService
         if ($scope) {
             $qb->andWhere('d.owner = :me')->setParameter('me', $scope);
         }
-        $r = ['revenue' => 0.0, 'cost' => 0.0, 'count' => 0, 'byMonth' => [], 'byCustomer' => [], 'byProduct' => [], 'byCategory' => [], 'byOwner' => []];
+        $r = ['revenue' => 0.0, 'cost' => 0.0, 'count' => 0, 'byMonth' => [], 'byCustomer' => [], 'byProduct' => [], 'byCategory' => [], 'byOwner' => [], 'ownerMargin' => []];
         $seen = [];
         foreach ($qb->getQuery()->getResult() as $d) {
             /** @var CommercialDocument $d */
@@ -76,6 +76,7 @@ class AnalyticsService
                 $r['byCategory'][$cat] = ($r['byCategory'][$cat] ?? 0.0) + $rev;
                 $owner = $d->owner?->name ?? 'Non assigné';
                 $r['byOwner'][$owner] = ($r['byOwner'][$owner] ?? 0.0) + $rev;
+                $r['ownerMargin'][$owner] = ($r['ownerMargin'][$owner] ?? 0.0) + $rev - $cost;
             }
         }
         ksort($r['byMonth']);

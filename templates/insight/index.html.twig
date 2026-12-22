@@ -1,0 +1,57 @@
+{% extends 'base.html.twig' %}
+{% import '_macros.html.twig' as ui %}
+
+{% block title %}Assistant{% endblock %}
+{% block page_title %}Assistant analytique{% endblock %}
+{% block page_subtitle %}Prévisions, risques et anomalies calculés localement à partir de vos données (méthodes statistiques explicables, rien n’est envoyé à un service externe).{% endblock %}
+
+{% block content %}
+    <div class="card mb-2"><div class="card-body" style="display:flex;gap:8px;flex-wrap:wrap">
+        {% for k, l in tabs %}<a href="{{ path('app_insights', {tab: k}) }}" class="btn {{ tab == k ? 'btn-primary' : 'btn-secondary' }}">{{ l }}</a>{% endfor %}
+    </div></div>
+
+    {% if tab == 'summary' %}
+        <div class="card mb-2"><div class="card-header"><h3 class="card-title">Résumé d’activité du {{ summary.date|date('d/m/Y') }}</h3></div><div class="card-body">
+            {% for l in summary.lines %}<p>{{ l }}</p>{% endfor %}
+        </div></div>
+        <div class="card"><div class="card-header"><h3 class="card-title">À traiter</h3></div><div class="card-body">
+            {% for a in summary.alerts %}<div style="padding:6px 0;border-bottom:1px solid #eef1f6">⚠ {{ a }}</div>{% else %}<p class="text-muted">Aucune alerte.</p>{% endfor %}
+            <p class="text-sm text-muted" style="margin-top:10px">Ligne de commande : <code>php bin/console app:insights:daily</code> (planifiable par cron, sortie texte).</p>
+        </div></div>
+
+    {% elseif tab == 'forecast' %}
+        <div class="card"><div class="card-header"><h3 class="card-title">Articles à réapprovisionner</h3></div>
+            <div class="table-wrap"><table class="table"><thead><tr><th>Article</th><th class="num">Demande / sem.</th><th class="num">Tendance</th><th class="num">Disponible</th><th class="num">Attendu</th><th class="num">Couverture</th><th class="num">Délai</th><th class="num">Quantité suggérée</th></tr></thead><tbody>
+            {% for r in forecast %}<tr><td><a href="{{ path('app_product_show', {id: r.product.id}) }}">{{ r.product.name }}</a> <span class="code-tag">{{ r.product.sku }}</span>{% if r.urgent %} <span class="badge badge-danger">Rupture avant livraison</span>{% endif %}</td>
+                <td class="num">{{ r.perWeek|number_format(1, ',', ' ') }}</td><td class="num" style="color:{{ r.trend >= 0 ? '#15803d' : '#b91c1c' }}">{{ r.trend >= 0 ? '▲' : '▼' }} {{ r.trend|abs|number_format(0) }} %</td>
+                <td class="num">{{ r.available|number_format(1, ',', ' ') }}</td><td class="num">{{ r.incoming|number_format(1, ',', ' ') }}</td>
+                <td class="num">{{ r.coverDays is null ? '—' : r.coverDays|number_format(0) ~ ' j' }}</td><td class="num">{{ r.lead }} j</td><td class="num"><b>{{ r.suggest|number_format(0, ',', ' ') }}</b></td></tr>
+            {% else %}<tr><td colspan="8" class="text-muted">Aucun article à réapprovisionner (ou pas assez d’historique de ventes sur 90 jours).</td></tr>{% endfor %}
+            </tbody></table></div></div>
+        <p class="text-sm text-muted" style="margin-top:8px">Méthode : demande hebdomadaire = 60 % des 4 dernières semaines + 40 % de la moyenne sur 13 semaines ; quantité = demande sur (délai + 30 jours) + stock de sécurité (1,65 σ) − disponible − commandes en cours. <a href="/achats/reapprovisionnement">Créer la demande d’achat</a></p>
+
+    {% elseif tab == 'risk' %}
+        <div class="card"><div class="card-header"><h3 class="card-title">Clients avec encours — score de risque (0 à 100)</h3></div>
+            <div class="table-wrap"><table class="table"><thead><tr><th>Client</th><th class="num">Score</th><th>Niveau</th><th class="num">Encours</th><th class="num">Échu</th><th>Facteurs</th></tr></thead><tbody>
+            {% for r in risk %}<tr><td><a href="{{ path('app_thirdparty_show', {id: r.thirdParty.id}) }}">{{ r.thirdParty.name }}</a></td><td class="num"><b>{{ r.score|number_format(0) }}</b></td>
+                <td><span class="badge {{ r.level == 'high' ? 'badge-danger' : (r.level == 'medium' ? 'badge-warning' : 'badge-success') }}">{{ r.level == 'high' ? 'Élevé' : (r.level == 'medium' ? 'Moyen' : 'Faible') }}</span></td>
+                <td class="num">{{ money(r.outstanding) }}</td><td class="num">{{ money(r.overdue) }}</td><td class="text-sm">{{ r.why|join(' · ') }}</td></tr>
+            {% else %}<tr><td colspan="6" class="text-muted">Aucun encours client.</td></tr>{% endfor %}
+            </tbody></table></div></div>
+        <p class="text-sm text-muted" style="margin-top:8px">Score = retard moyen historique (35) + part de factures payées en retard (20) + échu en cours (25) + plafond d’encours (15) + promesses non tenues (10).</p>
+
+    {% elseif tab == 'anomalies' %}
+        <div class="card"><div class="card-header"><h3 class="card-title">Anomalies détectées (90 derniers jours)</h3></div>
+            <div class="table-wrap"><table class="table"><thead><tr><th>Type</th><th>Détail</th><th>Date</th></tr></thead><tbody>
+            {% for a in anomalies %}<tr><td><span class="badge {{ a.severity == 'bad' ? 'badge-danger' : (a.severity == 'warn' ? 'badge-warning' : 'badge-muted') }}">{{ a.type }}</span></td><td>{% if a.link %}<a href="{{ a.link }}">{{ a.message }}</a>{% else %}{{ a.message }}{% endif %}</td><td>{{ a.at ? a.at|date('d/m/Y') : '—' }}</td></tr>
+            {% else %}<tr><td colspan="3" class="text-muted">Aucune anomalie.</td></tr>{% endfor %}
+            </tbody></table></div></div>
+
+    {% else %}
+        <div class="card"><div class="card-body">
+            <form method="get" action="{{ path('app_insights') }}" style="display:flex;gap:8px"><input type="hidden" name="tab" value="ask"><input name="q" value="{{ question }}" class="form-control" placeholder="Ex. : bénéfice par article cette année" autofocus><button class="btn btn-primary" type="submit">Interroger</button></form>
+            <p class="text-muted" style="margin-top:12px">Exemples : « chiffre d’affaires par client ce mois », « bénéfice par catégorie cette année », « achats par fournisseur le mois dernier », « mouvements de stock par type 30 derniers jours », « capital de stock par dépôt », « clients à risque », « prévisions de réapprovisionnement ».</p>
+            <p class="text-sm text-muted">L’assistant reconnaît des mots-clés (rapport, regroupement, période) et ouvre le rapport correspondant du Centre de rapports ; ce n’est pas un modèle de langage.</p>
+        </div></div>
+    {% endif %}
+{% endblock %}
