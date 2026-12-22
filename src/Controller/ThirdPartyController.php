@@ -95,6 +95,43 @@ class ThirdPartyController extends BaseController
         ], 'thirdparties');
     }
 
+    #[Route('/tiers/{id}/releve', name: 'app_thirdparty_statement', methods: ['GET'], requirements: ['id' => '\d+'])]
+    public function statement(int $id, Request $request, \App\Service\StatementService $statements, \App\Service\PdfService $pdf): Response
+    {
+        $user = $this->currentUser();
+        $company = $this->company();
+        $tp = $this->em->getRepository(ThirdParty::class)->find($id);
+        if (!$tp || $tp->company?->id !== $company->id) {
+            throw new NotFoundHttpException('Tiers introuvable.');
+        }
+        $this->access->assertThirdPartyAccess($user, $tp);
+        if ($tp->type === 'supplier') {
+            $this->denyPerm('purchase.view');
+        } else {
+            $this->denyPerm('finance.view');
+        }
+        $parse = static function (?string $v): ?\DateTimeImmutable {
+            $d = $v ? \DateTimeImmutable::createFromFormat('!Y-m-d', $v) : false;
+
+            return $d ?: null;
+        };
+        $from = $parse($request->query->get('from'));
+        $to = $parse($request->query->get('to')) ?? new \DateTimeImmutable('today');
+        if ($from !== null && $from > $to) {
+            [$from, $to] = [$to, $from];
+        }
+        $content = $pdf->renderTemplate('thirdparty/statement_pdf.html.twig', [
+            'tp' => $tp, 'company' => $company, 'st' => $statements->build($tp, $from, $to), 'generatedAt' => new \DateTimeImmutable(),
+        ], 'portrait');
+        $this->audit->log('export', 'third_party', $tp->id, sprintf('Relevé %s imprimé : %s', $tp->type === 'supplier' ? 'fournisseur' : 'client', $tp->name));
+
+        return new Response($content, 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => sprintf('%s; filename="%s"', $request->query->getBoolean('download') ? 'attachment' : 'inline', preg_replace('/[^A-Za-z0-9\-_]/', '_', 'Releve_'.$tp->name).'.pdf'),
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
+    }
+
     #[Route('/tiers/{id}', name: 'app_thirdparty_show', methods: ['GET'], requirements: ['id' => '\d+'])]
     public function show(int $id, Request $request): Response
     {

@@ -68,6 +68,10 @@ class SupplierInvoice
     #[ORM\Column(type: Types::DECIMAL, precision: 14, scale: 3)]
     public string $paidAmount = '0.000';
 
+    /** Avoirs reçus du fournisseur, imputés sur cette facture. */
+    #[ORM\Column(type: Types::DECIMAL, precision: 14, scale: 3, options: ['default' => '0.000'])]
+    public string $creditedAmount = '0.000';
+
     #[ORM\Column(length: 20)]
     public string $status = 'draft';
 
@@ -119,7 +123,13 @@ class SupplierInvoice
 
     public function getBalance(): float
     {
-        return round((float) $this->total - (float) $this->paidAmount, 3);
+        return max(0.0, round((float) $this->total - (float) $this->paidAmount - (float) $this->creditedAmount, 3));
+    }
+
+    /** Somme que le fournisseur doit nous rembourser (payé + avoirs au-delà du total de la facture). */
+    public function getSupplierRefundDue(): float
+    {
+        return max(0.0, round((float) $this->paidAmount + (float) $this->creditedAmount - (float) $this->total, 3));
     }
 
     public function isEditable(): bool

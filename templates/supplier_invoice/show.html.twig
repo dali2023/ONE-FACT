@@ -50,7 +50,7 @@
 
 <aside class="card"><div class="card-header"><strong>Statut :</strong> <span class="badge badge-{{ invoice.getStatusBadge() }}">{{ invoice.getStatusLabel() }}</span></div>
 <div class="card-body" style="display:flex;flex-direction:column;gap:10px">
-    <div>Échéance : <strong>{{ invoice.dueDate ? date_fr(invoice.dueDate) : '—' }}</strong><br>Payé : <strong>{{ money(invoice.paidAmount) }}</strong> · Reste : <strong>{{ money(invoice.balance) }}</strong>{% if invoice.paymentReference %}<br><small class="text-muted">Réf. paiement : {{ invoice.paymentReference }}</small>{% endif %}</div>
+    <div>Échéance : <strong>{{ invoice.dueDate ? date_fr(invoice.dueDate) : '—' }}</strong><br>Payé : <strong>{{ money(invoice.paidAmount) }}</strong> · {% if invoice.creditedAmount > 0 %} · Avoirs : <strong>{{ money(invoice.creditedAmount) }}</strong>{% endif %} · Reste : <strong>{{ money(invoice.balance) }}</strong>{% if invoice.supplierRefundDue > 0 %}<br><span class="text-danger">Le fournisseur nous doit <strong>{{ money(invoice.supplierRefundDue) }}</strong> (trop-perçu après avoir).</span>{% endif %}{% if invoice.paymentReference %}<br><small class="text-muted">Réf. paiement : {{ invoice.paymentReference }}</small>{% endif %}</div>
 
     {% if invoice.status == 'draft' and canManage %}
         <form method="post" action="{{ path('app_supplier_invoice_action', {id: invoice.id}) }}">{{ ui.csrf() }}<input type="hidden" name="op" value="submit"><button class="btn btn-primary btn-block" type="submit"><i data-lucide="check-circle-2"></i>Soumettre (bon à payer si conforme)</button></form>
@@ -69,7 +69,19 @@
             <input type="text" name="reference" class="form-control" placeholder="Référence du règlement (virement, chèque…)" maxlength="80">
             <button class="btn btn-primary btn-block" type="submit"><i data-lucide="banknote"></i>Enregistrer un règlement</button></form>
     {% endif %}
-    {% if invoice.status in ['draft', 'to_review', 'approved'] and invoice.paidAmount == 0 and canManage %}
+    {% if invoice.status in ['approved', 'partially_paid', 'paid'] and canPay %}
+        <form method="post" action="{{ path('app_supplier_invoice_action', {id: invoice.id}) }}" class="stack-sm">{{ ui.csrf() }}<input type="hidden" name="op" value="credit">
+            <input type="text" inputmode="decimal" name="amount" class="form-control" placeholder="Montant de l’avoir fournisseur" required>
+            <input type="text" name="reason" class="form-control" placeholder="Motif (retour, remise obtenue…)" maxlength="255" required>
+            <button class="btn btn-secondary btn-block" type="submit"><i data-lucide="receipt-text"></i>Enregistrer un avoir fournisseur</button></form>
+    {% endif %}
+    {% if invoice.status in ['partially_paid', 'paid'] and invoice.paidAmount > 0 and canPay %}
+        <form method="post" action="{{ path('app_supplier_invoice_action', {id: invoice.id}) }}" class="stack-sm" onsubmit="return confirm('Annuler ce règlement ?')">{{ ui.csrf() }}<input type="hidden" name="op" value="unpay">
+            <input type="text" inputmode="decimal" name="amount" class="form-control" value="{{ invoice.paidAmount }}" placeholder="Montant à annuler">
+            <input type="text" name="reason" class="form-control" placeholder="Motif (chèque rejeté, erreur de saisie…)" maxlength="255" required>
+            <button class="btn btn-ghost btn-block" type="submit"><i data-lucide="undo-2"></i>Annuler un règlement</button></form>
+    {% endif %}
+    {% if invoice.status in ['draft', 'to_review', 'approved'] and invoice.paidAmount == 0 and invoice.creditedAmount == 0 and canManage %}
         <form method="post" action="{{ path('app_supplier_invoice_action', {id: invoice.id}) }}" class="stack-sm" onsubmit="return confirm('Annuler cette facture ?')">{{ ui.csrf() }}<input type="hidden" name="op" value="cancel">
             <input type="text" name="reason" class="form-control" placeholder="Motif d’annulation" required>
             <button class="btn btn-ghost btn-block" type="submit">Annuler la facture</button></form>

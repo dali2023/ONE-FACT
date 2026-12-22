@@ -221,11 +221,13 @@ class SupplierInvoiceController extends BaseController
                 'approve' => $this->guardValidate() ?? $this->service->approve($invoice, $user, trim((string) $request->request->get('reason', '')) ?: null),
                 'cancel' => $this->guard('purchase.manage') ?? $this->service->cancel($invoice, $user, (string) $request->request->get('reason', '')),
                 'pay' => $this->guardPay() ?? $this->service->pay($invoice, $user, (float) str_replace(',', '.', (string) $request->request->get('amount', '0')), trim((string) $request->request->get('reference', '')) ?: null),
+                'credit' => $this->guardPay() ?? $this->service->applyCredit($invoice, $user, (float) str_replace(',', '.', (string) $request->request->get('amount', '0')), (string) $request->request->get('reason', ''), trim((string) $request->request->get('reference', '')) ?: null),
+                'unpay' => $this->guardPay() ?? $this->service->reversePayment($invoice, $user, (float) str_replace(',', '.', (string) $request->request->get('amount', '0')), (string) $request->request->get('reason', '')),
                 default => throw new \DomainException('Action inconnue.'),
             };
             $this->addFlash('success', match ($op) {
                 'submit' => $invoice->status === 'to_review' ? 'Facture mise en arbitrage : des écarts de rapprochement ont été détectés.' : 'Facture conforme : bon à payer.',
-                'rematch' => 'Rapprochement recalculé.', 'approve' => 'Bon à payer accordé.', 'cancel' => 'Facture annulée.', default => 'Règlement enregistré.',
+                'rematch' => 'Rapprochement recalculé.', 'approve' => 'Bon à payer accordé.', 'cancel' => 'Facture annulée.', 'credit' => 'Avoir fournisseur enregistré.', 'unpay' => 'Règlement annulé.', default => 'Règlement enregistré.',
             });
         } catch (\DomainException $e) {
             $this->addFlash('error', $e->getMessage());

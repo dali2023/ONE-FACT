@@ -212,6 +212,9 @@ class PaymentService
         if ($payment->reconciled) {
             throw new \DomainException('Dé-rapprochez le règlement bancaire avant de l’annuler.');
         }
+        if ((float) $payment->refundedAmount > 0.0005) {
+            throw new \DomainException('Ce règlement a déjà fait l’objet d’un remboursement : il ne peut plus être annulé (l’argent rendu au client doit rester tracé).');
+        }
         $company = $payment->company;
         $affected = $this->affectedInvoices($payment);
         $allocationTotal = $payment->getAllocatedAmount();

@@ -14,6 +14,12 @@
 
 {% block page_actions %}
     {% if can('thirdparty.manage') %}
+        {% if (tp.type == 'supplier' and can('purchase.view')) or (tp.type != 'supplier' and can('finance.view')) %}
+        <form method="get" action="{{ path('app_thirdparty_statement', {id: tp.id}) }}" target="_blank" class="inline-form" style="display:inline-flex;gap:4px;align-items:center">
+            <input type="date" name="from" class="form-control form-control-sm" aria-label="Du" title="Du (facultatif)"><input type="date" name="to" class="form-control form-control-sm" value="{{ 'now'|date('Y-m-d') }}" aria-label="Au" title="Au">
+            <button class="btn btn-secondary" type="submit"><i data-lucide="printer"></i>Relevé</button>
+        </form>
+        {% endif %}
         <a href="{{ path('app_thirdparty_edit', {id: tp.id}) }}" class="btn btn-secondary"><i data-lucide="pencil"></i>Modifier</a>
     {% endif %}
     {% if can('sales.manage') and tp.isCustomer() %}

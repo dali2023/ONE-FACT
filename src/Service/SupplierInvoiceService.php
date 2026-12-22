@@ -304,8 +304,8 @@ class SupplierInvoiceService
 
     public function cancel(SupplierInvoice $invoice, User $user, string $reason): void
     {
-        if (!in_array($invoice->status, ['draft', 'to_review', 'approved'], true) || (float) $invoice->paidAmount > 0) {
-            throw new \DomainException('Cette facture ne peut pas être annulée (déjà réglée ou annulée).');
+        if (!in_array($invoice->status, ['draft', 'to_review', 'approved'], true) || (float) $invoice->paidAmount > 0 || (float) $invoice->creditedAmount > 0) {
+            throw new \DomainException('Cette facture ne peut pas être annulée (déjà réglée, avoirée ou annulée).');
         }
         if (trim($reason) === '') {
             throw new \DomainException('Un motif d’annulation est obligatoire.');
@@ -327,9 +327,52 @@ class SupplierInvoiceService
         $invoice->paidAmount = number_format((float) $invoice->paidAmount + $amount, 3, '.', '');
         $invoice->lastPaymentAt = new \DateTimeImmutable();
         $invoice->paymentReference = $reference ? mb_substr($reference, 0, 80) : $invoice->paymentReference;
-        $invoice->status = $invoice->getBalance() <= 0.0005 ? 'paid' : 'partially_paid';
+        $this->refreshPaymentStatus($invoice);
         $this->em->flush();
         $this->audit->log('payment', 'supplier_invoice', $invoice->id, sprintf('Règlement de %.2f sur la facture fournisseur %s', $amount, $invoice->number));
+    }
+
+    /** Avoir reçu du fournisseur : réduit le solde dû. Après paiement intégral, il crée une créance sur le fournisseur. */
+    public function applyCredit(SupplierInvoice $invoice, User $user, float $amount, string $reason, ?string $reference = null): void
+    {
+        if (!in_array($invoice->status, ['approved', 'partially_paid', 'paid'], true)) {
+            throw new \DomainException('Un avoir ne peut être imputé que sur une facture au bon à payer ou réglée.');
+        }
+        if (trim($reason) === '') {
+            throw new \DomainException('Un motif est obligatoire pour enregistrer un avoir fournisseur.');
+        }
+        $room = (float) $invoice->total - (float) $invoice->creditedAmount;
+        if ($amount <= 0 || $amount > $room + 0.0005) {
+            throw new \DomainException(sprintf('Montant d’avoir invalide : il ne peut dépasser %.2f (total de la facture moins les avoirs déjà reçus).', max(0.0, $room)));
+        }
+        $invoice->creditedAmount = number_format((float) $invoice->creditedAmount + $amount, 3, '.', '');
+        $this->refreshPaymentStatus($invoice);
+        $this->em->flush();
+        $this->audit->log('update', 'supplier_invoice', $invoice->id, sprintf('Avoir fournisseur de %.2f imputé sur %s — %s', $amount, $invoice->number, trim($reason)), ['reference' => $reference, 'refund_due' => $invoice->getSupplierRefundDue()]);
+    }
+
+    /** Annule tout ou partie d'un règlement fournisseur (chèque rejeté, virement retourné, erreur de saisie). */
+    public function reversePayment(SupplierInvoice $invoice, User $user, float $amount, string $reason): void
+    {
+        if (trim($reason) === '') {
+            throw new \DomainException('Un motif est obligatoire pour annuler un règlement.');
+        }
+        if (!in_array($invoice->status, ['partially_paid', 'paid'], true) || (float) $invoice->paidAmount <= 0) {
+            throw new \DomainException('Aucun règlement à annuler sur cette facture.');
+        }
+        if ($amount <= 0 || $amount > (float) $invoice->paidAmount + 0.0005) {
+            throw new \DomainException(sprintf('Montant invalide : %.2f ont été réglés.', (float) $invoice->paidAmount));
+        }
+        $invoice->paidAmount = number_format(max(0.0, (float) $invoice->paidAmount - $amount), 3, '.', '');
+        $this->refreshPaymentStatus($invoice);
+        $this->em->flush();
+        $this->audit->log('cancel', 'supplier_invoice', $invoice->id, sprintf('Règlement de %.2f annulé sur la facture fournisseur %s — %s', $amount, $invoice->number, trim($reason)));
+    }
+
+    private function refreshPaymentStatus(SupplierInvoice $invoice): void
+    {
+        $settled = (float) $invoice->paidAmount + (float) $invoice->creditedAmount;
+        $invoice->status = $invoice->getBalance() <= 0.0005 ? 'paid' : ($settled > 0.0005 ? 'partially_paid' : 'approved');
     }
 
     private function n(float $v, int $dec = 2): string

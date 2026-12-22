@@ -1,0 +1,16 @@
+.git
+.github
+.env.local
+.env.*.local
+.env.docker
+backups
+node_modules
+tests
+docs
+var
+vendor
+public/uploads/*
+phpunit.dist.xml
+*.md
+Dockerfile
+compose.yaml

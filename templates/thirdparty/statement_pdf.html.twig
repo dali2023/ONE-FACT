@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><title>Relevé {{ tp.name }}</title>
+<style>
+ body{font-family:'DejaVu Sans',sans-serif;font-size:10px;color:#1a2233;margin:0}
+ .head{border-bottom:3px solid #3b5bfd;padding-bottom:8px;margin-bottom:14px}
+ .co{font-size:14px;font-weight:bold} .muted{color:#667}
+ h1{font-size:19px;color:#3b5bfd;text-transform:uppercase;letter-spacing:1px;margin:0 0 4px}
+ h2{font-size:12px;margin:18px 0 6px}
+ .box{border:1px solid #cdd5ea;border-radius:4px;padding:9px 12px;margin-bottom:12px}
+ table{width:100%;border-collapse:collapse} th{background:#e8eeff;text-align:left;padding:4px 6px;font-size:9px} td{padding:4px 6px;border-bottom:1px solid #e3e7f0} .r{text-align:right}
+ tr.sum td{font-weight:bold;background:#f4f6fc;border-top:1px solid #99a}
+ .late{color:#b3261e}
+ .tot{margin-top:12px;font-size:13px;text-align:right}
+</style></head><body>
+{% set cur = company.currency %}
+{% set sup = st.kind == 'supplier' %}
+<div class="head"><div class="co">{{ company.name }}</div>
+<div class="muted">{{ company.address }}{% if company.postalCode or company.city %} — {{ company.postalCode }} {{ company.city }}{% endif %}{% if company.taxId %} · N° {{ company.taxId }}{% endif %}</div></div>
+<h1>{{ sup ? 'Relevé fournisseur' : 'Relevé de compte client' }}</h1>
+<div class="muted" style="margin-bottom:10px">Période : {{ st.from ? 'du '~st.from|date('d/m/Y')~' ' : 'depuis l’origine ' }}au {{ st.to|date('d/m/Y') }} · édité le {{ generatedAt|date('d/m/Y') }}</div>
+<div class="box"><strong>{{ tp.name }}</strong>{% if tp.code is defined and tp.code %} ({{ tp.code }}){% endif %}{% if tp.address %}<br><span class="muted">{{ tp.address }}{% if tp.postalCode or tp.city %} — {{ tp.postalCode }} {{ tp.city }}{% endif %}</span>{% endif %}{% if tp.taxId %}<br><span class="muted">N° {{ tp.taxId }}</span>{% endif %}</div>
+
+<table><thead><tr><th>Date</th><th>Pièce</th><th>Libellé</th><th class="r">Débit</th><th class="r">Crédit</th><th class="r">Solde</th></tr></thead><tbody>
+<tr class="sum"><td colspan="5">Solde au {{ st.from ? st.from|date('d/m/Y') : 'début' }}</td><td class="r">{{ st.opening|number_format(2, ',', ' ') }}</td></tr>
+{% for r in st.rows %}<tr><td>{{ r.date|date('d/m/Y') }}</td><td>{{ r.ref }}</td><td>{{ r.label }}{% if r.detail %} <span class="muted">· {{ r.detail }}</span>{% endif %}</td>
+<td class="r">{{ r.debit ? r.debit|number_format(2, ',', ' ') : '' }}</td><td class="r">{{ r.credit ? r.credit|number_format(2, ',', ' ') : '' }}</td><td class="r">{{ r.balance|number_format(2, ',', ' ') }}</td></tr>
+{% else %}<tr><td colspan="6" class="muted">Aucun mouvement sur la période.</td></tr>{% endfor %}
+<tr class="sum"><td colspan="3">Totaux de la période</td><td class="r">{{ st.debit|number_format(2, ',', ' ') }}</td><td class="r">{{ st.credit|number_format(2, ',', ' ') }}</td><td></td></tr>
+</tbody></table>
+<div class="tot">{{ sup ? 'Solde dû au fournisseur' : 'Solde dû par le client' }} au {{ st.to|date('d/m/Y') }} : <strong>{{ st.closing|number_format(2, ',', ' ') }} {{ cur }}</strong></div>
+
+{% if st.open %}<h2>{{ sup ? 'Factures restant à payer' : 'Factures échues ou à échoir' }}</h2>
+<table><thead><tr><th>Facture</th><th>Date</th><th>Échéance</th><th class="r">Montant</th><th class="r">Reste dû</th><th class="r">Retard</th></tr></thead><tbody>
+{% for o in st.open %}<tr><td>{{ o.number }}</td><td>{{ o.date|date('d/m/Y') }}</td><td>{{ o.due ? o.due|date('d/m/Y') : '—' }}</td><td class="r">{{ o.total|number_format(2, ',', ' ') }}</td><td class="r">{{ o.balance|number_format(2, ',', ' ') }}</td><td class="r{{ o.days > 0 ? ' late' }}">{{ o.days > 0 ? o.days~' j' : '—' }}</td></tr>{% endfor %}
+</tbody></table>
+<table style="margin-top:8px"><thead><tr><th>Non échu</th><th class="r">1-30 j</th><th class="r">31-60 j</th><th class="r">&gt; 60 j</th></tr></thead><tbody><tr>
+<td>{{ st.aging.current|number_format(2, ',', ' ') }}</td><td class="r">{{ st.aging.d30|number_format(2, ',', ' ') }}</td><td class="r">{{ st.aging.d60|number_format(2, ',', ' ') }}</td><td class="r">{{ st.aging.d90|number_format(2, ',', ' ') }}</td></tr></tbody></table>
+{% endif %}
+<p class="muted" style="margin-top:16px">{{ sup ? 'Relevé établi d’après nos écritures ; merci de nous signaler tout écart.' : 'Merci de régulariser les sommes échues. Tout écart doit nous être signalé sous huit jours.' }}</p>
+</body></html>
