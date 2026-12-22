@@ -109,6 +109,7 @@ class AppExtension extends AbstractExtension
     {
         return [
             new TwigFilter('money', [$this, 'formatMoney']),
+            new TwigFilter('amt', [$this, 'formatAmount']),
             new TwigFilter('qty', [$this, 'formatQty']),
             new TwigFilter('date_fr', [$this, 'formatDate']),
             new TwigFilter('initials', [$this, 'initials']),
@@ -142,6 +143,15 @@ class AppExtension extends AbstractExtension
         }
 
         return $this->alertsCache;
+    }
+
+    /** Montant sans devise, avec le nombre de décimales paramétré pour la société (2 ou 3). */
+    public function formatAmount(float|int|string|null $amount): string
+    {
+        $user = $this->security->getUser();
+        $company = $user instanceof User ? $this->companyContext->getCompany($user) : null;
+
+        return number_format((float) $amount, \App\Service\AmountService::decimalsFor($company), ',', ' ');
     }
 
     public function formatMoney(float|int|string|null $amount, ?string $currency = null): string

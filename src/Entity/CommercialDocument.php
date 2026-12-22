@@ -151,17 +151,17 @@ class CommercialDocument
     #[ORM\Column(length: 3)]
     public string $currency = 'EUR';
 
-    #[ORM\Column(type: Types::DECIMAL, precision: 14, scale: 2)]
-    public string $subtotal = '0.00';
+    #[ORM\Column(type: Types::DECIMAL, precision: 14, scale: 3)]
+    public string $subtotal = '0.000';
 
-    #[ORM\Column(type: Types::DECIMAL, precision: 14, scale: 2)]
-    public string $discountTotal = '0.00';
+    #[ORM\Column(type: Types::DECIMAL, precision: 14, scale: 3)]
+    public string $discountTotal = '0.000';
 
-    #[ORM\Column(type: Types::DECIMAL, precision: 14, scale: 2)]
-    public string $taxTotal = '0.00';
+    #[ORM\Column(type: Types::DECIMAL, precision: 14, scale: 3)]
+    public string $taxTotal = '0.000';
 
-    #[ORM\Column(type: Types::DECIMAL, precision: 14, scale: 2)]
-    public string $total = '0.00';
+    #[ORM\Column(type: Types::DECIMAL, precision: 14, scale: 3)]
+    public string $total = '0.000';
 
     #[ORM\Column(nullable: true)]
     public ?int $paymentTerms = null;
@@ -264,8 +264,8 @@ class CommercialDocument
     #[ORM\Column(type: Types::DECIMAL, precision: 16, scale: 8, options: ['default' => '1.00000000'])]
     public string $exchangeRate = '1.00000000';
 
-    #[ORM\Column(type: Types::DECIMAL, precision: 14, scale: 2, options: ['default' => '0.00'])]
-    public string $totalBase = '0.00';
+    #[ORM\Column(type: Types::DECIMAL, precision: 14, scale: 3, options: ['default' => '0.000'])]
+    public string $totalBase = '0.000';
 
     public function getRate(): float
     {
@@ -299,7 +299,7 @@ class CommercialDocument
         $this->discountTotal = number_format(AmountService::round($discount, $decimals, $mode), $decimals, '.', '');
         $this->taxTotal = number_format(AmountService::round($tax, $decimals, $mode), $decimals, '.', '');
         $this->total = number_format(AmountService::round($total, $decimals, $mode), $decimals, '.', '');
-        $this->totalBase = number_format(AmountService::round((float) $this->total * $this->getRate(), $decimals, $mode), 2, '.', '');
+        $this->totalBase = number_format(AmountService::round((float) $this->total * $this->getRate(), $decimals, $mode), max(2, $decimals), '.', '');
         $this->updatedAt = new \DateTimeImmutable();
 
         return $this;

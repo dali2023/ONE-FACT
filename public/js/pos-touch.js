@@ -3,7 +3,10 @@
   const $ = (id) => document.getElementById(id);
   const cfg = JSON.parse($('posConfig').textContent);
   const csrf = JSON.parse($('posCsrf').textContent);
-  const fmt = (v) => (Math.round(v * 100) / 100).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const DEC = cfg.decimals ?? 2;
+  const tol = 0.5 * 10 ** -DEC;
+  const MODE = cfg.mode || 'half_up';
+  const fmt = (v) => Number(v).toLocaleString('fr-FR', { minimumFractionDigits: DEC, maximumFractionDigits: DEC });
   const money = (v) => fmt(v) + ' ' + (cfg.currency === 'EUR' ? '€' : cfg.currency);
   const norm = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -36,10 +39,20 @@
 
   /* ---------- panier ---------- */
   let gdisc = 0;            // remise ticket (%)
-  const r2 = (x) => Math.round((x + Number.EPSILON) * 100) / 100;
+  const r2 = (x) => Math.round((x + Number.EPSILON) * 100) / 100;     // pourcentages (2 décimales)
+  // Arrondi des montants : mêmes décimales (2 ou 3) et même mode que le serveur (AmountService).
+  const rnd = (x) => {
+    const f = 10 ** DEC; const sg = x < 0 ? -1 : 1; const v = Math.abs(x) * f;
+    let r;
+    if (MODE === 'up') r = Math.ceil(Math.round(v * 1e9) / 1e9 - 1e-9);
+    else if (MODE === 'down') r = Math.floor(Math.round(v * 1e9) / 1e9 + 1e-9);
+    else if (MODE === 'half_even') { const fl = Math.floor(v + 1e-9); const d = v - fl; r = Math.abs(d - 0.5) < 1e-9 ? (fl % 2 === 0 ? fl : fl + 1) : Math.round(v); }
+    else r = Math.round(v + 1e-9);
+    return sg * r / f;
+  };
   const effDisc = (l) => r2(100 - (100 - (l.disc || 0)) * (100 - gdisc) / 100);
   // Même arithmétique que le serveur (remise, HT, TVA arrondis à 2 décimales).
-  const lineTtc = (l) => { const gross = l.qty * l.ht; const ht = r2(gross - r2(gross * effDisc(l) / 100)); return r2(ht + r2(ht * l.tax / 100)); };
+  const lineTtc = (l) => { const gross = l.qty * l.ht; const ht = rnd(gross - rnd(gross * effDisc(l) / 100)); return rnd(ht + rnd(ht * l.tax / 100)); };
   const subtotal = () => cart.reduce((s, l) => s + lineTtc(l), 0);
   const redeemValue = () => (cfg.loyalty ? redeem * cfg.loyalty.perPoint : 0);
   const total = () => Math.max(0, subtotal() - redeemValue());
@@ -111,21 +124,21 @@
 
   /* ---------- encaissement ---------- */
   function payModal() {
-    const due = Math.round(total() * 100) / 100;
+    const due = rnd(total());
     let method = Object.keys(cfg.methods).includes('especes') ? 'especes' : Object.keys(cfg.methods)[0];
     let buf = '';
     const tenders = {};
     const paid = () => Object.values(tenders).reduce((s, v) => s + v, 0);
     const draw = () => {
-      const rest = Math.round((due - paid()) * 100) / 100;
+      const rest = rnd(due - paid());
       const entered = num(buf);
       $('pdisp').textContent = buf === '' ? '0' : buf;
       $('prest').textContent = rest > 0 ? money(rest) : '0,00';
-      const cashOver = tenders.especes ? Math.max(0, Math.round((paid() - due) * 100) / 100) : 0;
+      const cashOver = tenders.especes ? Math.max(0, rnd(paid() - due)) : 0;
       $('pchg').textContent = money(cashOver);
       $('pchg').parentElement.hidden = !(paid() > due);
       $('tlist').innerHTML = Object.entries(tenders).map(([m, v]) => `<div class="tender"><span>${esc(cfg.methods[m])}</span><b>${money(v)} <button type="button" class="btn danger" data-rm="${m}" style="min-height:34px;padding:0 10px">✕</button></b></div>`).join('');
-      $('pok').disabled = !(paid() + 0.004 >= due);
+      $('pok').disabled = !(paid() + tol >= due);
       $('padd').disabled = entered <= 0;
       document.querySelectorAll('[data-m]').forEach((b) => b.classList.toggle('on', b.dataset.m === method));
     };
@@ -142,13 +155,13 @@
     root.addEventListener('click', (e) => {
       const m = e.target.closest('[data-m]'); if (m) { method = m.dataset.m; draw(); }
       const q = e.target.closest('[data-q]');
-      if (q) { const rest = Math.max(0, due - paid()); buf = q.dataset.q === 'exact' ? String(Math.round(rest * 100) / 100).replace('.', ',') : q.dataset.q; draw(); }
+      if (q) { const rest = Math.max(0, due - paid()); buf = q.dataset.q === 'exact' ? String(rnd(rest)).replace('.', ',') : q.dataset.q; draw(); }
       const r = e.target.closest('[data-rm]'); if (r) { delete tenders[r.dataset.rm]; draw(); }
     });
     $('padd').onclick = () => { const n = num(buf); if (n > 0) { tenders[method] = (tenders[method] || 0) + n; buf = ''; draw(); } };
     $('pcancel').onclick = closeModal;
     $('pok').onclick = async () => {
-      if (num(buf) > 0 && paid() + 0.004 < due) { tenders[method] = (tenders[method] || 0) + num(buf); }
+      if (num(buf) > 0 && paid() + tol < due) { tenders[method] = (tenders[method] || 0) + num(buf); }
       $('pok').disabled = true;
       try {
         const res = await fetch('/caisse/tactile/vente', {

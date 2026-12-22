@@ -21,7 +21,7 @@ class OpportunityCompetitor
     #[ORM\JoinColumn(nullable: false, onDelete: 'CASCADE')]
     public ?Competitor $competitor = null;
 
-    #[ORM\Column(type: Types::DECIMAL, precision: 14, scale: 2, nullable: true)]
+    #[ORM\Column(type: Types::DECIMAL, precision: 14, scale: 3, nullable: true)]
     public ?string $price = null;
 
     #[ORM\Column(length: 255, nullable: true)]

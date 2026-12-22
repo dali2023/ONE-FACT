@@ -49,4 +49,37 @@ class PosTest extends DatabaseTestCase
         $level = $this->em->getRepository(StockLevel::class)->findOneBy(['product' => $p, 'warehouse' => $w]);
         $this->assertEqualsWithDelta(45.0, $level->getQuantityFloat(), 0.001);
     }
+
+    public function testThreeDecimalsAmountsAreKept(): void
+    {
+        $c = $this->company();
+        $c->amountDecimals = 3;
+        $c->roundingMode = 'half_up';
+        $u = new User();
+        $u->email = 'pos3@t.io';
+        $u->name = 'Caissier3';
+        $u->password = 'x';
+        $u->company = $c;
+        $this->em->persist($u);
+        $m = new CompanyMembership();
+        $m->user = $u;
+        $m->company = $c;
+        $m->role = 'admin';
+        $this->em->persist($m);
+        $w = $this->warehouse($c, 'W3');
+        $p = $this->product($c, 'P3', '10.333');
+        $p->taxRate = '19.00';
+        $this->em->flush();
+        self::getContainer()->get(StockService::class)->move($p, $w, 50, 'adjustment', 'T', 'init', $u, $c, 5.0);
+        $pos = self::getContainer()->get(PosService::class);
+        $s = $pos->open($c, $u, $w, 100.125);
+        $this->assertSame('100.125', $s->openingFloat);
+        $inv = $pos->sell($s, $u, null, [['product_id' => $p->id, 'quantity' => 3, 'discount_percent' => 12.5]], ['especes' => 100]);
+        $this->em->clear();
+        $inv = $this->em->find(\App\Entity\CommercialDocument::class, $inv->id);
+        // 3 × 10,333 = 30,999 ; remise 12,5 % = 3,875 (arrondi) → HT 27,124 ; TVA 19 % = 5,154 → TTC 32,278
+        $this->assertSame('32.278', $inv->total);
+        $this->assertSame('paid', $inv->status);
+        $this->assertEqualsWithDelta(100.125 + 32.278, $pos->expectedCash($this->em->find(\App\Entity\CashSession::class, $s->id)), 0.0001);
+    }
 }

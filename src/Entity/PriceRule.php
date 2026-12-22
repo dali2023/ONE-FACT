@@ -35,8 +35,8 @@ class PriceRule
     public string $minQuantity = '1.000';
 
     /** Montant HT minimal du document pour une remise panier. */
-    #[ORM\Column(type: Types::DECIMAL, precision: 14, scale: 2, options: ['default' => '0.00'])]
-    public string $minBasket = '0.00';
+    #[ORM\Column(type: Types::DECIMAL, precision: 14, scale: 3, options: ['default' => '0.000'])]
+    public string $minBasket = '0.000';
 
     /** Cumulable avec les autres remises (sinon la meilleure remise non cumulable l'emporte). */
     #[ORM\Column(options: ['default' => false])]

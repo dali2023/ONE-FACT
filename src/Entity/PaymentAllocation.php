@@ -23,6 +23,6 @@ class PaymentAllocation
     #[ORM\JoinColumn(name: 'invoice_id', nullable: false, onDelete: 'RESTRICT')]
     public ?CommercialDocument $document = null;
 
-    #[ORM\Column(type: Types::DECIMAL, precision: 14, scale: 2)]
-    public string $amount = '0.00';
+    #[ORM\Column(type: Types::DECIMAL, precision: 14, scale: 3)]
+    public string $amount = '0.000';
 }

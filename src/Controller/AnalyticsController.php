@@ -35,6 +35,11 @@ class AnalyticsController extends BaseController
         parent::__construct($em, $permissions, $access, $audit);
     }
 
+    private function r(float|int|null $v): float
+    {
+        return \App\Service\AmountService::roundForCompany($this->company(), (float) $v);
+    }
+
     private function layout(): DashboardLayout
     {
         $repo = $this->em->getRepository(DashboardLayout::class);
@@ -89,12 +94,12 @@ class AnalyticsController extends BaseController
         $rows[] = [];
         $rows[] = ['Top clients', 'CA HT'];
         foreach ($d['topCustomers'] as $c) {
-            $rows[] = [$c['name'], round($c['rev'], 2)];
+            $rows[] = [$c['name'], $this->r($c['rev'])];
         }
         $rows[] = [];
         $rows[] = ['Top articles', 'CA HT', 'Marge'];
         foreach ($d['topProducts'] as $p) {
-            $rows[] = [$p['sku'].' '.$p['name'], round($p['rev'], 2), round($p['margin'], 2)];
+            $rows[] = [$p['sku'].' '.$p['name'], $this->r($p['rev']), $this->r($p['margin'])];
         }
         $this->audit->log('export', 'analytics', null, 'Export CSV du tableau de bord avancé');
         $resp = new StreamedResponse(function () use ($rows): void {
@@ -144,21 +149,21 @@ class AnalyticsController extends BaseController
             'delta' => ($p !== null && $v !== null && abs((float) $p) > 0.004) ? round(((float) $v - (float) $p) / abs((float) $p) * 100, 1) : null,
         ];
         $kpis = [
-            $mk('CA facturé HT', round($cur['revenue'], 2), $prev ? round($prev['revenue'], 2) : null, 'money', true, '/rapports'),
-            $mk('Marge brute estimée', round($margin, 2), $marginPrev !== null ? round($marginPrev, 2) : null),
+            $mk('CA facturé HT', $this->r($cur['revenue']), $prev ? $this->r($prev['revenue']) : null, 'money', true, '/rapports'),
+            $mk('Marge brute estimée', $this->r($margin), $marginPrev !== null ? $this->r($marginPrev) : null),
             $mk('Taux de marge', $cur['revenue'] > 0 ? round($margin / $cur['revenue'] * 100, 1) : null, $prev && $prev['revenue'] > 0 ? round(($prev['revenue'] - $prev['cost']) / $prev['revenue'] * 100, 1) : null, 'pct'),
-            $mk('Encaissements', round($curFlow['collected'], 2), $prevFlow ? round($prevFlow['collected'], 2) : null, 'money', true, '/finance/reglements'),
+            $mk('Encaissements', $this->r($curFlow['collected']), $prevFlow ? $this->r($prevFlow['collected']) : null, 'money', true, '/finance/reglements'),
             $mk('Factures émises', $cur['count'], $prev['count'] ?? null, 'int'),
-            $mk('Panier moyen', round($basket, 2), $basketPrev !== null ? round($basketPrev, 2) : null),
-            $mk('Commandes (montant)', round($curFlow['ordersAmount'], 2), $prevFlow ? round($prevFlow['ordersAmount'], 2) : null),
+            $mk('Panier moyen', $this->r($basket), $basketPrev !== null ? $this->r($basketPrev) : null),
+            $mk('Commandes (montant)', $this->r($curFlow['ordersAmount']), $prevFlow ? $this->r($prevFlow['ordersAmount']) : null),
             $mk('Conversion devis → accepté', $conv, $convPrev, 'pct'),
-            $mk('Achats fournisseurs HT', round($curFlow['purchases'], 2), $prevFlow ? round($prevFlow['purchases'], 2) : null, 'money', false),
-            $mk('Encours clients', round($snap['outstanding'], 2), null, 'money', false, '/finance/echeances'),
-            $mk('Impayés échus', round($snap['overdue'], 2), null, 'money', false, '/finance/relances'),
+            $mk('Achats fournisseurs HT', $this->r($curFlow['purchases']), $prevFlow ? $this->r($prevFlow['purchases']) : null, 'money', false),
+            $mk('Encours clients', $this->r($snap['outstanding']), null, 'money', false, '/finance/echeances'),
+            $mk('Impayés échus', $this->r($snap['overdue']), null, 'money', false, '/finance/relances'),
             $mk('DSO estimé (jours)', $dso, null, 'int', false),
-            $mk('Valeur du stock', round($snap['stockValue'], 2), null, 'money', true, '/stocks'),
+            $mk('Valeur du stock', $this->r($snap['stockValue']), null, 'money', true, '/stocks'),
             $mk('Articles sous le seuil', $snap['ruptures'], null, 'int', false, '/stocks'),
-            $mk('Pipeline pondéré', round($snap['pipelineWeighted'], 2), null, 'money', true, '/crm/opportunites'),
+            $mk('Pipeline pondéré', $this->r($snap['pipelineWeighted']), null, 'money', true, '/crm/opportunites'),
         ];
 
         // Série mensuelle alignée sur les mois de la période (comparaison décalée de la même durée).
@@ -174,9 +179,9 @@ class AnalyticsController extends BaseController
         }
         $trend = ['labels' => $months, 'revenue' => [], 'margin' => [], 'previous' => []];
         foreach ($months as $i => $mo) {
-            $trend['revenue'][] = round($cur['byMonth'][$mo]['rev'] ?? 0, 2);
-            $trend['margin'][] = round($cur['byMonth'][$mo]['margin'] ?? 0, 2);
-            $trend['previous'][] = $prev && isset($prevMonths[$i]) ? round($prev['byMonth'][$prevMonths[$i]]['rev'] ?? 0, 2) : null;
+            $trend['revenue'][] = $this->r($cur['byMonth'][$mo]['rev'] ?? 0);
+            $trend['margin'][] = $this->r($cur['byMonth'][$mo]['margin'] ?? 0);
+            $trend['previous'][] = $prev && isset($prevMonths[$i]) ? $this->r($prev['byMonth'][$prevMonths[$i]]['rev'] ?? 0) : null;
         }
         $top = static function (array $rows, string $key, int $n): array {
             usort($rows, static fn ($a, $b) => $b[$key] <=> $a[$key]);
@@ -192,10 +197,10 @@ class AnalyticsController extends BaseController
             'preset' => $preset, 'compare' => $cmpMode, 'from' => $from, 'to' => $to->modify('-1 day'), 'cmp' => $cmp ? [$cmp[0], $cmp[1]->modify('-1 day')] : null,
             'kpis' => $kpis, 'trend' => $trend,
             'topCustomers' => $top($cur['byCustomer'], 'rev', 10), 'topProducts' => $top($cur['byProduct'], 'rev', 10),
-            'categories' => ['labels' => array_keys($cats), 'values' => array_map(static fn ($v) => round($v, 2), array_values($cats))],
-            'owners' => ['labels' => array_keys($owners), 'values' => array_map(static fn ($v) => round($v, 2), array_values($owners))],
+            'categories' => ['labels' => array_keys($cats), 'values' => array_map(static fn ($v) => $this->r($v), array_values($cats))],
+            'owners' => ['labels' => array_keys($owners), 'values' => array_map(static fn ($v) => $this->r($v), array_values($owners))],
             'cash' => $this->analytics->cashForecast($company, $scope),
-            'pipeline' => ['labels' => array_keys($snap['pipeline']), 'values' => array_map(static fn ($v) => round($v, 2), array_values($snap['pipeline']))],
+            'pipeline' => ['labels' => array_keys($snap['pipeline']), 'values' => array_map(static fn ($v) => $this->r($v), array_values($snap['pipeline']))],
             'aging' => $snap['aging'],
         ];
     }

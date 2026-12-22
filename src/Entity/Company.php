@@ -100,8 +100,8 @@ class Company
     #[ORM\Column(type: Types::DECIMAL, precision: 5, scale: 2, options: ['default' => '0.00'])]
     public string $latePenaltyRate = '0.00';
 
-    #[ORM\Column(type: Types::DECIMAL, precision: 10, scale: 2, options: ['default' => '0.00'])]
-    public string $recoveryFee = '0.00';
+    #[ORM\Column(type: Types::DECIMAL, precision: 10, scale: 3, options: ['default' => '0.000'])]
+    public string $recoveryFee = '0.000';
 
     /** Valorisation de stock par défaut : standard | fifo | cump. */
     #[ORM\Column(length: 20, options: ['default' => 'standard'])]
@@ -144,11 +144,11 @@ class Company
     public string $controlMode = 'warn';
 
     /** Seuils d'approbation des demandes d'achat (montant estimé) : 0 = désactivé. */
-    #[ORM\Column(type: Types::DECIMAL, precision: 14, scale: 2, options: ['default' => '0.00'])]
-    public string $purchaseAutoApproveBelow = '0.00';
+    #[ORM\Column(type: Types::DECIMAL, precision: 14, scale: 3, options: ['default' => '0.000'])]
+    public string $purchaseAutoApproveBelow = '0.000';
 
-    #[ORM\Column(type: Types::DECIMAL, precision: 14, scale: 2, options: ['default' => '0.00'])]
-    public string $purchaseBuyerLimit = '0.00';
+    #[ORM\Column(type: Types::DECIMAL, precision: 14, scale: 3, options: ['default' => '0.000'])]
+    public string $purchaseBuyerLimit = '0.000';
 
     /** Tolérances du rapprochement 3 voies des factures fournisseurs (en %). */
     #[ORM\Column(type: Types::DECIMAL, precision: 5, scale: 2, options: ['default' => '2.00'])]

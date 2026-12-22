@@ -22,7 +22,7 @@ class LoyaltyService
 
     public function valueOf(Company $company, int $points): float
     {
-        return round($points * (float) $company->loyaltyPointValue, 2);
+        return AmountService::roundForCompany($company, $points * (float) $company->loyaltyPointValue);
     }
 
     public function record(ThirdParty $tp, int $points, string $kind, ?string $reference = null): void

@@ -42,8 +42,8 @@ class Opportunity
     #[ORM\JoinColumn(nullable: true, onDelete: 'SET NULL')]
     public ?ThirdParty $thirdParty = null;
 
-    #[ORM\Column(type: Types::DECIMAL, precision: 14, scale: 2)]
-    public string $amount = '0.00';
+    #[ORM\Column(type: Types::DECIMAL, precision: 14, scale: 3)]
+    public string $amount = '0.000';
 
     #[ORM\Column]
     public int $probability = 10;

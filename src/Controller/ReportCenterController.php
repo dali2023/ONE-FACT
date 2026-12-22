@@ -54,11 +54,12 @@ class ReportCenterController extends BaseController
         $this->denyPerm('report.export');
         [$def, $filters, $result] = $this->prepare($request, $key);
         $this->audit->log('export', 'report', null, 'Export CSV du rapport « '.$def['label'].' »');
-        $resp = new StreamedResponse(function () use ($result): void {
+        $decimals = \App\Service\AmountService::decimalsFor($this->company());
+        $resp = new StreamedResponse(function () use ($result, $decimals): void {
             $out = fopen('php://output', 'w');
             fwrite($out, "\xEF\xBB\xBF");
             fputcsv($out, array_map(static fn ($c) => $c[0], $result['columns']), ';');
-            $fmt = static function ($v, string $type) {
+            $fmt = static function ($v, string $type) use ($decimals) {
                 if ($v === null || $v === '') {
                     return '';
                 }
@@ -66,7 +67,7 @@ class ReportCenterController extends BaseController
                     return preg_match('/^[=+\-@\t\r]/', (string) $v) ? "'".$v : $v;
                 }
 
-                return number_format((float) $v, $type === 'int' ? 0 : ($type === 'qty' ? 3 : 2), ',', '');
+                return number_format((float) $v, $type === 'int' ? 0 : ($type === 'qty' ? 3 : ($type === 'money' ? $decimals : 2)), ',', '');
             };
             foreach ([...$result['rows'], ...($result['totals'] ? [$result['totals']] : [])] as $row) {
                 fputcsv($out, array_map(fn ($v, $c) => $fmt($v, $c[1]), $row, $result['columns']), ';');
@@ -120,7 +121,7 @@ class ReportCenterController extends BaseController
         }
         $rows = array_slice($result['rows'], 0, 15);
 
-        return ['labels' => array_map(static fn ($r) => (string) $r[0], $rows), 'values' => array_map(static fn ($r) => round((float) $r[$idx], 2), $rows), 'title' => $result['columns'][$idx][0], 'money' => $money];
+        return ['labels' => array_map(static fn ($r) => (string) $r[0], $rows), 'values' => array_map(fn ($r) => \App\Service\AmountService::roundForCompany($this->company(), (float) $r[$idx]), $rows), 'title' => $result['columns'][$idx][0], 'money' => $money];
     }
 
     /** @return array{0: array<string, mixed>, 1: array<string, mixed>, 2: array<string, mixed>} */

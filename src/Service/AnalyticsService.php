@@ -177,9 +177,9 @@ class AnalyticsService
         $cum = 0.0;
         foreach ($weeksData as &$w) {
             $cum += $w['in'] - $w['out'];
-            $w['cumul'] = round($cum, 2);
-            $w['in'] = round($w['in'], 2);
-            $w['out'] = round($w['out'], 2);
+            $w['cumul'] = AmountService::roundForCompany($company, $cum);
+            $w['in'] = AmountService::roundForCompany($company, $w['in']);
+            $w['out'] = AmountService::roundForCompany($company, $w['out']);
         }
 
         return array_values($weeksData);

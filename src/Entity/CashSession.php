@@ -27,8 +27,8 @@ class CashSession
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE)]
     public \DateTimeImmutable $openedAt;
 
-    #[ORM\Column(type: Types::DECIMAL, precision: 14, scale: 2)]
-    public string $openingFloat = '0.00';
+    #[ORM\Column(type: Types::DECIMAL, precision: 14, scale: 3)]
+    public string $openingFloat = '0.000';
 
     #[ORM\Column(length: 10)]
     public string $status = 'open';
@@ -36,10 +36,10 @@ class CashSession
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
     public ?\DateTimeImmutable $closedAt = null;
 
-    #[ORM\Column(type: Types::DECIMAL, precision: 14, scale: 2, nullable: true)]
+    #[ORM\Column(type: Types::DECIMAL, precision: 14, scale: 3, nullable: true)]
     public ?string $countedCash = null;
 
-    #[ORM\Column(type: Types::DECIMAL, precision: 14, scale: 2, nullable: true)]
+    #[ORM\Column(type: Types::DECIMAL, precision: 14, scale: 3, nullable: true)]
     public ?string $expectedCash = null;
 
     #[ORM\Column(length: 255, nullable: true)]
@@ -57,6 +57,6 @@ class CashSession
 
     public function getVariance(): ?float
     {
-        return $this->countedCash === null ? null : round((float) $this->countedCash - (float) $this->expectedCash, 2);
+        return $this->countedCash === null ? null : \App\Service\AmountService::roundForCompany($this->company, (float) $this->countedCash - (float) $this->expectedCash);
     }
 }

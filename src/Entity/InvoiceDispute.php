@@ -25,8 +25,8 @@ class InvoiceDispute
     #[ORM\Column(length: 255)]
     public string $reason = '';
 
-    #[ORM\Column(type: Types::DECIMAL, precision: 14, scale: 2)]
-    public string $amount = '0.00';
+    #[ORM\Column(type: Types::DECIMAL, precision: 14, scale: 3)]
+    public string $amount = '0.000';
 
     #[ORM\Column(length: 20)]
     public string $status = 'open';

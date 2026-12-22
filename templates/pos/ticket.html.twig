@@ -17,18 +17,18 @@
 <table>
 {% for l in doc.lines %}
   <tr><td colspan="2">{{ l.designation }}</td></tr>
-  <tr><td class="sm">&nbsp;&nbsp;{{ l.quantity|number_format(l.quantity == l.quantity|round ? 0 : 3, ',', ' ') }} × {{ (l.totalTtc / (l.quantity ?: 1))|number_format(2, ',', ' ') }}{% if l.discountPercent > 0 %} (−{{ l.discountPercent|number_format(0) }}%){% endif %}</td><td class="r">{{ l.totalTtc|number_format(2, ',', ' ') }}</td></tr>
+  <tr><td class="sm">&nbsp;&nbsp;{{ l.quantity|number_format(l.quantity == l.quantity|round ? 0 : 3, ',', ' ') }} × {{ (l.totalTtc / (l.quantity ?: 1))|amt }}{% if l.discountPercent > 0 %} (−{{ l.discountPercent|number_format(0) }}%){% endif %}</td><td class="r">{{ l.totalTtc|amt }}</td></tr>
 {% endfor %}
 </table>
 <hr>
 <table>
-<tr class="tot"><td>TOTAL TTC</td><td class="r">{{ doc.total|number_format(2, ',', ' ') }} {{ doc.currency }}</td></tr>
-{% for p in payments %}<tr><td>{{ p.method }}</td><td class="r">{{ p.amount|number_format(2, ',', ' ') }}</td></tr>{% endfor %}
-{% if given is not null and given > doc.total %}<tr><td>Remis</td><td class="r">{{ given|number_format(2, ',', ' ') }}</td></tr><tr class="tot"><td>Rendu</td><td class="r">{{ (given - doc.total)|number_format(2, ',', ' ') }}</td></tr>{% endif %}
+<tr class="tot"><td>TOTAL TTC</td><td class="r">{{ doc.total|amt }} {{ doc.currency }}</td></tr>
+{% for p in payments %}<tr><td>{{ p.method }}</td><td class="r">{{ p.amount|amt }}</td></tr>{% endfor %}
+{% if given is not null and given > doc.total %}<tr><td>Remis</td><td class="r">{{ given|amt }}</td></tr><tr class="tot"><td>Rendu</td><td class="r">{{ (given - doc.total)|amt }}</td></tr>{% endif %}
 </table>
 <hr>
 <table class="sm"><tr><td>Taux</td><td class="r">HT</td><td class="r">TVA</td><td class="r">TTC</td></tr>
-{% for rate, v in vat %}<tr><td>{{ rate }} %</td><td class="r">{{ v.ht|number_format(2, ',', ' ') }}</td><td class="r">{{ v.tva|number_format(2, ',', ' ') }}</td><td class="r">{{ v.ttc|number_format(2, ',', ' ') }}</td></tr>{% endfor %}</table>
+{% for rate, v in vat %}<tr><td>{{ rate }} %</td><td class="r">{{ v.ht|amt }}</td><td class="r">{{ v.tva|amt }}</td><td class="r">{{ v.ttc|amt }}</td></tr>{% endfor %}</table>
 {% if company.loyaltyEnabled and doc.thirdParty.code != 'CPT' %}<hr><div class="sm">Points gagnés : {{ earned }} · Solde : {{ doc.thirdParty.loyaltyPoints }} pts</div>{% endif %}
 <hr><div class="c">Merci de votre visite !</div>
 <div class="noprint"><button onclick="window.print()" style="font-size:16px;padding:10px 20px">🖨 Imprimer</button></div>

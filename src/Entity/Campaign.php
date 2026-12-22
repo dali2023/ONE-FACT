@@ -36,8 +36,8 @@ class Campaign
     #[ORM\Column(type: Types::DATE_IMMUTABLE, nullable: true)]
     public ?\DateTimeImmutable $endDate = null;
 
-    #[ORM\Column(type: Types::DECIMAL, precision: 14, scale: 2, options: ['default' => '0.00'])]
-    public string $budget = '0.00';
+    #[ORM\Column(type: Types::DECIMAL, precision: 14, scale: 3, options: ['default' => '0.000'])]
+    public string $budget = '0.000';
 
     #[ORM\Column(type: Types::TEXT, nullable: true)]
     public ?string $objective = null;

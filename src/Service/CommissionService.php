@@ -53,7 +53,7 @@ class CommissionService
         $rows = [];
         foreach ($by as $r) {
             $rate = $this->rateFor($company, $r['user']);
-            $rows[] = $r + ['rate' => $rate, 'commission' => round(max(0, $r['base']) * $rate / 100, 2)];
+            $rows[] = $r + ['rate' => $rate, 'commission' => AmountService::roundForCompany($company, max(0, $r['base']) * $rate / 100)];
         }
         usort($rows, static fn ($a, $b) => $b['commission'] <=> $a['commission']);
 

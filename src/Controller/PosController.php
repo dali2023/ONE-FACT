@@ -141,10 +141,10 @@ class PosController extends BaseController
         $tiles = [];
         foreach ($this->em->getRepository(Product::class)->findBy(['company' => $company, 'active' => true], ['name' => 'ASC']) as $p) {
             $tax = (float) $p->taxRate;
-            $add = function (string $key, ?int $variantId, string $name, string $sku, ?string $barcode, float $price) use (&$tiles, $p, $stock, $tax): void {
+            $add = function (string $key, ?int $variantId, string $name, string $sku, ?string $barcode, float $price) use (&$tiles, $p, $stock, $tax, $company): void {
                 $tiles[] = [
                     'key' => $key, 'id' => $p->id, 'variant' => $variantId, 'name' => $name, 'sku' => $sku, 'barcode' => $barcode,
-                    'category' => $p->category ?: 'Divers', 'price' => round($price * (1 + $tax / 100), 2), 'ht' => $price, 'tax' => $tax,
+                    'category' => $p->category ?: 'Divers', 'price' => \App\Service\AmountService::roundForCompany($company, $price * (1 + $tax / 100)), 'ht' => $price, 'tax' => $tax,
                     'stock' => $p->isStockable() ? ($stock[$p->id.'-'.($variantId ?? 0)] ?? 0.0) : null,
                     'codes' => array_map(static fn (ProductBarcode $b) => $b->code, $p->barcodes->toArray()),
                 ];
@@ -170,7 +170,7 @@ class PosController extends BaseController
                 'tiles' => $tiles, 'customers' => $customers,
                 'methods' => array_diff_key(Payment::METHODS, ['fidelite' => 1, 'virement' => 1, 'prelevement' => 1, 'traite' => 1]),
                 'loyalty' => $company->loyaltyEnabled ? ['perPoint' => (float) $company->loyaltyPointValue] : null,
-                'maxDiscount' => (float) $company->maxDiscountPercent, 'currency' => $company->currency, 'warehouse' => $session->warehouse->name,
+                'maxDiscount' => (float) $company->maxDiscountPercent, 'decimals' => \App\Service\AmountService::decimalsFor($company), 'mode' => \App\Service\AmountService::modeFor($company), 'currency' => $company->currency, 'warehouse' => $session->warehouse->name,
                 'cashier' => $this->currentUser()->name, 'storageKey' => 'pos-held-'.$company->id.'-'.$this->currentUser()->id,
             ],
         ]);
@@ -252,7 +252,7 @@ class PosController extends BaseController
 
         return $this->json([
             'ok' => true, 'number' => $inv->number, 'id' => $inv->id, 'total' => (float) $inv->total,
-            'tendered' => $tendered, 'change' => max(0.0, round($tendered - (float) $inv->total, 2)),
+            'tendered' => $tendered, 'change' => max(0.0, \App\Service\AmountService::roundForCompany($session->company, $tendered - (float) $inv->total)),
             'url' => $this->generateUrl('app_document_show', ['id' => $inv->id]),
             'ticket' => $this->generateUrl('app_pos_ticket', ['id' => $inv->id, 'print' => 1, 'given' => $tendered]),
         ]);

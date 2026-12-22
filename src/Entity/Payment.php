@@ -53,8 +53,8 @@ class Payment
     #[ORM\Column(length: 100, nullable: true)]
     public ?string $reference = null;
 
-    #[ORM\Column(type: Types::DECIMAL, precision: 14, scale: 2)]
-    public string $amount = '0.00';
+    #[ORM\Column(type: Types::DECIMAL, precision: 14, scale: 3)]
+    public string $amount = '0.000';
 
     #[ORM\Column(type: Types::TEXT, nullable: true)]
     public ?string $notes = null;
@@ -78,8 +78,8 @@ class Payment
     #[ORM\Column(length: 255, nullable: true)]
     public ?string $cancelReason = null;
 
-    #[ORM\Column(type: Types::DECIMAL, precision: 14, scale: 2, options: ['default' => '0.00'])]
-    public string $refundedAmount = '0.00';
+    #[ORM\Column(type: Types::DECIMAL, precision: 14, scale: 3, options: ['default' => '0.000'])]
+    public string $refundedAmount = '0.000';
 
     #[ORM\Column(length: 255, nullable: true)]
     public ?string $refundReason = null;

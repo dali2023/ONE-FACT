@@ -21,8 +21,8 @@ class BankStatementLine
     #[ORM\Column(length: 255)]
     public string $label = '';
 
-    #[ORM\Column(type: Types::DECIMAL, precision: 14, scale: 2)]
-    public string $amount = '0.00';
+    #[ORM\Column(type: Types::DECIMAL, precision: 14, scale: 3)]
+    public string $amount = '0.000';
 
     #[ORM\Column(length: 120, nullable: true)]
     public ?string $reference = null;

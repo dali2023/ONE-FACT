@@ -83,8 +83,8 @@ class ThirdParty
     #[ORM\JoinColumn(nullable: true, onDelete: 'SET NULL')]
     public ?PaymentTerm $paymentTermTemplate = null;
 
-    #[ORM\Column(type: Types::DECIMAL, precision: 14, scale: 2)]
-    public string $creditLimit = '0.00';
+    #[ORM\Column(type: Types::DECIMAL, precision: 14, scale: 3)]
+    public string $creditLimit = '0.000';
 
     #[ORM\Column(type: Types::DECIMAL, precision: 5, scale: 2)]
     public string $discountPercent = '0.00';

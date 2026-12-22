@@ -37,7 +37,7 @@ class PosService
         $s->company = $company;
         $s->warehouse = $warehouse;
         $s->openedBy = $user;
-        $s->openingFloat = number_format(max(0, $openingFloat), 2, '.', '');
+        $s->openingFloat = AmountService::toStorageString($company, max(0, $openingFloat));
         $this->em->persist($s);
         $this->em->flush();
         $this->audit->log('create', 'cash_session', $s->id, 'Ouverture de caisse');
@@ -51,7 +51,7 @@ class PosService
         $sum = (float) $this->em->createQuery("SELECT COALESCE(SUM(p.amount), 0) FROM App\\Entity\\Payment p WHERE p.cashSession = :s AND p.method = 'especes' AND p.status <> 'cancelled'")
             ->setParameter('s', $s)->getSingleScalarResult();
 
-        return round((float) $s->openingFloat + $sum, 2);
+        return AmountService::roundForCompany($s->company, (float) $s->openingFloat + $sum);
     }
 
     /** @return array<string, float> règlements de la session par mode */
@@ -71,13 +71,13 @@ class PosService
         if (!$s->isOpen()) {
             throw new \DomainException('Session déjà clôturée.');
         }
-        $s->expectedCash = number_format($this->expectedCash($s), 2, '.', '');
-        $s->countedCash = number_format($counted, 2, '.', '');
+        $s->expectedCash = AmountService::toStorageString($s->company, $this->expectedCash($s));
+        $s->countedCash = AmountService::toStorageString($s->company, $counted);
         $s->closedAt = new \DateTimeImmutable();
         $s->status = 'closed';
         $s->note = $note ? mb_substr($note, 0, 255) : null;
         $this->em->flush();
-        $this->audit->log('update', 'cash_session', $s->id, sprintf('Clôture de caisse (écart %.2f)', $s->getVariance()));
+        $this->audit->log('update', 'cash_session', $s->id, sprintf('Clôture de caisse (écart %s)', number_format((float) $s->getVariance(), AmountService::decimalsFor($s->company), ',', ' ')));
     }
 
     public function counterCustomer(Company $company): ThirdParty
@@ -126,10 +126,10 @@ class PosService
         $total = (float) $invoice->total;
 
         $pointsAmount = min($total, $this->loyalty->valueOf($company, $redeemPoints));
-        $remaining = round($total - $pointsAmount, 2);
+        $remaining = AmountService::roundForCompany($company, $total - $pointsAmount);
         $tendered = array_sum($tenders);
-        if ($tendered + 0.005 < $remaining) {
-            throw new \DomainException(sprintf('Montant remis insuffisant : %.2f restant dû, %.2f remis. La facture %s reste à régler.', $remaining, $tendered, $invoice->number));
+        if ($tendered + AmountService::tolerance($company) < $remaining) {
+            throw new \DomainException(sprintf('Montant remis insuffisant : %s restant dû, %s remis. La facture %s reste à régler.', number_format($remaining, AmountService::decimalsFor($company), ',', ' '), number_format($tendered, AmountService::decimalsFor($company), ',', ' '), $invoice->number));
         }
         $date = (new \DateTimeImmutable('today'))->format('Y-m-d');
         if ($pointsAmount > 0) {
@@ -144,7 +144,7 @@ class PosService
             }
             $p = $this->payments->recordPayment($company, $customer, $user, ['amount' => $amount, 'method' => $method, 'date' => $date, 'reference' => $invoice->number], [$invoice->id => (string) $amount]);
             $p->cashSession = $session;
-            $remaining = round($remaining - $amount, 2);
+            $remaining = AmountService::roundForCompany($company, $remaining - $amount);
         }
         $this->em->flush();
         if ($customer->code !== 'CPT') {
